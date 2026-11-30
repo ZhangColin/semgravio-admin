@@ -7,7 +7,7 @@ import com.semgravio.admin.aiplatform.application.AiplatformContractAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformCostAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformMaterialAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformModelProviderAppService;
-import com.semgravio.admin.aiplatform.application.AiplatformModelTierAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformModelConfigAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformOrderAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformPaymentAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformProductionAppService;
@@ -48,7 +48,8 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
  * {@code AiplatformPaymentClientContractTest}（#106 付款核验域）/
  * {@code AiplatformProductionClientContractTest}（#107 生产承接域）/
  * {@code AiplatformModelProviderClientContractTest}（#110 模型供应商域——spec #101 B 批）/
- * {@code AiplatformModelTierClientContractTest}（#111 模型档位域——spec #101 B 批 B2）/
+ * {@code AiplatformModelConfigClientContractTest}（#138 模型配置域——#137 阶段 1，整体替换
+ * #111 B2 模型档位域 {@code /model-tiers} 旧路径六端点）/
  * {@code AiplatformResourceClientContractTest}（issue #128「资源面」——aiplatform #489
  * 资源大盘＋手动清扫）/
  * {@code AiplatformTimeBandRuleClientContractTest}（issue #130「时段规则」——aiplatform
@@ -1557,16 +1558,16 @@ final class AiplatformWireTestSupport {
     }
 
     /**
-     * 模型档位域版（issue #111 B2，spec #101 B 批）——四动词全形制：清单/单行/留痕读面走
-     * {@code get}、创建走 {@code post}（带命令体）、更新走 {@code put}（带命令体——
-     * {@code OpenApiClient.put} 与 {@code post} 同走 sendWithBody 序列化路径）、删除走
-     * {@code delete}（无 body——DELETE 动词唯一出口），均按真实 {@code TypeReference}
+     * 模型配置域版（issue #138，#137 阶段 1——替换 #111 B2 模型档位域）——四动词全形制：
+     * 清单/单行/留痕读面走 {@code get}、创建走 {@code post}（带命令体）、更新走 {@code put}
+     * （带命令体——{@code OpenApiClient.put} 与 {@code post} 同走 sendWithBody 序列化路径）、
+     * 删除走 {@code delete}（无 body——DELETE 动词唯一出口），均按真实 {@code TypeReference}
      * 反序列化；post/put 把命令体序列化进 wireBodySink（出站 JSON 形状断言——字段全
      * String/Boolean，无 Long/BigDecimal 特殊口径，boot 默认 mapper 即生产口径；displayName
-     * null 出站在场＝终态清空回落语义键、enabled null 出站在场＝保持现值语义的全局
-     * Jackson 含 null 证据）。
+     * null 出站在场＝终态清空回落语义键、enabled/thinkingEnabled null 出站在场＝保持现值
+     * 语义的全局 Jackson 含 null 证据）。
      */
-    static AiplatformModelTierAppService modelTierAppServiceWithStubTransport(
+    static AiplatformModelConfigAppService modelConfigAppServiceWithStubTransport(
             String envelopeBody, String[] wireUrlSink, String[] wireBodySink) {
         ObjectMapper mapper = bootDefaultMapper();
         OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, mapper) {
@@ -1613,15 +1614,15 @@ final class AiplatformWireTestSupport {
                 }
             }
         };
-        return new AiplatformModelTierAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
+        return new AiplatformModelConfigAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
     }
 
     /**
-     * 模型档位域版 {@link #accountAppServiceWithErrorTransport}——{@code get}/{@code post}/
+     * 模型配置域版 {@link #accountAppServiceWithErrorTransport}——{@code get}/{@code post}/
      * {@code put}/{@code delete} 都始终抛 {@link OpenApiClientException}（框架对 ≥400 的
      * 行为复刻：404 PRJ_066、409 PRJ_068/073、400 PRJ_070/071/034 与读口错误信封同形）。
      */
-    static AiplatformModelTierAppService modelTierAppServiceWithErrorTransport(
+    static AiplatformModelConfigAppService modelConfigAppServiceWithErrorTransport(
             int statusCode, String errorBody, String[] wireUrlSink) {
         OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, bootDefaultMapper()) {
             @Override
@@ -1648,7 +1649,7 @@ final class AiplatformWireTestSupport {
                 throw new OpenApiClientException(statusCode, errorBody);
             }
         };
-        return new AiplatformModelTierAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
+        return new AiplatformModelConfigAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
     }
 
     private static ObjectMapper bootDefaultMapper() {

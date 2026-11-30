@@ -9,7 +9,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * AI 平台远端模型清单拉取回执——北向出口，逐字镜像 aiplatform
  * {@code BackofficeRemoteModelCatalogResponse}（#368 手动同步，spec #364-T4，issue
  * #110 B1，spec #101 B 批）：远端全量条目（含库内档位对照）＋过时档位清单——
- * 「勾选入库」不经此响应回写，复用档位创建写口（POST /model-tiers，语义键人工命名）。
+ * 「勾选入库」不经此响应回写，复用配置创建写口（POST /model-configs，语义键人工命名）。
  *
  * <p><strong>对照语义</strong>：{@code remoteModels[].trackedTierKeys} 空＝远端有、库里无
  * （建议入库——勾选后走档位创建，modelName 填该条 modelId）；非空＝已入库档位键清单；
@@ -70,7 +70,7 @@ public record AiplatformRemoteModelCatalogResponse(
 
             /** 已入库档位键清单（空＝远端有库里无——建议入库） */
             @Schema(description = "已入库档位键清单（空＝远端有库里无——建议入库；勾选入库"
-                    + "复用档位创建写口）")
+                    + "复用配置创建写口）")
             List<String> trackedTierKeys
     ) {
     }

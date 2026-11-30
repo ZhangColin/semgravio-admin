@@ -5,27 +5,29 @@ import java.time.LocalDateTime;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * AI 平台模型档位变更留痕读面行——北向出口，逐字镜像 aiplatform
- * {@code BackofficeModelTierTraceResponse}（#367 档位留痕，issue #111 B2，spec #101 B 批）：
+ * AI 平台模型配置变更留痕读面行——北向出口，逐字镜像 aiplatform
+ * {@code BackofficeModelConfigTraceResponse}（#554 改名，#370 深度思考开关；父 spec #137
+ * 阶段 1，issue #138——整体替换 #111 B2 的 {@code AiplatformModelTierTraceResponse}）：
  * 一次实际变更的前后全量值快照＋操作者＋时刻，按时间倒序（最近先）。
  *
  * <p>append-only——留痕不随任何动作删除（历史事实跨行存活：行删除后留痕仍可读，创建痕
- * old 四件全 null、删除痕 new 四件全 null；留痕读面不要求行存在——未知键空清单 200 非
+ * old 五件全 null、删除痕 new 五件全 null；留痕读面不要求行存在——未知键空清单 200 非
  * 404，空清单＝从未有行，行读面负责 404 判别）。回滚＝把某痕旧值快照写回（行在＝PUT、
  * 行已删＝按旧值重建行，皆一次新变更留新痕，不做版本树）；同值幂等重写不落痕。
- * {@code newDisplayName} null＝本次清空回落语义键（终态替换语义）。{@code oldEnabled/
- * newEnabled} 为 Boolean 装箱（创建痕/删除痕对应侧 null），admin 同型镜像。</p>
+ * {@code newDisplayName} null＝本次清空回落语义键（终态替换语义）。{@code oldEnabled}/
+ * {@code newEnabled}/{@code oldThinkingEnabled}/{@code newThinkingEnabled} 为 Boolean 装箱
+ * （创建痕/删除痕对应侧 null），admin 同型镜像。</p>
  *
  * @since 0.1.0
  */
-public record AiplatformModelTierTraceResponse(
+public record AiplatformModelConfigTraceResponse(
 
         /** 留痕标识（TSID 十进制串） */
         @Schema(description = "留痕标识（TSID 十进制串）")
         String id,
 
         /** 变更前所属通道键（null＝创建痕——行此前不存在） */
-        @Schema(description = "变更前所属通道键（null＝创建痕——行此前不存在）", example = "volcengine")
+        @Schema(description = "变更前所属通道键（null＝创建痕——行此前不存在）", example = "deepseek")
         String oldProviderKey,
 
         /** 变更前实际模型名（null＝创建痕） */
@@ -40,8 +42,12 @@ public record AiplatformModelTierTraceResponse(
         @Schema(description = "变更前启用态（null＝创建痕）")
         Boolean oldEnabled,
 
+        /** 变更前深度思考开关（null＝创建痕） */
+        @Schema(description = "变更前深度思考开关（null＝创建痕）")
+        Boolean oldThinkingEnabled,
+
         /** 变更后所属通道键（null＝删除痕——行已不存在） */
-        @Schema(description = "变更后所属通道键（null＝删除痕——行已不存在）", example = "volcengine")
+        @Schema(description = "变更后所属通道键（null＝删除痕——行已不存在）", example = "deepseek")
         String newProviderKey,
 
         /** 变更后实际模型名（null＝删除痕） */
@@ -55,6 +61,10 @@ public record AiplatformModelTierTraceResponse(
         /** 变更后启用态（null＝删除痕） */
         @Schema(description = "变更后启用态（null＝删除痕）")
         Boolean newEnabled,
+
+        /** 变更后深度思考开关（null＝删除痕） */
+        @Schema(description = "变更后深度思考开关（null＝删除痕）")
+        Boolean newThinkingEnabled,
 
         /** 变更操作者 id */
         @Schema(description = "变更操作者 id", example = "700210")

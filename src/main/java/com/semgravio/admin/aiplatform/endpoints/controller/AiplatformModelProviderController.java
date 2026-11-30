@@ -39,7 +39,7 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p>权限码（spec #101 B 批，V23 已一次记账——本票落通道四码）：读
  * {@code model-provider:read} 一码挂读面四端点（清单/单行/远端清单拉取/留痕读面——
- * remote-models 是只读探测不动库，勾选入库复用档位创建写口、权限在彼处自然拦截；
+ * remote-models 是只读探测不动库，勾选入库复用配置创建写口、权限在彼处自然拦截；
  * traces 复用 read）；写 {@code model-provider:create/update/delete} 三码——读写分权、
  * 每写操作一码惯例（最小授权）。写口操作者身份由框架 {@code OpenApiClient} 自动透传
  * {@code X-User-Id/X-User-Name} 出站头（写操作必留痕，缺头由 provider 域面守卫
@@ -110,8 +110,8 @@ public class AiplatformModelProviderController {
                     + "4063〕明确报错）；"
                     + "enabled 缺省 true（Boolean 装箱——null 出站在场＝provider 缺省"
                     + " true）。回执 apiKey 已掩码（尾 4 位忠实透传）。创建即落痕"
-                    + "（old 全 null）。新通道接入＝建通道行＋档位行两步（档位面 "
-                    + "POST /model-tiers），不动结构。X-User-Id/X-User-Name 透传头"
+                    + "（old 全 null）。新通道接入＝建通道行＋配置行两步（配置面 "
+                    + "POST /model-configs），不动结构。X-User-Id/X-User-Name 透传头"
                     + "必留痕（缺头 400 <strong>PRJ_034</strong>＝4034）。")
     public ApiResponse<AiplatformModelProviderResponse> create(
             @RequestBody AiplatformModelProviderCreateCommand command) {
@@ -181,7 +181,7 @@ public class AiplatformModelProviderController {
                     + "——自动定时同步明确不做）。条目 status 如实转述上游（方舟：无 "
                     + "status＝活跃、Shutdown/Retiring＝下架/退场中——建议入库时结合"
                     + "判断，接口不代拍）。<strong>只读探测不动库</strong>：勾选入库复用"
-                    + "档位创建写口（POST /model-tiers，modelName 填所选条目 modelId、"
+                    + "配置创建写口（POST /model-configs，modelName 填所选条目 modelId、"
                     + "语义键人工命名——权限在彼处自然拦截）。上游不可用明确报错不静默"
                     + "（502 <strong>PRJ_077</strong>＝数字业务码 4077 带理由）；通道 "
                     + "key 空 400 <strong>PRJ_076</strong>（4076——无凭证不打上游）；"

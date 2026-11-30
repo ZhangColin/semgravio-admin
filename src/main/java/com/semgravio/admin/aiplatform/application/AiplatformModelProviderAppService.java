@@ -30,7 +30,7 @@ import org.springframework.stereotype.Service;
  * 保真（可空肢不臆造默认值）。删除被档位引用 409 PRJ_072、上游不可用 502 PRJ_077
  * 等错误经 {@link AiplatformClient} 统一翻译为 {@link AiplatformUpstreamException}
  * 原样透传，本层不 try/catch；remote-models 为只读探测不动库（挂 read 码——勾选入库
- * 复用档位创建写口，权限在彼处自然拦截）。</p>
+ * 复用配置创建写口，权限在彼处自然拦截）。</p>
  *
  * @since 0.1.0
  */
@@ -68,7 +68,7 @@ public class AiplatformModelProviderAppService {
      * 统一接、SDK 内置前缀走原生 provider）随体、已存在 409 PRJ_067；baseUrl 必填
      * （PRJ_069）；apiKey 收全量值（null/空白＝暂不配置——装配按 PRJ_063 明确报错）；
      * enabled 缺省 true。回执 apiKey 已掩码（尾 4 位忠实透传）。创建即落痕（old 全
-     * null）。新通道接入＝建通道行＋档位行两步（档位面 POST /model-tiers），不动结构。
+     * null）。新通道接入＝建通道行＋配置行两步（配置面 POST /model-configs），不动结构。
      */
     public AiplatformModelProviderResponse createProvider(AiplatformModelProviderCreateCommand command) {
         return toProvider(aiplatformClient.createModelProvider(
@@ -108,7 +108,7 @@ public class AiplatformModelProviderAppService {
      * 同步——自动定时同步明确不做）。条目 status 如实转述上游（方舟：无 status＝活跃、
      * Shutdown/Retiring＝下架/退场中）。上游不可用明确报错不静默（502 PRJ_077 带理由）；
      * 通道 key 空 400 PRJ_076；停用通道可拉（巡检语义）。纯读动作零留痕——「勾选入库」
-     * 不经此响应回写，复用档位创建写口。
+     * 不经此响应回写，复用配置创建写口。
      */
     public AiplatformRemoteModelCatalogResponse pullRemoteModels(String providerKey) {
         return toCatalog(aiplatformClient.pullRemoteModels(providerKey));

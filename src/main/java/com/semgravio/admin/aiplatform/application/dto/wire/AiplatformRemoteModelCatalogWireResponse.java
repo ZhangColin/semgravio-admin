@@ -7,7 +7,7 @@ import java.util.List;
  * aiplatform 远端模型清单拉取 wire 响应——与 aiplatform
  * {@code BackofficeRemoteModelCatalogResponse}（#368 手动同步，spec #364-T4）字段同构：
  * 远端全量条目（含库内档位对照）＋过时档位清单——「勾选入库」不经此响应回写，复用
- * 档位创建写口（POST /model-tiers）。
+ * 配置创建写口（POST /model-configs）。
  *
  * <p>对照语义：{@code remoteModels[].trackedTierKeys} 空＝远端有库里无（建议入库）；
  * {@code staleTiers}＝库内指向远端已无（提示过时）。条目 status 如实转述上游（方舟：

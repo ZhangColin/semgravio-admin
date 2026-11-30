@@ -27,7 +27,7 @@ import com.semgravio.admin.aiplatform.application.AiplatformContractAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformCostAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformMaterialAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformModelProviderAppService;
-import com.semgravio.admin.aiplatform.application.AiplatformModelTierAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformModelConfigAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformOrderAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformPaymentAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformProductionAppService;
@@ -40,8 +40,8 @@ import com.semgravio.admin.aiplatform.application.dto.command.AiplatformContract
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformEdgeModelUpdateCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelProviderCreateCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelProviderUpdateCommand;
-import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelTierCreateCommand;
-import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelTierUpdateCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelConfigCreateCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelConfigUpdateCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformPaymentNodesCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformPaymentRejectCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProductionActionCommand;
@@ -96,10 +96,10 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProvid
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderUpdateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformRemoteModelCatalogWireResponse;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelTierCreateWireRequest;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelTierTraceWireResponse;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelTierUpdateWireRequest;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelTierWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCreateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigTraceWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigUpdateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractActionWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractListWireRequest;
@@ -216,7 +216,7 @@ class AiplatformBffIntegrationTest {
     private AiplatformModelProviderAppService modelProviderAppService;
 
     @Autowired
-    private AiplatformModelTierAppService modelTierAppService;
+    private AiplatformModelConfigAppService modelConfigAppService;
 
     @Autowired
     private AiplatformAgentConfigAppService agentConfigAppService;
@@ -1281,37 +1281,40 @@ class AiplatformBffIntegrationTest {
                 });
     }
 
-    // ========== 模型档位域（#111 B2）· 命令映射 + 档位行/留痕映射 + 错误信封透传 ==========
+    // ========== 模型配置域（#138，#137 阶段 1——替换 #111 B2 档位域）· 命令映射 + 配置行/留痕映射 + 错误信封透传 ==========
 
-    /** 模型档位 wire 工厂：读面/回执共形——按参数出 modelName（升版后现值）与 displayName。 */
-    private static AiplatformModelTierWireResponse modelTierWire(String modelName, String displayName) {
-        return new AiplatformModelTierWireResponse(
-                "flash", "volcengine", modelName, displayName, true,
+    /** 模型配置 wire 工厂：读面/回执共形——按参数出 modelName（升版后现值）与 displayName；thinkingEnabled 缺省开态代表面。 */
+    private static AiplatformModelConfigWireResponse modelConfigWire(String modelName, String displayName) {
+        return new AiplatformModelConfigWireResponse(
+                "flash", "deepseek", modelName, displayName, true, true,
                 "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 2, 15, 20, 0));
     }
 
     @Test
-    void given_tierWires_when_listAndDetail_then_tierRowShapeMirrored() {
-        when(aiplatformClient.listTiers()).thenReturn(List.of(
-                new AiplatformModelTierWireResponse(
-                        "doubao-flagship", "volcengine", "doubao-seed-2-1-pro-260915",
-                        "豆包旗舰", true, null, null, LocalDateTime.of(2026, 10, 20, 10, 0, 0)),
-                modelTierWire("deepseek-v4-flash-ga-260731", "快模型档")));
-        when(aiplatformClient.getTier("flash")).thenReturn(
-                modelTierWire("deepseek-v4-flash-ga-261031", "快模型档"));
+    void given_configWires_when_listAndDetail_then_configRowShapeMirrored() {
+        when(aiplatformClient.listConfigs()).thenReturn(List.of(
+                new AiplatformModelConfigWireResponse(
+                        "pro", "deepseek", "deepseek-v4-pro",
+                        "强模型档", true, false, null, null, LocalDateTime.of(2026, 11, 20, 13, 37, 22)),
+                modelConfigWire("deepseek-v4-flash-ga-260731", "快模型档")));
+        when(aiplatformClient.getConfig("flash")).thenReturn(
+                modelConfigWire("deepseek-v4-flash-ga-261031", "快模型档"));
 
-        var tiers = modelTierAppService.listTiers();
-        var detail = modelTierAppService.getTier("flash");
+        var configs = modelConfigAppService.listConfigs();
+        var detail = modelConfigAppService.getConfig("flash");
 
-        // wire → 北向逐字段：档位行形态五要素（语义键/实际模型名/所属通道/显示名/启用态）
-        // ——enabled=true 键集即绑定下拉数据源与校验放行值域；种子行最近写者 null 如实在场
-        assertThat(tiers).hasSize(2);
-        assertThat(tiers.get(0).tierKey()).isEqualTo("doubao-flagship");
-        assertThat(tiers.get(0).displayName()).isEqualTo("豆包旗舰");
-        assertThat(tiers.get(0).operatorId()).isNull();
-        assertThat(tiers.get(1).tierKey()).isEqualTo("flash");
-        assertThat(tiers.get(1).modelName()).isEqualTo("deepseek-v4-flash-ga-260731");
-        assertThat(detail.providerKey()).isEqualTo("volcengine");
+        // wire → 北向逐字段：配置行形态六要素（语义键/实际模型名/所属通道/显示名/启用态/
+        // 深度思考开关）——enabled=true 键集即绑定下拉数据源与校验放行值域；种子行最近写者
+        // null 如实在场
+        assertThat(configs).hasSize(2);
+        assertThat(configs.get(0).configKey()).isEqualTo("pro");
+        assertThat(configs.get(0).displayName()).isEqualTo("强模型档");
+        assertThat(configs.get(0).thinkingEnabled()).isFalse();
+        assertThat(configs.get(0).operatorId()).isNull();
+        assertThat(configs.get(1).configKey()).isEqualTo("flash");
+        assertThat(configs.get(1).modelName()).isEqualTo("deepseek-v4-flash-ga-260731");
+        assertThat(configs.get(1).thinkingEnabled()).isTrue();
+        assertThat(detail.providerKey()).isEqualTo("deepseek");
         assertThat(detail.modelName()).isEqualTo("deepseek-v4-flash-ga-261031");
         assertThat(detail.displayName()).isEqualTo("快模型档");
         assertThat(detail.enabled()).isTrue();
@@ -1320,107 +1323,148 @@ class AiplatformBffIntegrationTest {
     }
 
     @Test
-    void given_createCommand_when_createTier_then_wireCommandMappedAndReceiptBound() {
-        when(aiplatformClient.createTier(any(AiplatformModelTierCreateWireRequest.class)))
-                .thenReturn(modelTierWire("doubao-seed-2-1-flash-250615", null));
+    void given_createCommand_when_createConfig_then_wireCommandMappedAndReceiptBound() {
+        when(aiplatformClient.createConfig(any(AiplatformModelConfigCreateWireRequest.class)))
+                .thenReturn(modelConfigWire("doubao-seed-2-1-flash-250615", null));
 
         // 「勾选入库」复用创建写口：modelName 填远端清单所选条目 modelId、语义键人工命名
-        var receipt = modelTierAppService.createTier(new AiplatformModelTierCreateCommand(
-                "doubao-lite", "volcengine", "doubao-seed-2-1-flash-250615", null, null));
+        var receipt = modelConfigAppService.createConfig(new AiplatformModelConfigCreateCommand(
+                "doubao-lite", "deepseek", "doubao-seed-2-1-flash-250615", null, null, null));
 
-        // 北向五字段 → wire 五字段逐字段映射（displayName/enabled 装箱 null 透传＝
-        // 回落语义键/provider 缺省 true——语义键已存在/通道不存在守卫归 provider）
-        ArgumentCaptor<AiplatformModelTierCreateWireRequest> createCaptor =
-                ArgumentCaptor.forClass(AiplatformModelTierCreateWireRequest.class);
-        verify(aiplatformClient).createTier(createCaptor.capture());
-        assertThat(createCaptor.getValue()).isEqualTo(new AiplatformModelTierCreateWireRequest(
-                "doubao-lite", "volcengine", "doubao-seed-2-1-flash-250615", null, null));
+        // 北向六字段 → wire 六字段逐字段映射（displayName/两开关装箱 null 透传＝
+        // 回落语义键/provider 缺省 true·false——语义键已存在/通道不存在守卫归 provider）
+        ArgumentCaptor<AiplatformModelConfigCreateWireRequest> createCaptor =
+                ArgumentCaptor.forClass(AiplatformModelConfigCreateWireRequest.class);
+        verify(aiplatformClient).createConfig(createCaptor.capture());
+        assertThat(createCaptor.getValue()).isEqualTo(new AiplatformModelConfigCreateWireRequest(
+                "doubao-lite", "deepseek", "doubao-seed-2-1-flash-250615", null, null, null));
 
         // 创建回执映射（与 GET 同形）
         assertThat(receipt.modelName()).isEqualTo("doubao-seed-2-1-flash-250615");
         assertThat(receipt.enabled()).isTrue();
+        assertThat(receipt.thinkingEnabled()).isTrue();
     }
 
     @Test
-    void given_updateCommandWithDefaultedLimbs_when_updateTier_then_displayNameClearsAndEnabledKeepsCurrent() {
-        when(aiplatformClient.updateTier(eq("flash"), any(AiplatformModelTierUpdateWireRequest.class)))
-                .thenReturn(modelTierWire("deepseek-v4-flash-ga-261031", null));
+    void given_createCommandWithThinkingOn_when_createConfig_then_thinkingLimbCarriedToWire() {
+        when(aiplatformClient.createConfig(any(AiplatformModelConfigCreateWireRequest.class)))
+                .thenReturn(modelConfigWire("deepseek-flash", "快模型档"));
+
+        // 显式开思考（#370：开态影响首轮延迟/质量/token，按档细测后开启）——显式 true 原样出站
+        modelConfigAppService.createConfig(new AiplatformModelConfigCreateCommand(
+                "flash-pro", "deepseek", "deepseek-flash", "快模型档", true, true));
+
+        ArgumentCaptor<AiplatformModelConfigCreateWireRequest> createCaptor =
+                ArgumentCaptor.forClass(AiplatformModelConfigCreateWireRequest.class);
+        verify(aiplatformClient).createConfig(createCaptor.capture());
+        assertThat(createCaptor.getValue().thinkingEnabled()).isTrue();
+        assertThat(createCaptor.getValue().enabled()).isTrue();
+    }
+
+    @Test
+    void given_updateCommandWithDefaultedLimbs_when_updateConfig_then_displayNameClearsAndTwoSwitchesKeepCurrent() {
+        when(aiplatformClient.updateConfig(eq("flash"), any(AiplatformModelConfigUpdateWireRequest.class)))
+                .thenReturn(modelConfigWire("deepseek-v4-flash-ga-261031", null));
 
         // 只升模型版本：displayName null＝终态清空回落语义键（区别于通道 apiKey 的
-        // 「null＝保持现值」）；enabled null＝保持现值——两可空肢在 wire 上保真
-        var receipt = modelTierAppService.updateTier("flash",
-                new AiplatformModelTierUpdateCommand("volcengine",
-                        "deepseek-v4-flash-ga-261031", null, null));
+        // 「null＝保持现值」）；enabled/thinkingEnabled null＝保持现值——三可空肢在 wire 上保真
+        var receipt = modelConfigAppService.updateConfig("flash",
+                new AiplatformModelConfigUpdateCommand("deepseek",
+                        "deepseek-v4-flash-ga-261031", null, null, null));
 
-        ArgumentCaptor<AiplatformModelTierUpdateWireRequest> updateCaptor =
-                ArgumentCaptor.forClass(AiplatformModelTierUpdateWireRequest.class);
-        verify(aiplatformClient).updateTier(eq("flash"), updateCaptor.capture());
-        assertThat(updateCaptor.getValue()).isEqualTo(new AiplatformModelTierUpdateWireRequest(
-                "volcengine", "deepseek-v4-flash-ga-261031", null, null));
+        ArgumentCaptor<AiplatformModelConfigUpdateWireRequest> updateCaptor =
+                ArgumentCaptor.forClass(AiplatformModelConfigUpdateWireRequest.class);
+        verify(aiplatformClient).updateConfig(eq("flash"), updateCaptor.capture());
+        assertThat(updateCaptor.getValue()).isEqualTo(new AiplatformModelConfigUpdateWireRequest(
+                "deepseek", "deepseek-v4-flash-ga-261031", null, null, null));
 
-        // 更新回执映射（升版后现值——清显示名如实 null）
+        // 更新回执映射（升版后现值——清显示名如实 null；thinkingEnabled 原生 boolean 直通）
         assertThat(receipt.modelName()).isEqualTo("deepseek-v4-flash-ga-261031");
         assertThat(receipt.displayName()).isNull();
+        assertThat(receipt.thinkingEnabled()).isTrue();
     }
 
     @Test
-    void given_tierKey_when_deleteTier_then_delegatedToClient() {
-        modelTierAppService.deleteTier("flash");
+    void given_updateCommandWithExplicitThinkingOff_when_updateConfig_then_thinkingLimbCarriedToWire() {
+        when(aiplatformClient.updateConfig(eq("flash"), any(AiplatformModelConfigUpdateWireRequest.class)))
+                .thenReturn(modelConfigWire("deepseek-v4-flash-ga-261031", "快模型档"));
+
+        // 显式关思考（停用＋关思考两开关显式翻转——显式 false 原样出站，不被缺省吃掉）
+        modelConfigAppService.updateConfig("flash",
+                new AiplatformModelConfigUpdateCommand("deepseek",
+                        "deepseek-v4-flash-ga-261031", "快模型档", false, false));
+
+        ArgumentCaptor<AiplatformModelConfigUpdateWireRequest> updateCaptor =
+                ArgumentCaptor.forClass(AiplatformModelConfigUpdateWireRequest.class);
+        verify(aiplatformClient).updateConfig(eq("flash"), updateCaptor.capture());
+        assertThat(updateCaptor.getValue().enabled()).isFalse();
+        assertThat(updateCaptor.getValue().thinkingEnabled()).isFalse();
+    }
+
+    @Test
+    void given_configKey_when_deleteConfig_then_delegatedToClient() {
+        modelConfigAppService.deleteConfig("flash");
 
         // 删除纯委托（无命令体无回执面——信封即回执）；绑定引用拦截 PRJ_073 归 provider 裁决
-        verify(aiplatformClient).deleteTier("flash");
+        verify(aiplatformClient).deleteConfig("flash");
     }
 
     @Test
-    void given_traceWires_when_listTierTraces_then_fourFormsAndCreateDeleteNullShapesMapped() {
-        when(aiplatformClient.listTierTraces("flash")).thenReturn(List.of(
-                new AiplatformModelTierTraceWireResponse(
+    void given_traceWires_when_listConfigTraces_then_fourFormsAndCreateDeleteNullShapesMapped() {
+        when(aiplatformClient.listConfigTraces("flash")).thenReturn(List.of(
+                new AiplatformModelConfigTraceWireResponse(
                         "3910000006666666",
-                        "volcengine", "deepseek-v4-flash-ga-260731", "快模型档", true,
-                        "volcengine", "deepseek-v4-flash-ga-260731", null, true,
+                        "deepseek", "deepseek-v4-flash-ga-260731", "快模型档", true, false,
+                        "deepseek", "deepseek-v4-flash-ga-260731", null, true, false,
                         "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 2, 15, 20, 0)),
-                new AiplatformModelTierTraceWireResponse(
+                new AiplatformModelConfigTraceWireResponse(
                         "3910000005555555",
-                        "volcengine", "deepseek-v4-flash-ga-260501", "快模型档", true,
-                        "volcengine", "deepseek-v4-flash-ga-260731", "快模型档", true,
+                        "deepseek", "deepseek-v4-flash-ga-260501", "快模型档", true, false,
+                        "deepseek", "deepseek-v4-flash-ga-260731", "快模型档", true, true,
                         "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 2, 15, 0, 0)),
-                new AiplatformModelTierTraceWireResponse(
+                new AiplatformModelConfigTraceWireResponse(
                         "3910000004444444",
-                        null, null, null, null,
-                        "volcengine", "deepseek-v4-flash-ga-260501", "快模型档", true,
+                        null, null, null, null, null,
+                        "deepseek", "deepseek-v4-flash-ga-260501", "快模型档", true, false,
                         "700100", "运营·平台管理员", LocalDateTime.of(2026, 10, 20, 10, 0, 0)),
-                new AiplatformModelTierTraceWireResponse(
+                new AiplatformModelConfigTraceWireResponse(
                         "3910000007777777",
-                        "volcengine", "deepseek-v4-flash-ga-260731", null, true,
-                        null, null, null, null,
+                        "deepseek", "deepseek-v4-flash-ga-260731", null, true, true,
+                        null, null, null, null, null,
                         "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 1, 9, 30, 0))));
 
-        var traces = modelTierAppService.listTraces("flash");
+        var traces = modelConfigAppService.listTraces("flash");
 
-        // 留痕四形映射：清显示名痕（newDisplayName null＝本次清空）/升模型版本痕（modelName
-        // 两侧异值——语义键与模型版本解耦）/创建痕（old 四件 null）/删除痕（new 四件 null）
+        // 留痕四形映射：清显示名痕（newDisplayName null＝本次清空）/开思考痕（thinkingEnabled
+        // false→true 两侧异值——#370 开关跟配置走）/创建痕（old 五件 null）/删除痕（new 五件 null）
         assertThat(traces).hasSize(4);
         assertThat(traces.get(0).oldDisplayName()).isEqualTo("快模型档");
         assertThat(traces.get(0).newDisplayName()).isNull();
+        assertThat(traces.get(1).oldThinkingEnabled()).isFalse();
+        assertThat(traces.get(1).newThinkingEnabled()).isTrue();
         assertThat(traces.get(1).oldModelName()).isEqualTo("deepseek-v4-flash-ga-260501");
         assertThat(traces.get(1).newModelName()).isEqualTo("deepseek-v4-flash-ga-260731");
         assertThat(traces.get(2).oldProviderKey()).isNull();
         assertThat(traces.get(2).oldEnabled()).isNull();
+        assertThat(traces.get(2).oldThinkingEnabled()).isNull();
         assertThat(traces.get(2).newModelName()).isEqualTo("deepseek-v4-flash-ga-260501");
+        assertThat(traces.get(2).newThinkingEnabled()).isFalse();
         assertThat(traces.get(3).newProviderKey()).isNull();
         assertThat(traces.get(3).newModelName()).isNull();
         assertThat(traces.get(3).newEnabled()).isNull();
+        assertThat(traces.get(3).newThinkingEnabled()).isNull();
+        assertThat(traces.get(3).oldThinkingEnabled()).isTrue();
         assertThat(traces.get(3).operatedAt()).isEqualTo(LocalDateTime.of(2026, 11, 1, 9, 30, 0));
     }
 
     @Test
-    void given_prj034FromDownstream_when_createTier_then_operatorGuardPropagatedWithoutMapping() {
-        when(aiplatformClient.createTier(any(AiplatformModelTierCreateWireRequest.class)))
+    void given_prj034FromDownstream_when_createConfig_then_operatorGuardPropagatedWithoutMapping() {
+        when(aiplatformClient.createConfig(any(AiplatformModelConfigCreateWireRequest.class)))
                 .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
                         "{\"code\":4034,\"message\":\"操作者不能为空\",\"data\":null}")));
 
-        assertThatThrownBy(() -> modelTierAppService.createTier(new AiplatformModelTierCreateCommand(
-                "doubao-lite", "volcengine", "doubao-seed-2-1-flash-250615", null, null)))
+        assertThatThrownBy(() -> modelConfigAppService.createConfig(new AiplatformModelConfigCreateCommand(
+                "doubao-lite", "deepseek", "doubao-seed-2-1-flash-250615", null, null, null)))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
                     var upstream = (AiplatformUpstreamException) e;
