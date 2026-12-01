@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -11,6 +13,7 @@ import java.math.BigDecimal;
 import java.net.http.HttpHeaders;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -23,6 +26,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 
 import com.semgravio.admin.aiplatform.application.AiplatformAccountAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformAgentConfigAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformBillingAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformContractAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformCostAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformMaterialAppService;
@@ -37,6 +41,11 @@ import com.semgravio.admin.aiplatform.application.AiplatformProjectAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformUpstreamException;
 import com.semgravio.admin.aiplatform.application.AiplatformWorkspaceAppService;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformAgentConfigUpdateCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformBillingAdjustParamCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformBillingBalanceAdjustCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformBillingGrantCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformBillingManualTopupCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformBillingReselectSourceCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformContractActionCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformEdgeModelUpdateCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelProviderCreateCommand;
@@ -65,6 +74,7 @@ import com.semgravio.admin.aiplatform.application.dto.query.AiplatformPriceEntry
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformProjectQuery;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformWorkspaceQuery;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformAccountProfileResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformBillingActionResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformContractDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformContractResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformContractSummaryResponse;
@@ -86,6 +96,12 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAccountProf
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigUpdateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingActionWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingAdjustParamWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingBalanceAdjustWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingGrantWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingManualTopupWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingReselectSourceWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCostOverviewWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCostWindowWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformConversationEntryWireResponse;
@@ -154,6 +170,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformWorkspaceDe
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformWorkspaceListWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformWorkspaceSummaryWireResponse;
 import com.semgravio.admin.aiplatform.infrastructure.AiplatformClient;
+import com.cartisan.core.context.RequestContext;
 import com.cartisan.openapi.client.BinaryResponse;
 import com.cartisan.openapi.client.OpenApiClientException;
 import com.cartisan.web.response.PageResponse;
@@ -164,7 +181,8 @@ import com.cartisan.web.response.PageResponse;
  * 清单/详情/停用⇄启用/删除 + #70 订单写路径报价/改价/取消/重试归档 + #71 项目文件区
  * 文件树/文件内容/文件包 + #104 合同域清单/详情/创建重建 + #105 合同域六态推进写口
  * advance/fail/withdraw/void/sign/record + #106 付款核验域计划详情/节点录入/核验/打回/
- * 凭证二进制 + #107 生产承接域详情/整组更新/推进/需用户补充 + #110 模型供应商域通道
+ * 凭证二进制 + #107 生产承接域详情/整组更新/推进/需用户补充 + #144 账户运营五写口（命令/回执映射＋
+ * 缺头不拦＋错误信封透传）+ #110 模型供应商域通道
  * CRUD/远端清单拉取/留痕 + 智能体配置域——读面 13 件/全量写 4 件/变更留痕 12 件
  * wire→北向逐字段映射＋边缘调用点读/写/留痕）——mock {@link AiplatformClient}，
  * 验证 AppService 在 Spring 上下文
@@ -227,6 +245,9 @@ class AiplatformBffIntegrationTest {
 
     @Autowired
     private AiplatformModelConfigCandidateAppService candidateAppService;
+
+    @Autowired
+    private AiplatformBillingAppService billingAppService;
 
     @Autowired
     private AiplatformAgentConfigAppService agentConfigAppService;
@@ -1692,6 +1713,203 @@ class AiplatformBffIntegrationTest {
                     assertThat(upstream.envelopeCode()).isEqualTo(4091);
                     assertThat(upstream.getMessage())
                             .isEqualTo("候选已在队列：deepseek:deepseek-flash（同通道×同模型的重复候选无备胎价值——换实际模型名或通道）");
+                });
+    }
+
+    // ========== 账户运营（#144，#137 阶段 7——billing 五写口）· 命令映射 + 回执映射 + 缺头不拦 + 错误信封透传 ==========
+
+    @Test
+    void given_grantCommand_when_grant_then_wireCommandMappedAndSixFieldReceiptBound() {
+        when(aiplatformClient.grant(any(AiplatformBillingGrantWireRequest.class)))
+                .thenReturn(new AiplatformBillingActionWireResponse(
+                        3869300001111111L, 1, "赠送", 3869300002222222L, 3869300003333333L, 10000L));
+
+        // 项目池赠送（动作即选定项目扣减源——provider 语义）：目标恰选其一的另一肢 null 原样出站
+        AiplatformBillingActionResponse receipt = billingAppService.grant(new AiplatformBillingGrantCommand(
+                null, 3869300001000202L, 10000L, "客户项目预充"));
+
+        // 北向四字段 → wire 四字段逐字段映射（null 肢保真直通——合法性归 provider 写用例）
+        verify(aiplatformClient).grant(new AiplatformBillingGrantWireRequest(
+                null, 3869300001000202L, 10000L, "客户项目预充"));
+        // wire → 北向回执六件逐字段（留痕/流水/池三个行标识＋动作种类码/名＋动作后余额）
+        assertThat(receipt.actionId()).isEqualTo(3869300001111111L);
+        assertThat(receipt.actionType()).isEqualTo(1);
+        assertThat(receipt.actionTypeName()).isEqualTo("赠送");
+        assertThat(receipt.entryId()).isEqualTo(3869300002222222L);
+        assertThat(receipt.poolId()).isEqualTo(3869300003333333L);
+        assertThat(receipt.balanceAfter()).isEqualTo(10000L);
+    }
+
+    @Test
+    void given_manualTopupCommand_when_recordManualTopup_then_voucherFieldsCarriedToWire() {
+        when(aiplatformClient.recordManualTopup(any(AiplatformBillingManualTopupWireRequest.class)))
+                .thenReturn(new AiplatformBillingActionWireResponse(
+                        3869300004444444L, 2, "手动充值", 3869300005555555L, 3869300003333333L, 500000L));
+
+        AiplatformBillingActionResponse receipt = billingAppService.recordManualTopup(
+                new AiplatformBillingManualTopupCommand(3869300001000101L, null, 500000L,
+                        Instant.parse("2026-11-15T09:30:00Z"), "银行回单 HX20261115001", null));
+
+        // 凭证三字段（实到金额/到账时间/依据）逐字段出站、备注缺省 null 在场（provider 落缺省备注
+        // 「对公转账手动充值」——BFF 不代填）
+        verify(aiplatformClient).recordManualTopup(new AiplatformBillingManualTopupWireRequest(
+                3869300001000101L, null, 500000L, Instant.parse("2026-11-15T09:30:00Z"),
+                "银行回单 HX20261115001", null));
+        assertThat(receipt.actionType()).isEqualTo(2);
+        assertThat(receipt.actionTypeName()).isEqualTo("手动充值");
+        assertThat(receipt.balanceAfter()).isEqualTo(500000L);
+    }
+
+    @Test
+    void given_balanceAdjustCommand_when_adjustBalance_then_signedDeltaCarriedAndNegativeBalanceBound() {
+        when(aiplatformClient.adjustBalance(any(AiplatformBillingBalanceAdjustWireRequest.class)))
+                .thenReturn(new AiplatformBillingActionWireResponse(
+                        3869300006666666L, 3, "余额调整", 3869300007777777L, 3869300003333333L, -500L));
+
+        // 追回（负号带符号——正＝补入/返还、负＝追回，符号语义归 provider，BFF 原样出站）
+        AiplatformBillingActionResponse receipt = billingAppService.adjustBalance(
+                new AiplatformBillingBalanceAdjustCommand(null, 3869300001000202L, -3000L, "平台故障退款返还：多扣部分追回"));
+
+        verify(aiplatformClient).adjustBalance(new AiplatformBillingBalanceAdjustWireRequest(
+                null, 3869300001000202L, -3000L, "平台故障退款返还：多扣部分追回"));
+        // 追回后负余额如实回读（余额可为负，不截断不取绝对值）
+        assertThat(receipt.actionType()).isEqualTo(3);
+        assertThat(receipt.actionTypeName()).isEqualTo("余额调整");
+        assertThat(receipt.balanceAfter()).isEqualTo(-500L);
+    }
+
+    @Test
+    void given_sourceReselectCommand_when_reselectDeductionSource_then_projectIdPassedThroughAndAnchorsNull() {
+        when(aiplatformClient.reselectDeductionSource(eq(3869300001000202L),
+                any(AiplatformBillingReselectSourceWireRequest.class)))
+                .thenReturn(new AiplatformBillingActionWireResponse(
+                        3869300008888888L, 4, "扣减源调整", null, null, null));
+
+        AiplatformBillingActionResponse receipt = billingAppService.reselectDeductionSource(
+                3869300001000202L, new AiplatformBillingReselectSourceCommand(1, 3869300001000101L));
+
+        // 项目寻址原样透传、源码与账户定格逐字段出站（选账户余额须带账户定格——归 provider 判 BILL_009）
+        verify(aiplatformClient).reselectDeductionSource(3869300001000202L,
+                new AiplatformBillingReselectSourceWireRequest(1, 3869300001000101L));
+        // 源调整不动账：回执后三件 null 原样（不伪造成 0）
+        assertThat(receipt.actionType()).isEqualTo(4);
+        assertThat(receipt.actionTypeName()).isEqualTo("扣减源调整");
+        assertThat(receipt.entryId()).isNull();
+        assertThat(receipt.poolId()).isNull();
+        assertThat(receipt.balanceAfter()).isNull();
+    }
+
+    @Test
+    void given_paramAdjustCommand_when_adjustParam_then_paramKeyAndPlainDecimalDelegated() {
+        // 参数调整口 void：委托＝paramKey 字符串寻址＋命令体单字段 value（BigDecimal 明文小数原值，
+        // BFF 不换算不取整）
+        billingAppService.adjustParam("conversion_rate",
+                new AiplatformBillingAdjustParamCommand(new BigDecimal("0.000001")));
+
+        verify(aiplatformClient).adjustParam("conversion_rate",
+                new AiplatformBillingAdjustParamWireRequest(new BigDecimal("0.000001")));
+    }
+
+    @Test
+    void given_requestContextWithoutOperator_when_fiveWriteActions_then_forwardedWithoutAdminGuard() {
+        // 「缺头落空 NULL」的 admin 侧口径：入站上下文不带操作者（无 X-User-Id/X-User-Name）时五写口
+        // 照常出站——admin 不设操作者守卫（provider 账户运营面亦无守卫、留痕两列落 NULL；区别于
+        // PRJ 域写口缺头 400 PRJ_034、素材域缺头 400 KNW_006）
+        List<Long> operatorIdsAtCallSite = new ArrayList<>();
+        List<String> operatorNamesAtCallSite = new ArrayList<>();
+        Runnable captureOperator = () -> {
+            operatorIdsAtCallSite.add(RequestContext.getUserId());
+            operatorNamesAtCallSite.add(RequestContext.getUserName());
+        };
+        doAnswer(inv -> {
+            captureOperator.run();
+            return new AiplatformBillingActionWireResponse(
+                    3869300001111111L, 1, "赠送", 3869300002222222L, 3869300003333333L, 10000L);
+        }).when(aiplatformClient).grant(any(AiplatformBillingGrantWireRequest.class));
+        doAnswer(inv -> {
+            captureOperator.run();
+            return new AiplatformBillingActionWireResponse(
+                    3869300004444444L, 2, "手动充值", 3869300005555555L, 3869300003333333L, 500000L);
+        }).when(aiplatformClient).recordManualTopup(any(AiplatformBillingManualTopupWireRequest.class));
+        doAnswer(inv -> {
+            captureOperator.run();
+            return new AiplatformBillingActionWireResponse(
+                    3869300006666666L, 3, "余额调整", 3869300007777777L, 3869300003333333L, -500L);
+        }).when(aiplatformClient).adjustBalance(any(AiplatformBillingBalanceAdjustWireRequest.class));
+        doAnswer(inv -> {
+            captureOperator.run();
+            return new AiplatformBillingActionWireResponse(
+                    3869300008888888L, 4, "扣减源调整", null, null, null);
+        }).when(aiplatformClient).reselectDeductionSource(eq(3869300001000202L),
+                any(AiplatformBillingReselectSourceWireRequest.class));
+        doAnswer(inv -> {
+            captureOperator.run();
+            return null;
+        }).when(aiplatformClient).adjustParam(eq("conversion_rate"),
+                any(AiplatformBillingAdjustParamWireRequest.class));
+
+        // 入站上下文在场但操作者两肢为空（＝缺透传头的请求态）
+        RequestContext.run(new RequestContext("req-bl-nobody", "127.0.0.1", null, null, null, null, null, null),
+                () -> {
+                    billingAppService.grant(new AiplatformBillingGrantCommand(
+                            3869300001000101L, null, 10000L, null));
+                    billingAppService.recordManualTopup(new AiplatformBillingManualTopupCommand(
+                            3869300001000101L, null, 500000L, Instant.parse("2026-11-15T09:30:00Z"), "回单", null));
+                    billingAppService.adjustBalance(new AiplatformBillingBalanceAdjustCommand(
+                            null, 3869300001000202L, -3000L, "纠错"));
+                    billingAppService.reselectDeductionSource(3869300001000202L,
+                            new AiplatformBillingReselectSourceCommand(2, null));
+                    billingAppService.adjustParam("conversion_rate",
+                            new AiplatformBillingAdjustParamCommand(new BigDecimal("1.25")));
+                });
+
+        // 前提成立：五处出站调用点读到的操作者两肢皆 null（框架 OpenApiClient 据此不带 X-User-* 出站头）
+        assertThat(operatorIdsAtCallSite).hasSize(5).containsOnlyNulls();
+        assertThat(operatorNamesAtCallSite).hasSize(5).containsOnlyNulls();
+        // 行为：五口全部抵达出站调用点、无一被 admin 拦截（留痕落空归 provider）
+        verify(aiplatformClient).grant(new AiplatformBillingGrantWireRequest(
+                3869300001000101L, null, 10000L, null));
+        verify(aiplatformClient).adjustParam("conversion_rate",
+                new AiplatformBillingAdjustParamWireRequest(new BigDecimal("1.25")));
+    }
+
+    @Test
+    void given_bill021FromDownstream_when_recordManualTopup_then_voucherGuardPropagatedWithoutMapping() {
+        when(aiplatformClient.recordManualTopup(any(AiplatformBillingManualTopupWireRequest.class)))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
+                        "{\"code\":8021,\"message\":\"手动充值凭证字段不完整（实到金额/到账时间/依据必填）\","
+                                + "\"data\":null}")));
+
+        // 凭证三字段全缺——BFF 不前置拦截，缺失即拒归 provider
+        assertThatThrownBy(() -> billingAppService.recordManualTopup(
+                new AiplatformBillingManualTopupCommand(3869300001000101L, null, null, null, null, null)))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    // BILL_021 → HTTP 400 + 数字业务码 8021（域码 8×1000＋21）——AppService 不二次翻译
+                    assertThat(upstream.httpStatus()).isEqualTo(400);
+                    assertThat(upstream.envelopeCode()).isEqualTo(8021);
+                    assertThat(upstream.getMessage())
+                            .isEqualTo("手动充值凭证字段不完整（实到金额/到账时间/依据必填）");
+                });
+    }
+
+    @Test
+    void given_bill015FromDownstream_when_adjustParam_then_unknownKeyPropagatedWithoutMapping() {
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(404,
+                "{\"code\":8015,\"message\":\"计费参数不存在\",\"data\":null}")))
+                .when(aiplatformClient).adjustParam(eq("unknown_param"),
+                        any(AiplatformBillingAdjustParamWireRequest.class));
+
+        // paramKey 字符串透传不预校验——未知键由 provider 判 404 BILL_015（数字业务码 8015）
+        assertThatThrownBy(() -> billingAppService.adjustParam("unknown_param",
+                new AiplatformBillingAdjustParamCommand(new BigDecimal("1.25"))))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(404);
+                    assertThat(upstream.envelopeCode()).isEqualTo(8015);
+                    assertThat(upstream.getMessage()).isEqualTo("计费参数不存在");
                 });
     }
 

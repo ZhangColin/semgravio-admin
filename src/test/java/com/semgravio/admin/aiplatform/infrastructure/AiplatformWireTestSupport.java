@@ -3,6 +3,7 @@ package com.semgravio.admin.aiplatform.infrastructure;
 import com.semgravio.admin.aiplatform.application.AiplatformAccountAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformAgentConfigAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformAgentToolAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformBillingAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformContractAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformCostAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformMaterialAppService;
@@ -1643,6 +1644,55 @@ final class AiplatformWireTestSupport {
             }
         };
         return new AiplatformModelConfigCandidateAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
+    }
+
+    /**
+     * 账户运营版（issue #144，#137 阶段 7——镜像 provider #535，billing 五写口）——五口全走
+     * {@code post}（四口带命令体、均按真实 {@link TypeReference} 反序列化）；post 把命令体按
+     * <strong>生产 mapper 口径</strong>序列化进 wireBodySink（出站 JSON 形状断言——OpenApiClient
+     * 序列化在其 sendWithBody 内部，传输替换于 post 方法边界会绕过它，故在 stub 里补打这一 seam）：
+     * 账户/项目/金额 Long 出站为 JSON string（cartisan-web 对 Long/long 注册 ToStringSerializer，
+     * 同订单 quote 的 amount）、{@code value} BigDecimal 明文小数（WRITE_BIGDECIMAL_AS_PLAIN）、
+     * {@code receivedAt} Instant ISO-8601（UTC 带 Z）、null 肢照常序列化在场。
+     */
+    static AiplatformBillingAppService billingAppServiceWithStubTransport(
+            String envelopeBody, String[] wireUrlSink, String[] wireBodySink) {
+        ObjectMapper mapper = bootDefaultMapper();
+        ObjectMapper commandBodyMapper = bootDefaultMapper()
+                .enable(JsonGenerator.Feature.WRITE_BIGDECIMAL_AS_PLAIN)
+                .registerModule(new SimpleModule()
+                        .addSerializer(Long.class, ToStringSerializer.instance)
+                        .addSerializer(Long.TYPE, ToStringSerializer.instance));
+        OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, mapper) {
+            @Override
+            public <T> T post(String url, Object body, TypeReference<T> typeReference) {
+                wireUrlSink[0] = url;
+                try {
+                    wireBodySink[0] = body == null ? null : commandBodyMapper.writeValueAsString(body);
+                    return mapper.readValue(envelopeBody, typeReference);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        };
+        return new AiplatformBillingAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
+    }
+
+    /**
+     * 账户运营版 {@link #accountAppServiceWithErrorTransport}——{@code post} 始终抛
+     * {@link OpenApiClientException}（框架对 ≥400 的行为复刻：BILL 域错误族
+     * BILL_001~024→数字业务码 8001~8024，五写口错误信封同形）。
+     */
+    static AiplatformBillingAppService billingAppServiceWithErrorTransport(
+            int statusCode, String errorBody, String[] wireUrlSink) {
+        OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, bootDefaultMapper()) {
+            @Override
+            public <T> T post(String url, Object body, TypeReference<T> typeReference) {
+                wireUrlSink[0] = url;
+                throw new OpenApiClientException(statusCode, errorBody);
+            }
+        };
+        return new AiplatformBillingAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
     }
 
     private static ObjectMapper bootDefaultMapper() {

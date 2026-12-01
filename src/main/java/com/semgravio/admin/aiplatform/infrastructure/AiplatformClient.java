@@ -13,6 +13,12 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfig
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentToolSlotWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentToolToggleWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentToolWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingActionWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingAdjustParamWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingBalanceAdjustWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingGrantWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingManualTopupWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingReselectSourceWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformEdgeModelConfigWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformEdgeModelUpdateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderCreateWireRequest;
@@ -389,6 +395,17 @@ public class AiplatformClient {
             new TypeReference<>() {};
 
     private static final TypeReference<ApiResponse<List<AiplatformModelConfigCandidateTraceWireResponse>>> MODEL_CONFIG_CANDIDATE_TRACE_LIST_TYPEREF =
+            new TypeReference<>() {};
+
+    // 账户运营域（#535，issue #144——父 spec #137 阶段 7）：赠送/手动充值录入/余额调整/扣减源调整
+    // 四写口回执共形＝ApiResponse<BackofficeActionView>（留痕行／流水行／池三个行标识一次带回
+    // 供对账——扣减源调整不动账，后三件 null）
+    private static final TypeReference<ApiResponse<AiplatformBillingActionWireResponse>> BILLING_ACTION_TYPEREF =
+            new TypeReference<>() {};
+
+    // 计费运营参数调整口回执＝ApiResponse<Void>（data null——参数行 UPDATE 自带操作者留痕、非 append-only，
+    // 无回读面：信封即回执，同模型配置删除口形制）
+    private static final TypeReference<ApiResponse<Void>> BILLING_VOID_TYPEREF =
             new TypeReference<>() {};
 
     // 出站时间参数定长格式（秒恒在场）：LocalDateTime.toString() 会省略零秒（"T00:00"），
@@ -3360,6 +3377,146 @@ public class AiplatformClient {
             ApiResponse<List<AiplatformModelConfigCandidateWireResponse>> resp =
                     openApiClient.delete(url, MODEL_CONFIG_CANDIDATE_LIST_TYPEREF);
             return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    // ---------- 账户运营域（issue #144，父 spec #137 阶段 7——provider aiplatform #535 计费⑤／ADR-0047）----------
+
+    /**
+     * 赠送（透传 aiplatform，账户运营域写口）——入账＋流水＋动作留痕三行同事务；目标账户与项目
+     * 恰选其一（账户池为缺省去向；向项目池入账即选定该项目扣减源——动作即选择）。
+     *
+     * <p>对接 aiplatform {@code POST /api/backoffice/billing/grant}（#535）：请求体
+     * {@code {accountId, projectId, amountFen, note}} 逐字镜像 {@code GrantCommand}，返回
+     * {@code ApiResponse<BackofficeActionView>}（动作回执六件）。操作者身份经框架
+     * {@code OpenApiClient} 自动带 {@code X-User-Id/X-User-Name} 头（<strong>缺头落空 NULL</strong>
+     * ——provider 账户运营面无操作者守卫，区别于 PRJ 域写口的 PRJ_034）。目标不恰一 400 BILL_001
+     * （数字业务码 8001）、金额缺省/非正 400 BILL_002（8002）、备注超 500 字 400 BILL_006（8006
+     * ——源码实有，swagger 端点错误清单漏列）——均原样透传。</p>
+     *
+     * @param command 赠送命令体（由应用层从北向命令映射而来——null 肢保真直通，合法性归 provider 写用例）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 BILL_001/002/006 等，不做映射）
+     */
+    public AiplatformBillingActionWireResponse grant(AiplatformBillingGrantWireRequest command) {
+        String url = baseUrl + "/api/backoffice/billing/grant";
+        log.debug("AiplatformClient.grant: {}", url);
+        try {
+            ApiResponse<AiplatformBillingActionWireResponse> resp =
+                    openApiClient.post(url, command, BILLING_ACTION_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 手动充值录入（透传 aiplatform，账户运营域写口）——对公转账的仿凭证核验留痕：实到金额/到账
+     * 时间/依据三字段必填（任一缺失即拒 400 BILL_021、零副作用——必填即拒单一口径），核验字段随
+     * 动作明细（detail JSONB）落痕；入账口径与赠送同（项目池入账即选定该项目扣减源）。
+     *
+     * <p>对接 aiplatform {@code POST /api/backoffice/billing/manual-topups}（#535）：请求体
+     * {@code {accountId, projectId, receivedAmountFen, receivedAt, evidence, note}} 逐字镜像
+     * {@code ManualTopupCommand}（receivedAt Instant 出站 ISO-8601 UTC 带 Z），返回
+     * {@code ApiResponse<BackofficeActionView>}（动作回执六件）。操作者经框架自动带
+     * {@code X-User-Id/X-User-Name} 头（缺头落空 NULL——同赠送口）。凭证字段不完整 400 BILL_021
+     * （数字业务码 8021）、实到金额显式非正 400 BILL_002（8002）、目标不恰一 400 BILL_001（8001）、
+     * 备注超 500 字 400 BILL_006（8006——源码实有，swagger 端点错误清单漏列）——均原样透传。</p>
+     *
+     * @param command 手动充值命令体（由应用层从北向命令映射而来——null 肢保真直通，合法性归 provider 写用例）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 BILL_001/002/006/021 等，不做映射）
+     */
+    public AiplatformBillingActionWireResponse recordManualTopup(AiplatformBillingManualTopupWireRequest command) {
+        String url = baseUrl + "/api/backoffice/billing/manual-topups";
+        log.debug("AiplatformClient.recordManualTopup: {}", url);
+        try {
+            ApiResponse<AiplatformBillingActionWireResponse> resp =
+                    openApiClient.post(url, command, BILLING_ACTION_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 余额调整（透传 aiplatform，账户运营域写口）——平台故障退款返还与运营纠错的同载体：目标池
+     * 必须已存在（从未入账 404 BILL_022——调整不是入账，先走入账）；调整额非零带符号（正＝补入/
+     * 返还、负＝追回），原因必填。池变动＋流水调整行＋动作留痕三行同事务。
+     *
+     * <p>对接 aiplatform {@code POST /api/backoffice/billing/adjustments}（#535）：请求体
+     * {@code {accountId, projectId, delta, reason}} 逐字镜像 {@code BalanceAdjustCommand}，返回
+     * {@code ApiResponse<BackofficeActionView>}（动作回执六件）。操作者经框架自动带
+     * {@code X-User-Id/X-User-Name} 头（缺头落空 NULL——同赠送口）。目标不恰一 400 BILL_001
+     * （数字业务码 8001）、池不存在 404 BILL_022（8022）、调整额缺省/0 400 BILL_003（8003）、
+     * 原因缺失 400 BILL_005（8005）、原因超 500 字 400 BILL_006（8006——源码实有，swagger 端点
+     * 错误清单漏列）——均原样透传。</p>
+     *
+     * @param command 余额调整命令体（由应用层从北向命令映射而来——null 肢保真直通，合法性归 provider 写用例）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 BILL_001/003/005/006、404 BILL_022 等，不做映射）
+     */
+    public AiplatformBillingActionWireResponse adjustBalance(AiplatformBillingBalanceAdjustWireRequest command) {
+        String url = baseUrl + "/api/backoffice/billing/adjustments";
+        log.debug("AiplatformClient.adjustBalance: {}", url);
+        try {
+            ApiResponse<AiplatformBillingActionWireResponse> resp =
+                    openApiClient.post(url, command, BILLING_ACTION_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 扣减源调整（透传 aiplatform，账户运营域写口）——用户选错池的后台救济通道：覆盖既有选定＋
+     * 操作者留痕（计费态行源列＋动作行旧/新源快照）。源调整<strong>不动账</strong>：回执里流水/池/
+     * 余额三件 null。
+     *
+     * <p>对接 aiplatform {@code POST /api/backoffice/billing/projects/{projectId}/deduction-source}
+     * （#535）：请求体 {@code {source, accountId}} 逐字镜像 {@code ReselectSourceCommand}（source
+     * Integer code 1=账户余额 2=项目余额），返回 {@code ApiResponse<BackofficeActionView>}。
+     * {@code projectId} Long 路径参数直接拼入 URL（admin 不预检）。操作者经框架自动带
+     * {@code X-User-Id/X-User-Name} 头（缺头落空 NULL——同赠送口）。源码缺失/未知 400 BILL_024
+     * （数字业务码 8024）、选账户余额缺账户定格（所选账户 id）400 BILL_009（8009）——均原样透传。</p>
+     *
+     * @param projectId 项目寻址（admin 不预检）
+     * @param command   扣减源调整命令体（由应用层从北向命令映射而来，合法性归 provider 写用例）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 BILL_009/024 等，不做映射）
+     */
+    public AiplatformBillingActionWireResponse reselectDeductionSource(
+            Long projectId, AiplatformBillingReselectSourceWireRequest command) {
+        String url = baseUrl + "/api/backoffice/billing/projects/" + projectId + "/deduction-source";
+        log.debug("AiplatformClient.reselectDeductionSource: {}", url);
+        try {
+            ApiResponse<AiplatformBillingActionWireResponse> resp =
+                    openApiClient.post(url, command, BILLING_ACTION_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 计费运营参数调整（透传 aiplatform，账户运营域写口）——全局折算率等计费运营参数的值调整：
+     * 参数行 UPDATE 自带操作者留痕（bil_params 非 append-only——参数非流水）；调整只影响此后结算
+     * （扣减行带快照不漂移）。
+     *
+     * <p>对接 aiplatform {@code POST /api/backoffice/billing/params/{paramKey}}（#535）：请求体
+     * {@code {value}} 逐字镜像 {@code AdjustParamCommand}（value BigDecimal 出站 JSON 明文小数——
+     * WRITE_BIGDECIMAL_AS_PLAIN），返回 {@code ApiResponse<Void>}（data null——信封即回执，无回读面；
+     * 同模型配置删除口形制）。{@code paramKey} 字符串路径参数原样出站（admin 不预校验）。操作者
+     * 经框架自动带 {@code X-User-Id/X-User-Name} 头（缺头落空 NULL——同赠送口）。键不存在 404
+     * BILL_015（数字业务码 8015）、值非正 400 BILL_016（8016）——均原样透传。</p>
+     *
+     * @param paramKey 参数自然键（admin 不预检——未知键由 provider 判 404 BILL_015）
+     * @param command  调参命令体（由应用层从北向命令映射而来，合法性归 provider 聚合守卫）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 BILL_015、400 BILL_016 等，不做映射）
+     */
+    public void adjustParam(String paramKey, AiplatformBillingAdjustParamWireRequest command) {
+        String url = baseUrl + "/api/backoffice/billing/params/" + encode(paramKey);
+        log.debug("AiplatformClient.adjustParam: {}", url);
+        try {
+            openApiClient.post(url, command, BILLING_VOID_TYPEREF);
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);
         }

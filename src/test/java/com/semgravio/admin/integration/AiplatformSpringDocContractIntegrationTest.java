@@ -98,6 +98,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *       的切片桶语义（1=获客成本 2=用户费用、按付费状态翻转时点分桶、按用量产生没用量的桶
  *       不出现）须在 api-docs 在场；BucketCost 桶项与两承载面 schema 字段名和声明序逐字对齐
  *       provider swagger（8/5/4 件）。</li>
+ *   <li>账户运营五端点 @Operation 描述镜像（issue #144，#137 阶段 7——镜像 aiplatform #535
+ *       计费⑤／ADR-0047）：赠送（目标恰选其一、项目池入账即选源）、手动充值录入（凭证三字段
+ *       必填、零副作用）、余额调整（调整不是入账、带符号调整额、原因必填）、扣减源调整
+ *       （不动账、选账户余额须带账户定格）、计费运营参数调整（只影响此后结算、回执 data null）
+ *       的 summary＋description 逐字镜像 provider——BILL_001~006/009/015/016/021/022/024
+ *       数字码与「缺头落空 NULL」须在 api-docs 在场；北向六个 schema（回执 6／赠送 4／手动
+ *       充值 6／余额调整 4／扣减源 2／调参 1 件）字段名、声明序与 JSON 类型逐字对齐 provider
+ *       swagger。</li>
  *   <li>按张档位第 6 档自描述（issue #98 镜像 aiplatform #288，#95 设计能力线 T3）：单价行
  *       tokenKind 六档枚举（6=按张——开行/改价/停用对六档同一套语义）＋成本总览图片生成成本
  *       到场路径（cost 桶同桶混算、张不进五档分解——张与 token 并列不混算）＋unpriced 按张档
@@ -2716,6 +2724,153 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("wsp_reclaim_actions");
     }
 
+    @Test
+    @DisplayName("swagger 契约：账户运营五端点 @Operation 描述镜像 provider（#144，#137 阶段 7——目标恰选其一/凭证三字段必填/调整不是入账/扣减源不动账/参数只影响此后结算 + BILL 数字码与缺头落空 NULL 在场；五写口各一码零读面）＋六 schema 字段名、声明序与 JSON 类型逐字对齐 provider（回执 6/赠送 4/手动充值 6/余额调整 4/扣减源 2/调参 1 件）")
+    void given_billingEndpoints_when_postOperations_then_descriptionsAndSchemasMirrorProvider() throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+        String billing = "/api/admin/aiplatform/billing";
+
+        // 赠送：三行同事务＋动作即选择＋目标恰选其一/金额非正/备注超长三码＋缺头落空＋不立菜单叶
+        JsonNode grant = paths.path(billing + "/grant").path("post");
+        assertThat(grant.isMissingNode()).as("api-docs 应含账户赠送端点").isFalse();
+        assertThat(grant.path("summary").asText(""))
+                .contains("赠送（默认入账户池、可指定项目池）").contains("透传 aiplatform");
+        assertThat(grant.path("description").asText(""))
+                .contains("入账＋流水＋动作留痕三行同事务")
+                .contains("动作即选择")
+                .contains("恰选其一")
+                .contains("BILL_001").contains("8001")
+                .contains("BILL_002").contains("8002")
+                .contains("BILL_006").contains("8006")
+                .contains("缺头落空 NULL")
+                .contains("动作回执六件")
+                .contains("不立菜单叶")
+                .contains("admin-web 定夺");
+
+        // 手动充值录入：凭证三字段必填零副作用＋入账口径同赠送＋缺省备注落 provider
+        JsonNode manualTopup = paths.path(billing + "/manual-topups").path("post");
+        assertThat(manualTopup.isMissingNode()).as("api-docs 应含手动充值录入端点").isFalse();
+        assertThat(manualTopup.path("summary").asText(""))
+                .contains("手动充值录入").contains("仿凭证核验留痕");
+        assertThat(manualTopup.path("description").asText(""))
+                .contains("实到金额/到账时间/依据三字段")
+                .contains("BILL_021").contains("8021")
+                .contains("零副作用")
+                .contains("对公转账手动充值")
+                .contains("BILL_001").contains("BILL_002").contains("BILL_006")
+                .contains("缺头落空 NULL")
+                .contains("动作回执六件");
+
+        // 余额调整：调整不是入账（池须已存在）＋带符号调整额＋原因必填
+        JsonNode adjust = paths.path(billing + "/adjustments").path("post");
+        assertThat(adjust.isMissingNode()).as("api-docs 应含余额调整端点").isFalse();
+        assertThat(adjust.path("summary").asText(""))
+                .contains("余额调整").contains("平台故障退款返还与纠错同载体");
+        assertThat(adjust.path("description").asText(""))
+                .contains("调整不是入账")
+                .contains("BILL_022").contains("8022")
+                .contains("正＝补入/返还、负＝追回")
+                .contains("BILL_003").contains("8003")
+                .contains("BILL_005").contains("8005")
+                .contains("BILL_006")
+                .contains("BILL_001")
+                .contains("缺头落空 NULL");
+
+        // 扣减源调整：不动账＋选账户余额须带账户定格＋源码取值两把 Integer code 直通
+        JsonNode deductionSource = paths.path(billing + "/projects/{projectId}/deduction-source").path("post");
+        assertThat(deductionSource.isMissingNode()).as("api-docs 应含扣减源调整端点").isFalse();
+        assertThat(deductionSource.path("summary").asText(""))
+                .contains("扣减源调整").contains("用户选错池的后台救济通道");
+        assertThat(deductionSource.path("description").asText(""))
+                .contains("覆盖既有选定")
+                .contains("BILL_009").contains("8009")
+                .contains("BILL_024").contains("8024")
+                .contains("1=账户余额").contains("2=项目余额")
+                .contains("不动账")
+                .contains("不预校验")
+                .contains("缺头落空 NULL");
+
+        // 计费运营参数调整：键不存在/值非正两码＋只影响此后结算＋回执 data null
+        JsonNode adjustParam = paths.path(billing + "/params/{paramKey}").path("post");
+        assertThat(adjustParam.isMissingNode()).as("api-docs 应含计费运营参数调整端点").isFalse();
+        assertThat(adjustParam.path("summary").asText(""))
+                .contains("计费运营参数调整").contains("全局折算率");
+        assertThat(adjustParam.path("description").asText(""))
+                .contains("BILL_015").contains("8015")
+                .contains("BILL_016").contains("8016")
+                .contains("只影响此后结算")
+                .contains("paramKey")
+                .contains("缺头落空 NULL")
+                .contains("data null");
+
+        // 路径形：五端点各自独立路径、只有 post（与 provider /billing/ 路由原形一致——无读面）
+        for (String suffix : List.of("/grant", "/manual-topups", "/adjustments",
+                "/projects/{projectId}/deduction-source", "/params/{paramKey}")) {
+            assertThat(paths.path(billing + suffix).fieldNames()).toIterable()
+                    .as("路径 %s 的 HTTP 方法", suffix)
+                    .containsExactly("post");
+        }
+        // 路径参数类型照 provider swagger：projectId integer/int64（Long）、paramKey string
+        assertThat(pathParameter(deductionSource, "projectId").path("type").asText(null)).isEqualTo("integer");
+        assertThat(pathParameter(deductionSource, "projectId").path("format").asText("")).isEqualTo("int64");
+        assertThat(pathParameter(adjustParam, "paramKey").path("type").asText(null)).isEqualTo("string");
+
+        // 六 schema 字段名与声明序逐字对齐 provider swagger（多一件少一件换序都红）
+        assertPropertyOrder("AiplatformBillingActionResponse",
+                "actionId", "actionType", "actionTypeName", "entryId", "poolId", "balanceAfter");
+        assertPropertyOrder("AiplatformBillingGrantCommand", "accountId", "projectId", "amountFen", "note");
+        assertPropertyOrder("AiplatformBillingManualTopupCommand",
+                "accountId", "projectId", "receivedAmountFen", "receivedAt", "evidence", "note");
+        assertPropertyOrder("AiplatformBillingBalanceAdjustCommand", "accountId", "projectId", "delta", "reason");
+        assertPropertyOrder("AiplatformBillingReselectSourceCommand", "source", "accountId");
+        assertPropertyOrder("AiplatformBillingAdjustParamCommand", "value");
+
+        // JSON 类型照 provider swagger：账户/项目/金额/锚点 Long→integer int64、种类码与源码 Integer→
+        // integer int32、receivedAt Instant→string date-time、value BigDecimal→number
+        assertPropertyType("AiplatformBillingActionResponse", "actionId", "integer", "int64");
+        assertPropertyType("AiplatformBillingActionResponse", "actionType", "integer", "int32");
+        assertPropertyType("AiplatformBillingActionResponse", "balanceAfter", "integer", "int64");
+        assertPropertyType("AiplatformBillingGrantCommand", "accountId", "integer", "int64");
+        assertPropertyType("AiplatformBillingGrantCommand", "amountFen", "integer", "int64");
+        assertPropertyType("AiplatformBillingManualTopupCommand", "receivedAt", "string", "date-time");
+        assertPropertyType("AiplatformBillingBalanceAdjustCommand", "delta", "integer", "int64");
+        assertPropertyType("AiplatformBillingReselectSourceCommand", "source", "integer", "int32");
+        assertPropertyType("AiplatformBillingAdjustParamCommand", "value", "number", "");
+
+        // 命令体 schema 自描述：恰选其一/动作即选择/必填与各码归属
+        assertThat(property("AiplatformBillingGrantCommand", "accountId").path("description").asText(""))
+                .contains("恰选其一").contains("BILL_001");
+        assertThat(property("AiplatformBillingGrantCommand", "projectId").path("description").asText(""))
+                .contains("动作即选定该项目扣减源");
+        assertThat(property("AiplatformBillingGrantCommand", "amountFen").path("description").asText(""))
+                .contains("BILL_002");
+        assertThat(property("AiplatformBillingManualTopupCommand", "receivedAt").path("description").asText(""))
+                .contains("必填").contains("BILL_021");
+        assertThat(property("AiplatformBillingManualTopupCommand", "evidence").path("description").asText(""))
+                .contains("必填").contains("BILL_021");
+        assertThat(property("AiplatformBillingBalanceAdjustCommand", "delta").path("description").asText(""))
+                .contains("正＝补入/返还、负＝追回").contains("BILL_003");
+        assertThat(property("AiplatformBillingBalanceAdjustCommand", "reason").path("description").asText(""))
+                .contains("必填").contains("BILL_005");
+        assertThat(property("AiplatformBillingReselectSourceCommand", "source").path("description").asText(""))
+                .contains("1=账户余额 2=项目余额").contains("BILL_024");
+        assertThat(property("AiplatformBillingReselectSourceCommand", "accountId").path("description").asText(""))
+                .contains("BILL_009");
+        assertThat(property("AiplatformBillingAdjustParamCommand", "value").path("description").asText(""))
+                .contains("BILL_016");
+        // 回执 schema 自描述：种类码四值＋不动账三件 null
+        assertThat(property("AiplatformBillingActionResponse", "actionType").path("description").asText(""))
+                .contains("1=赠送 2=手动充值 3=余额调整 4=扣减源调整");
+        assertThat(property("AiplatformBillingActionResponse", "entryId").path("description").asText(""))
+                .contains("不动账").contains("null");
+        // 示例为实值（非占位）：到账时间 ISO-8601、源码 Integer、种类码 Integer、参数值明文小数
+        assertThat(exampleText(property("AiplatformBillingManualTopupCommand", "receivedAt")))
+                .isEqualTo("2026-11-15T09:30:00Z");
+        assertThat(exampleText(property("AiplatformBillingReselectSourceCommand", "source"))).isEqualTo("2");
+        assertThat(exampleText(property("AiplatformBillingActionResponse", "actionType"))).isEqualTo("1");
+        assertThat(exampleText(property("AiplatformBillingAdjustParamCommand", "value"))).isEqualTo("1.25");
+    }
+
     // ---------- 装载 ----------
     private JsonNode apiDocs() throws Exception {
         ResponseEntity<String> response = restTemplate.getForEntity(
@@ -2747,5 +2902,30 @@ class AiplatformSpringDocContractIntegrationTest {
             return "";
         }
         return example.isValueNode() ? example.asText() : example.toString();
+    }
+
+    /** schema 的字段名与声明序精确等于给定序列（多一件少一件换序都红——逐字对齐 provider swagger）。 */
+    private void assertPropertyOrder(String schema, String... fields) throws Exception {
+        assertThat(schemas().path(schema).path("properties").fieldNames())
+                .as("%s 字段名与声明序", schema)
+                .toIterable()
+                .containsExactly(fields);
+    }
+
+    /** schema 字段的 JSON 类型与格式照实对齐 provider swagger（无格式传空串）。 */
+    private void assertPropertyType(String schema, String field, String type, String format) throws Exception {
+        JsonNode property = property(schema, field);
+        assertThat(property.path("type").asText(null)).as("%s.%s type", schema, field).isEqualTo(type);
+        assertThat(property.path("format").asText("")).as("%s.%s format", schema, field).isEqualTo(format);
+    }
+
+    /** 操作的路径参数节点（按名定位；缺失即契约漂移，直接失败）。 */
+    private static JsonNode pathParameter(JsonNode operation, String name) {
+        for (JsonNode parameter : operation.path("parameters")) {
+            if (name.equals(parameter.path("name").asText()) && "path".equals(parameter.path("in").asText())) {
+                return parameter.path("schema");
+            }
+        }
+        throw new AssertionError("api-docs 操作缺路径参数 " + name + "（契约漂移）");
     }
 }
