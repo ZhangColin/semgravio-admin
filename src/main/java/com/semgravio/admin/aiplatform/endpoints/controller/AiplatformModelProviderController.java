@@ -30,12 +30,14 @@ import org.springframework.web.bind.annotation.RestController;
  * {@code BackofficeModelProviderController}）。
  *
  * <p>北向路径逐字镜像 aiplatform {@code /api/backoffice/model-providers/**}（前缀换
- * {@code /api/admin/aiplatform}）。通道语义（键名＝协议路由前缀、掩码单点、缺省肢＝
- * 保持现值、删除引用拦截、留痕 append-only）全由 provider 裁决，BFF 零推导零校验。
+ * {@code /api/admin/aiplatform}）。通道语义（键名＝协议路由前缀、vendor 归一供应商、
+ * 掩码单点、缺省肢＝保持现值、删除引用拦截、留痕 append-only）全由 provider 裁决，BFF
+ * 零推导零校验。{@code vendor} 归一供应商为计量按模型统计与单价/峰谷匹配的维度腿——
+ * 同供应商多账号行同填（不等同 providerKey），admin 原样透传不推导。
  * <strong>apiKey 全链只写不读明文</strong>：写口收全量原样出站；读面与留痕快照 provider
  * 已掩码（尾 4 位）——admin 忠实透传掩码值，不二次处理不尝试解掩。错误经
  * {@code AiplatformUpstreamErrorAdvice} 原样透传（如 404 PRJ_065→4065、409 PRJ_067→
- * 4067、400 PRJ_069/034/076→4069/4034/4076、409 PRJ_072→4072、502 PRJ_077→4077）。</p>
+ * 4067、400 PRJ_069/087/034/076→4069/4087/4034/4076、409 PRJ_072→4072、502 PRJ_077→4077）。</p>
  *
  * <p>权限码（spec #101 B 批，V23 已一次记账——本票落通道四码）：读
  * {@code model-provider:read} 一码挂读面四端点（清单/单行/远端清单拉取/留痕读面——
@@ -105,7 +107,11 @@ public class AiplatformModelProviderController {
             description = "新建接入通道：键名（＝协议路由前缀，OpenAI 兼容统一接、"
                     + "SDK 内置前缀走原生 provider）随体、已存在 409 <strong>PRJ_067"
                     + "</strong>（数字业务码 4067）；baseUrl 必填（400 <strong>PRJ_069"
-                    + "</strong>＝4069）；apiKey 收<strong>全量值</strong>（写面唯一"
+                    + "</strong>＝4069）；vendor 归一供应商（受控值：小写字母/数字/连字符 "
+                    + "1-50 位，非法 400 <strong>PRJ_087</strong>＝4087；<strong>缺省＝"
+                    + "providerKey 同值</strong>由 provider 落定——同供应商多账号行显式"
+                    + "同填，BFF <strong>不从 providerKey 推导</strong>）；apiKey 收"
+                    + "<strong>全量值</strong>（写面唯一"
                     + "明文入口——null/空白＝暂不配置，装配按 PRJ_063〔HTTP 503，数字业务码 "
                     + "4063〕明确报错）；"
                     + "enabled 缺省 true（Boolean 装箱——null 出站在场＝provider 缺省"
@@ -126,11 +132,14 @@ public class AiplatformModelProviderController {
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "通道更新（换 key/换地址/停启用；留痕）——透传 aiplatform",
-            description = "PUT 全量语义：<strong>baseUrl 终态替换</strong>；apiKey 与 "
-                    + "enabled <strong>缺省＝保持现值</strong>（apiKey 读面只出掩码、"
+            description = "PUT 全量语义：<strong>baseUrl 终态替换</strong>；vendor、"
+                    + "apiKey 与 enabled <strong>缺省＝保持现值</strong>（apiKey 读面只出掩码、"
                     + "缺省清空＝读一次即丢 key；enabled 是有意状态、缺省翻转会把停用"
-                    + "通道在换 key 时意外复启——两肢皆显式写才动；缺省肢在 wire 请求体"
-                    + "上保真——可空肢 null 在场＝保持现值，不臆造默认值）。换 key 携"
+                    + "通道在换 key 时意外复启——三肢皆显式写才动；缺省肢在 wire 请求体"
+                    + "上保真——可空肢 null 在场＝保持现值，不臆造默认值）。vendor <strong>"
+                    + "归一供应商</strong>缺省不动——<strong>换归一</strong>＝显式写新值（受控值"
+                    + "校验同创建，非法 400 <strong>PRJ_087</strong>＝4087；计量/单价匹配维度"
+                    + "随之切换，留痕前后快照可回滚）。换 key 携"
                     + "全量新值（写面唯一明文入口；携现值掩码形如 ****abcd 同判保持"
                     + "＝round-trip 安全）；清除 key 无写面（下线通道走 enabled=false"
                     + "——停用＝引用它的装配明确报错，不静默换道）。<strong>换 key/换 "
@@ -173,10 +182,10 @@ public class AiplatformModelProviderController {
             name = "AI 平台 / 模型供应商查看",
             scope = AdminScopes.ADMIN
     )
-    @Operation(summary = "远端模型清单手动拉取（对照库内档位）——透传 aiplatform",
+    @Operation(summary = "远端模型清单手动拉取（对照库内配置）——透传 aiplatform",
             description = "按通道行真拉远端模型清单（OpenAI 兼容 GET {baseUrl}/models，"
-                    + "方舟端点实测同形状）并与库内档位对照：条目 trackedTierKeys 空＝"
-                    + "<strong>远端有库里无（建议入库）</strong>；staleTiers＝<strong>库内"
+                    + "方舟端点实测同形状）并与库内配置对照：条目 trackedConfigKeys 空＝"
+                    + "<strong>远端有库里无（建议入库）</strong>；staleConfigs＝<strong>库内"
                     + "指向远端已无（提示过时）</strong>。每次全量真拉无缓存（手动同步"
                     + "——自动定时同步明确不做）。条目 status 如实转述上游（方舟：无 "
                     + "status＝活跃、Shutdown/Retiring＝下架/退场中——建议入库时结合"

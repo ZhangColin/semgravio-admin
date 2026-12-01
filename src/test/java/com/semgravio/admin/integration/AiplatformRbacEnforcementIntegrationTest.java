@@ -466,10 +466,10 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String MODEL_PROVIDERS_ENDPOINT = "/api/admin/aiplatform/model-providers";
     private static final String MODEL_PROVIDER_DETAIL_ENDPOINT = MODEL_PROVIDERS_ENDPOINT + "/" + PROVIDER_KEY;
     private static final String MODEL_PROVIDER_CREATE_BODY =
-            "{\"providerKey\":\"moonshot\",\"baseUrl\":\"https://api.moonshot.cn/v1\","
+            "{\"providerKey\":\"moonshot\",\"vendor\":\"moonshot\",\"baseUrl\":\"https://api.moonshot.cn/v1\","
                     + "\"apiKey\":\"sk-real-secret-key-9f2c\",\"enabled\":null}";
     private static final String MODEL_PROVIDER_UPDATE_BODY =
-            "{\"baseUrl\":\"https://ark.cn-beijing.volces.com/api/v4\",\"apiKey\":null,\"enabled\":null}";
+            "{\"vendor\":null,\"baseUrl\":\"https://ark.cn-beijing.volces.com/api/v4\",\"apiKey\":null,\"enabled\":null}";
     // 模型配置域（#138——#137 阶段 1，替换 #111 B2 档位域：语义键配置 CRUD＋留痕；traces 复用 read——留痕读面）
     private static final String MODEL_CONFIG_READ_PERMISSION = "admin:aiplatform:model-config:read";
     private static final String MODEL_CONFIG_CREATE_PERMISSION = "admin:aiplatform:model-config:create";
@@ -1327,24 +1327,24 @@ class AiplatformRbacEnforcementIntegrationTest {
         }).when(aiplatformClient).setProductionNeedsUserSupplement(eq(PROJECT_ID),
                 any(AiplatformProductionSupplementWireRequest.class));
         // 模型供应商域 mock（#110 B1）：清单/单行读口（掩码形照实——未配置 null/已配置尾 4 位
-        // 两面）+ 创建/更新写口回执（掩码＋最近写者）+ 抓取 RequestContext（写操作必留痕——
-        // provider PRJ_034 拒无名）；删除口 void；远端清单拉取（对照结构）+ 留痕读面（换 key/
-        // 创建/删除三痕三形）
+        // 两面；vendor 归一供应商随行）+ 创建/更新写口回执（掩码＋最近写者）+ 抓取 RequestContext
+        //（写操作必留痕——provider PRJ_034 拒无名）；删除口 void；远端清单拉取（对照结构）
+        // + 留痕读面（换 key/创建/删除三痕三形）
         when(aiplatformClient.listModelProviders()).thenReturn(List.of(
-                modelProviderWire("deepseek", "https://api.deepseek.com", null, null, null),
-                modelProviderWire(PROVIDER_KEY, "https://ark.cn-beijing.volces.com/api/v3",
+                modelProviderWire("deepseek", "deepseek", "https://api.deepseek.com", null, null, null),
+                modelProviderWire(PROVIDER_KEY, "volcengine", "https://ark.cn-beijing.volces.com/api/v3",
                         "****cd12", "700210", "运营·智能体管理员")));
         when(aiplatformClient.getModelProvider(eq(PROVIDER_KEY))).thenReturn(
-                modelProviderWire(PROVIDER_KEY, "https://ark.cn-beijing.volces.com/api/v3",
+                modelProviderWire(PROVIDER_KEY, "volcengine", "https://ark.cn-beijing.volces.com/api/v3",
                         "****cd12", "700210", "运营·智能体管理员"));
         doAnswer(inv -> {
             capture.run();
-            return modelProviderWire("moonshot", "https://api.moonshot.cn/v1",
+            return modelProviderWire("moonshot", "moonshot", "https://api.moonshot.cn/v1",
                     "****9f2c", "700210", "运营·智能体管理员");
         }).when(aiplatformClient).createModelProvider(any(AiplatformModelProviderCreateWireRequest.class));
         doAnswer(inv -> {
             capture.run();
-            return modelProviderWire(PROVIDER_KEY, "https://ark.cn-beijing.volces.com/api/v4",
+            return modelProviderWire(PROVIDER_KEY, "volcengine", "https://ark.cn-beijing.volces.com/api/v4",
                     "****77e1", "700210", "运营·智能体管理员");
         }).when(aiplatformClient).updateModelProvider(eq(PROVIDER_KEY),
                 any(AiplatformModelProviderUpdateWireRequest.class));
@@ -1354,12 +1354,12 @@ class AiplatformRbacEnforcementIntegrationTest {
         }).when(aiplatformClient).deleteModelProvider(eq(PROVIDER_KEY));
         when(aiplatformClient.pullRemoteModels(eq(PROVIDER_KEY))).thenReturn(remoteCatalogWire());
         when(aiplatformClient.listModelProviderTraces(eq(PROVIDER_KEY))).thenReturn(List.of(
-                modelProviderTraceWire("3900000003333333", "https://ark.cn-beijing.volces.com/api/v3",
-                        "****ab12", true, "https://ark.cn-beijing.volces.com/api/v3", "****cd12", true),
-                modelProviderTraceWire("3900000002222222", null, null, null,
-                        "https://ark.cn-beijing.volces.com/api/v3", "****ab12", true),
-                modelProviderTraceWire("3900000004444444", "https://api.deepseek.com", null, true,
-                        null, null, null)));
+                modelProviderTraceWire("3900000003333333", "volcengine", "https://ark.cn-beijing.volces.com/api/v3",
+                        "****ab12", true, "volcengine", "https://ark.cn-beijing.volces.com/api/v3", "****cd12", true),
+                modelProviderTraceWire("3900000002222222", null, null, null, null,
+                        "volcengine", "https://ark.cn-beijing.volces.com/api/v3", "****ab12", true),
+                modelProviderTraceWire("3900000004444444", "deepseek", "https://api.deepseek.com", null, true,
+                        null, null, null, null)));
         // 模型配置域 mock（#138）：清单/单行读口（配置行六要素——开发库种子实值）+
         // 创建/更新写口回执（升版后现值＋最近写者）+ 抓取 RequestContext（写操作必留痕——
         // provider PRJ_034 拒无名）；删除口 void；留痕读面（升版/创建/删除三痕三形——
@@ -1763,31 +1763,36 @@ class AiplatformRbacEnforcementIntegrationTest {
                     "自主搜索调研补缺口（增强可关——成本与滥用可控）");
         }).when(aiplatformClient).toggleAgentTool(eq(TOOL_NAME), any(AiplatformAgentToolToggleWireRequest.class));
         // 「数据标注」域 mock（issue #124，aiplatform #464 采集层人审口）：标注队列两行（在途
-        // SAFE＋已激活终态——队列缺省含终态行、自荐时间倒序）/ 详情＝在途态（payload 一期恒
+        // SAFE＋已激活终态——队列缺省含终态行、创建时间倒序）/ 详情＝在途态（payload 一期恒
         // 空面＋findings untyped map 代表面＋终态留痕四 null）；三键抓取 RequestContext（操作者
         // 透传契约证据，provider 标注动作必留痕、缺头必拦 KNW_006，断言必带）——activate/reject
-        // 回终态详情（留痕回填、在途名额释放 inflightSlot=null）、relabel 回现值详情（新类别
-        // 直读、不翻终态）
+        // 回终态详情（留痕回填）、relabel 回现值详情（新类别直读、不翻终态）；三键回执与详情
+        // 同形（来源回溯四件随行带到）
         when(aiplatformClient.listSedimentDrafts(
                 any(AiplatformSedimentDraftListWireRequest.class), anyInt(), anyInt()))
                 .thenReturn(new PageResponse<>(List.of(
                         new AiplatformSedimentDraftSummaryWireResponse(
                                 SEDIMENT_DRAFT_ID, "CASE", "排课冲突处理案例",
                                 "两名教师同时段占用同一教室的冲突调解流程",
-                                "executor", PROJECT_ID, "run-7c31ab", "SAFE",
-                                1, 1, "在途", LocalDateTime.of(2026, 11, 10, 9, 15, 30)),
+                                "refinement", PROJECT_ID, "run-7c31ab",
+                                "校园排课系统", 3, "a3f9c1d7e5b2",
+                                "两位老师同时段排课时要能提示冲突并给出调课建议",
+                                "SAFE", 1, "在途", LocalDateTime.of(2026, 11, 10, 9, 15, 30)),
                         new AiplatformSedimentDraftSummaryWireResponse(
                                 "3853000002222222", "RULE", "退款审批业务规则",
                                 "超过 7 天的退款须二级审批",
-                                "main", "3829492005555444", "run-9f22e1", "CAUTION",
-                                2, 2, "已激活", LocalDateTime.of(2026, 11, 8, 14, 0, 0))),
+                                "main", "3829492005555444", "run-9f22e1",
+                                null, null, null, null,
+                                "CAUTION", 2, "已激活", LocalDateTime.of(2026, 11, 8, 14, 0, 0))),
                         2L, 1, 20));
         when(aiplatformClient.getSedimentDraft(eq(SEDIMENT_DRAFT_ID)))
                 .thenReturn(new AiplatformSedimentDraftDetailWireResponse(
                         SEDIMENT_DRAFT_ID, "CASE", "排课冲突处理案例",
                         "两名教师同时段占用同一教室的冲突调解流程",
-                        "executor", PROJECT_ID, "run-7c31ab", "SAFE",
-                        1, 1, "在途", LocalDateTime.of(2026, 11, 10, 9, 15, 30),
+                        "refinement", PROJECT_ID, "run-7c31ab",
+                        "校园排课系统", 3, "a3f9c1d7e5b2",
+                        "两位老师同时段排课时要能提示冲突并给出调课建议",
+                        "SAFE", 1, "在途", LocalDateTime.of(2026, 11, 10, 9, 15, 30),
                         "# 排课冲突处理\n\n当两名教师同时段占用同一教室时……",
                         Map.of(),
                         List.of(Map.of(
@@ -1801,8 +1806,10 @@ class AiplatformRbacEnforcementIntegrationTest {
             return new AiplatformSedimentDraftDetailWireResponse(
                     SEDIMENT_DRAFT_ID, "CASE", "排课冲突处理案例",
                     "两名教师同时段占用同一教室的冲突调解流程",
-                    "executor", PROJECT_ID, "run-7c31ab", "SAFE",
-                    null, 2, "已激活", LocalDateTime.of(2026, 11, 10, 9, 15, 30),
+                    "refinement", PROJECT_ID, "run-7c31ab",
+                    "校园排课系统", 3, "a3f9c1d7e5b2",
+                    "两位老师同时段排课时要能提示冲突并给出调课建议",
+                    "SAFE", 2, "已激活", LocalDateTime.of(2026, 11, 10, 9, 15, 30),
                     "# 排课冲突处理\n\n当两名教师同时段占用同一教室时……",
                     Map.of(), List.of(),
                     String.valueOf(sedimentDraftWriteUserId), sedimentDraftWriteUserNickname,
@@ -1814,8 +1821,10 @@ class AiplatformRbacEnforcementIntegrationTest {
             return new AiplatformSedimentDraftDetailWireResponse(
                     SEDIMENT_DRAFT_ID, "CASE", "排课冲突处理案例",
                     "两名教师同时段占用同一教室的冲突调解流程",
-                    "executor", PROJECT_ID, "run-7c31ab", "SAFE",
-                    null, 3, "已拒绝", LocalDateTime.of(2026, 11, 10, 9, 15, 30),
+                    "refinement", PROJECT_ID, "run-7c31ab",
+                    "校园排课系统", 3, "a3f9c1d7e5b2",
+                    "两位老师同时段排课时要能提示冲突并给出调课建议",
+                    "SAFE", 3, "已拒绝", LocalDateTime.of(2026, 11, 10, 9, 15, 30),
                     "# 排课冲突处理\n\n当两名教师同时段占用同一教室时……",
                     Map.of(), List.of(),
                     String.valueOf(sedimentDraftWriteUserId), sedimentDraftWriteUserNickname,
@@ -1828,8 +1837,10 @@ class AiplatformRbacEnforcementIntegrationTest {
             return new AiplatformSedimentDraftDetailWireResponse(
                     SEDIMENT_DRAFT_ID, "MODULE", "排课冲突处理案例",
                     "两名教师同时段占用同一教室的冲突调解流程",
-                    "executor", PROJECT_ID, "run-7c31ab", "SAFE",
-                    2, 1, "在途", LocalDateTime.of(2026, 11, 10, 9, 15, 30),
+                    "refinement", PROJECT_ID, "run-7c31ab",
+                    "校园排课系统", 3, "a3f9c1d7e5b2",
+                    "两位老师同时段排课时要能提示冲突并给出调课建议",
+                    "SAFE", 1, "在途", LocalDateTime.of(2026, 11, 10, 9, 15, 30),
                     "# 排课冲突处理\n\n当两名教师同时段占用同一教室时……",
                     Map.of(), List.of(),
                     null, null, null, null);
@@ -2182,34 +2193,36 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     /**
-     * 模型供应商通道行的 wire 载荷工厂（#110 B1）：读面/创建/更新回执共形——按参数化
-     * 出掩码两面（apiKeyMasked null＝未配置〔V44 种子 deepseek 备胎形〕/尾 4 位〔已配置〕）
-     * ＋最近写者两肢（null＝种子写入）；enabled 恒 true（原生 boolean 在场）。
+     * 模型供应商通道行的 wire 载荷工厂（#110 B1）：读面/创建/更新回执共形——按参数化出
+     * 归一供应商 vendor（#142）＋掩码两面（apiKeyMasked null＝未配置〔种子 deepseek 形〕/
+     * 尾 4 位〔已配置〕）＋最近写者两肢（null＝种子写入）；enabled 恒 true（原生 boolean 在场）。
      */
     private static AiplatformModelProviderWireResponse modelProviderWire(
-            String providerKey, String baseUrl, String apiKeyMasked,
+            String providerKey, String vendor, String baseUrl, String apiKeyMasked,
             String operatorId, String operatorName) {
         return new AiplatformModelProviderWireResponse(
-                providerKey, baseUrl, apiKeyMasked, true,
+                providerKey, vendor, baseUrl, apiKeyMasked, true,
                 operatorId, operatorName, LocalDateTime.of(2026, 11, 2, 15, 20, 0));
     }
 
     /**
-     * 模型供应商留痕行的 wire 载荷工厂（#110 B1）：按 old/new 三件对参数化——换 key 痕
-     * （两侧掩码各一面）/创建痕（old 三件 null）/删除痕（new 三件 null）三形。
+     * 模型供应商留痕行的 wire 载荷工厂（#110 B1）：按 old/new 四件对参数化——换 key 痕
+     * （两侧掩码各一面）/创建痕（old 四件 null）/删除痕（new 四件 null）三形；vendor
+     * 新旧值两肢随参数出（#142）。
      */
     private static AiplatformModelProviderTraceWireResponse modelProviderTraceWire(
-            String id, String oldBaseUrl, String oldApiKeyMasked, Boolean oldEnabled,
-            String newBaseUrl, String newApiKeyMasked, Boolean newEnabled) {
+            String id, String oldVendor, String oldBaseUrl, String oldApiKeyMasked, Boolean oldEnabled,
+            String newVendor, String newBaseUrl, String newApiKeyMasked, Boolean newEnabled) {
         return new AiplatformModelProviderTraceWireResponse(
-                id, oldBaseUrl, oldApiKeyMasked, oldEnabled, newBaseUrl, newApiKeyMasked, newEnabled,
+                id, oldVendor, oldBaseUrl, oldApiKeyMasked, oldEnabled,
+                newVendor, newBaseUrl, newApiKeyMasked, newEnabled,
                 "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 2, 15, 20, 0));
     }
 
     /**
      * 远端模型清单拉取的 wire 载荷工厂（#110 B1）：对照结构代表面——已入库三条
-     * （trackedTierKeys 非空，V44 真实配对 flash/pro/doubao-flagship）＋建议入库一条（空）
-     * ＋下架一条（status=Shutdown 如实转述、未入库）＋过时档位一行（staleTiers——实际
+     * （trackedConfigKeys 非空，真实配对 flash/pro/doubao-flagship）＋建议入库一条（空）
+     * ＋下架一条（status=Shutdown 如实转述、未入库）＋过时配置一行（staleConfigs——实际
      * 模型名不在远端清单，对照语义的定义判据）。
      */
     private static AiplatformRemoteModelCatalogWireResponse remoteCatalogWire() {
@@ -2231,7 +2244,7 @@ class AiplatformRbacEnforcementIntegrationTest {
                         new AiplatformRemoteModelCatalogWireResponse.RemoteModelEntryWireResponse(
                                 "doubao-seed-1-6-250615", "Doubao Seed 1.6",
                                 "Shutdown", "LLM", List.of())),
-                List.of(new AiplatformRemoteModelCatalogWireResponse.StaleTierWireResponse(
+                List.of(new AiplatformRemoteModelCatalogWireResponse.StaleConfigWireResponse(
                         "deepseek-v3", "deepseek-v3-0324", "DeepSeek V3（退场版）", false)));
     }
 
@@ -4628,28 +4641,39 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(data.path("size").asInt()).isEqualTo(20);
         assertThat(data.path("items").size()).isEqualTo(2);
 
-        // 首行（在途待审）：kind/title/summary＋血统三件＋扫描判定＋在途序号 inflightSlot（结构性
-        // 承载——队列拥挤度可视化锚）＋status Integer code＋statusName 中文名随行＋createdAt
+        // 首行（在途待审，事后提炼新行）：kind/title/summary＋血统三件＋来源回溯四件（项目名
+        // 快照/版本号数字/提交哈希/原句）＋扫描判定＋status Integer code＋statusName 中文名
+        // 随行＋createdAt；在途序号 inflightSlot 不在场（aiplatform #642 拆在途名额机制）
         JsonNode pending = data.path("items").get(0);
         assertThat(pending.path("id").asText()).isEqualTo(SEDIMENT_DRAFT_ID);
         assertThat(pending.path("kind").asText()).isEqualTo("CASE");
         assertThat(pending.path("title").asText()).isEqualTo("排课冲突处理案例");
         assertThat(pending.path("summary").asText()).isEqualTo("两名教师同时段占用同一教室的冲突调解流程");
-        assertThat(pending.path("slot").asText()).isEqualTo("executor");
+        assertThat(pending.path("slot").asText()).isEqualTo("refinement");
         assertThat(pending.path("projectId").asText()).isEqualTo(PROJECT_ID);
         assertThat(pending.path("runId").asText()).isEqualTo("run-7c31ab");
+        assertThat(pending.path("sourceProjectName").asText()).isEqualTo("校园排课系统");
+        assertThat(pending.path("sourceVersionNo").isNumber()).isTrue();
+        assertThat(pending.path("sourceVersionNo").asInt()).isEqualTo(3);
+        assertThat(pending.path("sourceCommitHash").asText()).isEqualTo("a3f9c1d7e5b2");
+        assertThat(pending.path("sourceSentence").asText())
+                .isEqualTo("两位老师同时段排课时要能提示冲突并给出调课建议");
         assertThat(pending.path("scanVerdict").asText()).isEqualTo("SAFE");
-        assertThat(pending.path("inflightSlot").isNumber()).isTrue();
-        assertThat(pending.path("inflightSlot").asInt()).isEqualTo(1);
+        assertThat(pending.path("inflightSlot").isMissingNode()).isTrue();
         assertThat(pending.path("status").asInt()).isEqualTo(1);
         assertThat(pending.path("statusName").asText()).isEqualTo("在途");
         assertThat(pending.path("createdAt").asText()).isEqualTo("2026-11-10T09:15:30");
 
-        // 次行（终态行代表面）：队列缺省含终态行——status=2 已激活照常绑定（终态留档可查）
+        // 次行（终态行代表面，加列前存量行）：队列缺省含终态行——status=2 已激活照常
+        // 镜像；来源回溯四件 null 如实出 JSON null（版本号不臆造 0）
         JsonNode activated = data.path("items").get(1);
         assertThat(activated.path("status").asInt()).isEqualTo(2);
         assertThat(activated.path("statusName").asText()).isEqualTo("已激活");
-        assertThat(activated.path("inflightSlot").asInt()).isEqualTo(2);
+        assertThat(activated.path("sourceProjectName").isNull()).isTrue();
+        assertThat(activated.path("sourceVersionNo").isNull()).isTrue();
+        assertThat(activated.path("sourceCommitHash").isNull()).isTrue();
+        assertThat(activated.path("sourceSentence").isNull()).isTrue();
+        assertThat(activated.path("inflightSlot").isMissingNode()).isTrue();
     }
 
     @Test
@@ -4664,6 +4688,12 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(data.path("id").asText()).isEqualTo(SEDIMENT_DRAFT_ID);
         assertThat(data.path("status").asInt()).isEqualTo(1);
         assertThat(data.path("statusName").asText()).isEqualTo("在途");
+        // 详情与清单行同形：来源回溯四件随行带到
+        assertThat(data.path("sourceProjectName").asText()).isEqualTo("校园排课系统");
+        assertThat(data.path("sourceVersionNo").asInt()).isEqualTo(3);
+        assertThat(data.path("sourceCommitHash").asText()).isEqualTo("a3f9c1d7e5b2");
+        assertThat(data.path("sourceSentence").asText())
+                .isEqualTo("两位老师同时段排课时要能提示冲突并给出调课建议");
         // 正文全文原样到达（激活原样升格不改稿——审核面所见即入库内容）
         assertThat(data.path("content").asText()).startsWith("# 排课冲突处理");
         // payload 一期恒空面（untyped 逐字透传）
@@ -4686,8 +4716,8 @@ class AiplatformRbacEnforcementIntegrationTest {
             throws Exception {
         String token = login(usernameWithSedimentDraftWrite);
 
-        // 激活（无请求体）：回执＝终态详情——status=2 已激活、留痕回填（操作者/时刻）、在途名额
-        // 已释放（inflightSlot null——队列拥挤度下降）、rejectReason null（拒绝理由不适用）
+        // 激活（无请求体）：回执＝终态详情——status=2 已激活、留痕回填（操作者/时刻）、来源回溯
+        // 四件随行带到（三键回执与 GET 详情同形）、rejectReason null（拒绝理由不适用）
         ResponseEntity<String> activate = postWithToken(SEDIMENT_DRAFT_ACTIVATE_ENDPOINT, token);
         assertThat(activate.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode activated = objectMapper.readTree(activate.getBody()).path("data");
@@ -4698,7 +4728,11 @@ class AiplatformRbacEnforcementIntegrationTest {
                 .isEqualTo(String.valueOf(sedimentDraftWriteUserId));
         assertThat(activated.path("operatorName").asText()).isEqualTo(sedimentDraftWriteUserNickname);
         assertThat(activated.path("reviewedAt").asText()).isEqualTo("2026-11-12T10:00:00");
-        assertThat(activated.path("inflightSlot").isNull()).isTrue();
+        assertThat(activated.path("sourceProjectName").asText()).isEqualTo("校园排课系统");
+        assertThat(activated.path("sourceVersionNo").asInt()).isEqualTo(3);
+        assertThat(activated.path("sourceCommitHash").asText()).isEqualTo("a3f9c1d7e5b2");
+        assertThat(activated.path("sourceSentence").asText())
+                .isEqualTo("两位老师同时段排课时要能提示冲突并给出调课建议");
         assertThat(activated.path("rejectReason").isNull()).isTrue();
 
         // 拒绝（带 reason 命令体）：回执＝终态详情——status=3 已拒绝、留痕四字段回填直读
@@ -4714,16 +4748,27 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(rejected.path("reviewedAt").asText()).isEqualTo("2026-11-12T10:30:00");
         assertThat(rejected.path("rejectReason").asText())
                 .isEqualTo("与已激活知识「排课冲突案例」内容重叠，无增量价值");
+        // 拒绝回执同为详情形：来源回溯四件随行带到
+        assertThat(rejected.path("sourceProjectName").asText()).isEqualTo("校园排课系统");
+        assertThat(rejected.path("sourceVersionNo").asInt()).isEqualTo(3);
+        assertThat(rejected.path("sourceCommitHash").asText()).isEqualTo("a3f9c1d7e5b2");
+        assertThat(rejected.path("sourceSentence").asText())
+                .isEqualTo("两位老师同时段排课时要能提示冲突并给出调课建议");
 
         // 改标签（带 kind 命令体）：回执＝现值详情——kind=MODULE 新类别直读、不翻终态
-        //（status=1 在途、终态留痕四 null、inflightSlot 仍占位 2＝跨类别占目标类别在途名额）
+        //（status=1 在途、终态留痕四 null、来源回溯四件随行带到；不占名额——inflightSlot 不在场）
         ResponseEntity<String> relabel =
                 postWithToken(SEDIMENT_DRAFT_RELABEL_ENDPOINT, SEDIMENT_DRAFT_RELABEL_BODY, token);
         assertThat(relabel.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode relabeled = objectMapper.readTree(relabel.getBody()).path("data");
         assertThat(relabeled.path("kind").asText()).isEqualTo("MODULE");
         assertThat(relabeled.path("status").asInt()).isEqualTo(1);
-        assertThat(relabeled.path("inflightSlot").asInt()).isEqualTo(2);
+        assertThat(relabeled.path("sourceProjectName").asText()).isEqualTo("校园排课系统");
+        assertThat(relabeled.path("sourceVersionNo").asInt()).isEqualTo(3);
+        assertThat(relabeled.path("sourceCommitHash").asText()).isEqualTo("a3f9c1d7e5b2");
+        assertThat(relabeled.path("sourceSentence").asText())
+                .isEqualTo("两位老师同时段排课时要能提示冲突并给出调课建议");
+        assertThat(relabeled.path("inflightSlot").isMissingNode()).isTrue();
         assertThat(relabeled.path("operatorId").isNull()).isTrue();
 
         // 操作者身份不经 body——经 RequestContext 抵达出站调用点（OpenApiClient 据此带
@@ -4790,30 +4835,6 @@ class AiplatformRbacEnforcementIntegrationTest {
         // 信封 code＝数字业务码 2008（KNW_008＝域码 2×1000＋8），而非映射后的 404——前端比对业务码的分支活
         assertThat(root.path("code").asInt()).isEqualTo(2008);
         assertThat(root.path("message").asText()).isEqualTo("沉淀草稿不存在");
-        assertThat(root.path("data").isNull()).isTrue();
-    }
-
-    @Test
-    @DisplayName("改标签下游 KNW_012（目标类别在途满 3）→ 北向 HTTP 409 + 信封 code=2012 + message 原文（不映射）")
-    void given_knw012FromDownstream_when_relabelSedimentDraft_then_errorEnvelopePassedThrough() throws Exception {
-        // 改标签跨类别占目标类别在途名额——结构性约束跨类别生效，满员由 provider 裁决
-        //（前端提示「目标类别在途已满，先审结该类别草稿」）
-        when(aiplatformClient.relabelSedimentDraft(
-                eq(SEDIMENT_DRAFT_ID), any(AiplatformSedimentDraftRelabelWireRequest.class)))
-                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(409,
-                        "{\"code\":2012,\"message\":\"目标类别在途草稿已满 3 条——先审结该类别在途草稿再改标签\","
-                                + "\"data\":null}")));
-
-        String token = login(usernameWithSedimentDraftWrite);
-        ResponseEntity<String> response =
-                postWithToken(SEDIMENT_DRAFT_RELABEL_ENDPOINT, SEDIMENT_DRAFT_RELABEL_BODY, token);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        JsonNode root = objectMapper.readTree(response.getBody());
-        // 信封 code＝数字业务码 2012（KNW_012＝域码 2×1000＋12），而非映射后的 409——前端比对业务码的分支活
-        assertThat(root.path("code").asInt()).isEqualTo(2012);
-        assertThat(root.path("message").asText())
-                .isEqualTo("目标类别在途草稿已满 3 条——先审结该类别在途草稿再改标签");
         assertThat(root.path("data").isNull()).isTrue();
     }
 
@@ -5950,62 +5971,77 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("非超管且拥有 model-provider:read → 清单/单行/远端清单/留痕 200（apiKey 掩码照实透传＋对照结构＋留痕三形）")
+    @DisplayName("非超管且拥有 model-provider:read → 清单/单行/远端清单/留痕 200（vendor 随行＋apiKey 掩码照实透传＋对照结构＋留痕三形）")
     void given_nonSuperAdminWithModelProviderRead_when_fourReadEndpoints_then_200AndMaskedMirrored()
             throws Exception {
         String token = login(usernameWithReadPermission);
 
-        // 清单：两通道行（V44 种子键序——deepseek 备胎在前）；掩码两面如实透传：null＝未配置、
+        // 清单：两通道行（deepseek 在前）；vendor 归一供应商随行；掩码两面如实透传：null＝未配置、
         // 尾 4 位＝已配置（provider 单点掩码，admin 不二次处理不尝试解掩）
         ResponseEntity<String> listed = getWithToken(MODEL_PROVIDERS_ENDPOINT, token);
         assertThat(listed.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode providers = objectMapper.readTree(listed.getBody()).path("data");
         assertThat(providers).hasSize(2);
         assertThat(providers.get(0).path("providerKey").asText()).isEqualTo("deepseek");
+        assertThat(providers.get(0).path("vendor").asText()).isEqualTo("deepseek");
         assertThat(providers.get(0).path("apiKeyMasked").isNull()).isTrue();
         assertThat(providers.get(1).path("providerKey").asText()).isEqualTo(PROVIDER_KEY);
+        assertThat(providers.get(1).path("vendor").asText()).isEqualTo("volcengine");
         assertThat(providers.get(1).path("apiKeyMasked").asText()).isEqualTo("****cd12");
         assertThat(providers.get(1).path("enabled").asBoolean()).isTrue();
 
-        // 单行：七件全绑定（掩码＋最近写者）
+        // 单行：八件全绑定（vendor 紧随 providerKey＋掩码＋最近写者）
         ResponseEntity<String> detail = getWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT, token);
         assertThat(detail.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode provider = objectMapper.readTree(detail.getBody()).path("data");
+        assertThat(provider.path("providerKey").asText()).isEqualTo(PROVIDER_KEY);
+        assertThat(provider.path("vendor").asText()).isEqualTo("volcengine");
         assertThat(provider.path("baseUrl").asText()).isEqualTo("https://ark.cn-beijing.volces.com/api/v3");
         assertThat(provider.path("apiKeyMasked").asText()).isEqualTo("****cd12");
         assertThat(provider.path("operatorId").asText()).isEqualTo("700210");
         assertThat(provider.path("updatedAt").asText()).isEqualTo("2026-11-02T15:20:00");
 
-        // 远端清单：对照结构（trackedTierKeys 空＝建议入库、非空＝已入库〔V44 真实配对〕；
-        // status=Shutdown 如实转述；staleTiers 过时一行——实际模型名不在远端清单）——只读探测不动库
+        // 远端清单：对照结构（trackedConfigKeys 空＝建议入库、非空＝已入库〔真实配对〕；
+        // status=Shutdown 如实转述；staleConfigs 过时一行——实际模型名不在远端清单；旧字段名
+        // trackedTierKeys/staleTiers 不在场）——只读探测不动库
         ResponseEntity<String> pulled =
                 postWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT + "/remote-models", token);
         assertThat(pulled.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode catalog = objectMapper.readTree(pulled.getBody()).path("data");
         assertThat(catalog.path("providerKey").asText()).isEqualTo(PROVIDER_KEY);
         assertThat(catalog.path("remoteModels")).hasSize(5);
-        assertThat(catalog.path("remoteModels").get(0).path("trackedTierKeys").get(0).asText())
+        assertThat(catalog.path("remoteModels").get(0).path("trackedConfigKeys").get(0).asText())
                 .isEqualTo("flash");
-        assertThat(catalog.path("remoteModels").get(1).path("trackedTierKeys").get(0).asText())
+        assertThat(catalog.path("remoteModels").get(1).path("trackedConfigKeys").get(0).asText())
                 .isEqualTo("pro");
-        assertThat(catalog.path("remoteModels").get(2).path("trackedTierKeys").isEmpty()).isTrue();
-        assertThat(catalog.path("remoteModels").get(3).path("trackedTierKeys").get(0).asText())
+        assertThat(catalog.path("remoteModels").get(2).path("trackedConfigKeys").isEmpty()).isTrue();
+        assertThat(catalog.path("remoteModels").get(3).path("trackedConfigKeys").get(0).asText())
                 .isEqualTo("doubao-flagship");
         assertThat(catalog.path("remoteModels").get(4).path("status").asText()).isEqualTo("Shutdown");
-        assertThat(catalog.path("staleTiers").get(0).path("tierKey").asText()).isEqualTo("deepseek-v3");
-        assertThat(catalog.path("staleTiers").get(0).path("enabled").asBoolean()).isFalse();
+        assertThat(catalog.path("staleConfigs").get(0).path("configKey").asText()).isEqualTo("deepseek-v3");
+        assertThat(catalog.path("staleConfigs").get(0).path("enabled").asBoolean()).isFalse();
+        // 旧字段名不得回潮（配置键字段随模型配置域改名）：trackedTierKeys/staleTiers/tierKey
+        assertThat(catalog.path("remoteModels").get(0).has("trackedTierKeys")).isFalse();
+        assertThat(catalog.has("staleTiers")).isFalse();
+        assertThat(catalog.path("staleConfigs").get(0).has("tierKey")).isFalse();
 
         // 留痕：三痕三形（换 key 痕掩码两侧各一面/创建痕 old 全 null/删除痕 new 全 null）——
-        // append-only 跨行存活
+        // append-only 跨行存活；vendor 新旧值随形（创建痕 oldVendor null/删除痕 newVendor null）
         ResponseEntity<String> traces =
                 getWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT + "/traces", token);
         assertThat(traces.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode traceList = objectMapper.readTree(traces.getBody()).path("data");
         assertThat(traceList).hasSize(3);
+        assertThat(traceList.get(0).path("oldVendor").asText()).isEqualTo("volcengine");
+        assertThat(traceList.get(0).path("newVendor").asText()).isEqualTo("volcengine");
         assertThat(traceList.get(0).path("oldApiKeyMasked").asText()).isEqualTo("****ab12");
         assertThat(traceList.get(0).path("newApiKeyMasked").asText()).isEqualTo("****cd12");
+        assertThat(traceList.get(1).path("oldVendor").isNull()).isTrue();
+        assertThat(traceList.get(1).path("newVendor").asText()).isEqualTo("volcengine");
         assertThat(traceList.get(1).path("oldApiKeyMasked").isNull()).isTrue();
         assertThat(traceList.get(1).path("oldEnabled").isNull()).isTrue();
+        assertThat(traceList.get(2).path("oldVendor").asText()).isEqualTo("deepseek");
+        assertThat(traceList.get(2).path("newVendor").isNull()).isTrue();
         assertThat(traceList.get(2).path("newBaseUrl").isNull()).isTrue();
         assertThat(traceList.get(2).path("newEnabled").isNull()).isTrue();
     }
@@ -6016,20 +6052,26 @@ class AiplatformRbacEnforcementIntegrationTest {
             throws Exception {
         String token = login(usernameWithModelProviderWrite);
 
-        // 创建：回执 apiKey 已掩码（尾 4 位忠实透传——admin 全链零明文 key 回显）
+        // 创建：请求体 vendor 归一供应商原样抵达出站 wire（BFF 不从 providerKey 推导不代填）；
+        // 回执 apiKey 已掩码（尾 4 位忠实透传——admin 全链零明文 key 回显）
         ResponseEntity<String> created =
                 postWithToken(MODEL_PROVIDERS_ENDPOINT, MODEL_PROVIDER_CREATE_BODY, token);
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode createReceipt = objectMapper.readTree(created.getBody()).path("data");
         assertThat(createReceipt.path("providerKey").asText()).isEqualTo("moonshot");
+        assertThat(createReceipt.path("vendor").asText()).isEqualTo("moonshot");
         assertThat(createReceipt.path("apiKeyMasked").asText()).isEqualTo("****9f2c");
+        var createCaptor = ArgumentCaptor.forClass(AiplatformModelProviderCreateWireRequest.class);
+        verify(aiplatformClient).createModelProvider(createCaptor.capture());
+        assertThat(createCaptor.getValue().vendor()).isEqualTo("moonshot");
 
-        // 维护：回执＝更新后现值（baseUrl 终态替换＋缺省肢保真——apiKey/enabled null＝保持现值，
-        // 换 key 后回执出新 key 掩码）
+        // 维护：回执＝更新后现值（baseUrl 终态替换＋缺省肢保真——vendor/apiKey/enabled null＝
+        // 保持现值，换 key 后回执出新 key 掩码）
         ResponseEntity<String> updated =
                 putWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT, MODEL_PROVIDER_UPDATE_BODY, token);
         assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode updateReceipt = objectMapper.readTree(updated.getBody()).path("data");
+        assertThat(updateReceipt.path("vendor").asText()).isEqualTo("volcengine");
         assertThat(updateReceipt.path("baseUrl").asText()).isEqualTo("https://ark.cn-beijing.volces.com/api/v4");
         assertThat(updateReceipt.path("apiKeyMasked").asText()).isEqualTo("****77e1");
 
@@ -6067,22 +6109,23 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("更新请求体缺字段（不携 apiKey/enabled）→ 绑定层落 null 与显式 null 同态＝保持现值出站")
+    @DisplayName("更新请求体缺字段（不携 vendor/apiKey/enabled）→ 绑定层落 null 与显式 null 同态＝保持现值出站")
     void given_updateBodyWithMissingLimbs_when_updateProvider_then_boundAsNullSameAsExplicit()
             throws Exception {
         String token = login(usernameWithModelProviderWrite);
 
-        // 缺字段态：请求体只携 baseUrl（apiKey/enabled 整体缺省——非显式 null）。北向 Jackson
+        // 缺字段态：请求体只携 baseUrl（vendor/apiKey/enabled 整体缺省——非显式 null）。北向 Jackson
         // 绑定缺字段＝null，与显式 null 同态：wire 请求体 null 在场＝保持现值（provider 侧
         // 判定，BFF 不臆造默认值）；显式 null 态由三写码用例的 MODEL_PROVIDER_UPDATE_BODY 覆盖
         ResponseEntity<String> response = putWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT,
                 "{\"baseUrl\":\"https://ark.cn-beijing.volces.com/api/v5\"}", token);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        // 绑定等价证据：出站 wire 请求体 apiKey/enabled 双 null（缺字段 ≡ 显式 null）
+        // 绑定等价证据：出站 wire 请求体 vendor/apiKey/enabled 三 null（缺字段 ≡ 显式 null）
         var captor = ArgumentCaptor.forClass(AiplatformModelProviderUpdateWireRequest.class);
         verify(aiplatformClient).updateModelProvider(eq(PROVIDER_KEY), captor.capture());
         assertThat(captor.getValue().baseUrl()).isEqualTo("https://ark.cn-beijing.volces.com/api/v5");
+        assertThat(captor.getValue().vendor()).isNull();
         assertThat(captor.getValue().apiKey()).isNull();
         assertThat(captor.getValue().enabled()).isNull();
     }

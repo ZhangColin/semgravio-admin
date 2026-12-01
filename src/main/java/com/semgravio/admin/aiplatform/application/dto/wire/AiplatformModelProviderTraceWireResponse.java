@@ -10,13 +10,16 @@ import java.time.LocalDateTime;
  *
  * <p><strong>apiKey 快照读面一律掩码</strong>（{@code oldApiKeyMasked/newApiKeyMasked}
  * 尾 4 位——留痕不是密钥找回面；null＝该侧未配置或创建/删除痕）：provider 单点掩码，
- * admin 忠实透传不二次处理。{@code oldEnabled/newEnabled} 为 Boolean 装箱（创建痕/
- * 删除痕对应侧 null）。</p>
+ * admin 忠实透传不二次处理。{@code oldVendor/newVendor} 归一供应商前后快照原样透传
+ * （V80 前历史痕两肢皆 null——加列无回填）。{@code oldEnabled/newEnabled} 为 Boolean
+ * 装箱（创建痕/删除痕对应侧 null）。</p>
  *
  * @param id              留痕标识（TSID 十进制串）
+ * @param oldVendor       变更前归一供应商（创建痕/V80 前历史痕＝null）
  * @param oldBaseUrl      变更前 baseUrl（创建痕＝null）
  * @param oldApiKeyMasked 变更前 apiKey 掩码（创建痕/null 键＝null）
  * @param oldEnabled      变更前启用态（创建痕＝null）
+ * @param newVendor       变更后归一供应商（删除痕/V80 前历史痕＝null）
  * @param newBaseUrl      变更后 baseUrl（删除痕＝null）
  * @param newApiKeyMasked 变更后 apiKey 掩码（删除痕/null 键＝null）
  * @param newEnabled      变更后启用态（删除痕＝null）
@@ -26,9 +29,11 @@ import java.time.LocalDateTime;
  */
 public record AiplatformModelProviderTraceWireResponse(
         String id,
+        String oldVendor,
         String oldBaseUrl,
         String oldApiKeyMasked,
         Boolean oldEnabled,
+        String newVendor,
         String newBaseUrl,
         String newApiKeyMasked,
         Boolean newEnabled,

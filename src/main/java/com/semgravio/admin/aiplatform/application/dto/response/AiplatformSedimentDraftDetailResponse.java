@@ -8,9 +8,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * AI 平台沉淀草稿标注详情——北向出口，逐字镜像 aiplatform
- * {@code BackofficeSedimentDraftDetailResponse}（#464「数据标注」面，issue #124 镜像）：
- * 队列行同形字段＋正文全文＋载荷＋扫描回执全文＋终态留痕字段。「数据标注」人审判读
- * 承载面（真伪/重叠/血统可溯）；<strong>任意状态可查</strong>（终态留档）。
+ * {@code BackofficeSedimentDraftDetailResponse}（#464「数据标注」面，issue #124 镜像；
+ * 来源回溯四件随 issue #142 对接 aiplatform #641）：队列行同形字段（含来源回溯四件）＋
+ * 正文全文＋载荷＋扫描回执全文＋终态留痕字段。「数据标注」人审判读承载面（真伪/重叠/
+ * 血统可溯）；<strong>任意状态可查</strong>（终态留档）。
  *
  * <p>{@code content} 正文全文 markdown——激活<strong>原样升格不改稿</strong>（审核面
  * 所见即入库内容；升格 knw_materials 随激活链）——语义陷阱：素材检索在升格端点落地前
@@ -42,28 +43,41 @@ public record AiplatformSedimentDraftDetailResponse(
         /** 一句话摘要 */
         String summary,
 
-        /** 来源槽位稳定键（main=主智能体 executor=run 执行体 subagent=子智能体） */
+        /** 来源槽位稳定键（main=主智能体 executor=run 执行体 refinement=候选经验提炼） */
         @Schema(description = "来源槽位稳定键（main=主智能体 executor=run 执行体 "
-                + "subagent=子智能体）", example = "executor")
+                + "refinement=候选经验提炼）", example = "refinement")
         String slot,
 
         /** 来源项目 id（血统——审核溯源与项目删除清理入口） */
         @Schema(description = "来源项目 id（血统——审核溯源与项目删除清理入口）")
         String projectId,
 
-        /** 来源 run 标识（血统——run 级溯源锚） */
-        @Schema(description = "来源 run 标识（血统——run 级溯源锚）")
+        /** 来源 run/批次标识（血统——批次级溯源锚） */
+        @Schema(description = "来源 run/批次标识（血统——批次级溯源锚）")
         String runId,
+
+        /** 来源项目名快照（项目改名/删除后仍可读；存量行 null） */
+        @Schema(description = "来源项目名快照（项目改名/删除后仍可读；存量行 null）",
+                example = "宠物店官网")
+        String sourceProjectName,
+
+        /** 来源用户面版本号（存量行 null——装箱如实透传，不臆造 0） */
+        @Schema(description = "来源用户面版本号（存量行 null——装箱如实透传，不臆造 0）",
+                example = "2")
+        Integer sourceVersionNo,
+
+        /** 来源提交哈希（存量行 null） */
+        @Schema(description = "来源提交哈希（存量行 null）")
+        String sourceCommitHash,
+
+        /** 来源用户原句（从该版本修改意见中提炼；存量行 null） */
+        @Schema(description = "来源用户原句（从该版本修改意见中提炼；存量行 null）")
+        String sourceSentence,
 
         /** 写入前静态扫描判定（SAFE/CAUTION；DANGEROUS 已在写入口拒收不落库） */
         @Schema(description = "写入前静态扫描判定（SAFE/CAUTION——DANGEROUS 已在写入口"
                 + "拒收不落库）", example = "SAFE")
         String scanVerdict,
-
-        /** 在途序号 1-3（终态翻行即释放名额；改标签跨类别占目标类别在途序号最低空位） */
-        @Schema(description = "在途序号 1-3（每项目每 kind 在途上限 3 的结构性承载；"
-                + "终态翻行即释放名额）", example = "1")
-        Integer inflightSlot,
 
         /** 状态 code（1=在途 2=已激活 3=已拒绝） */
         @Schema(description = "状态 code（1=在途 2=已激活 3=已拒绝）", example = "1")
@@ -72,8 +86,8 @@ public record AiplatformSedimentDraftDetailResponse(
         /** 状态名（直读展示） */
         String statusName,
 
-        /** 自荐时刻 */
-        @Schema(description = "自荐时刻")
+        /** 创建时刻 */
+        @Schema(description = "创建时刻")
         LocalDateTime createdAt,
 
         /** 正文全文 markdown（激活升格时原样入库——审核者不改稿，所见即入库内容） */

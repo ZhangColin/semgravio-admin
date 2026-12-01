@@ -33,8 +33,8 @@ import org.springframework.stereotype.Service;
  * <p>语义陷阱两则（#124 票面钉死，前端文案不得越界）：① <strong>「已激活」≠「已入库」</strong>
  * ——激活只翻审结终态，升格 knw_materials 归激活链；素材检索在升格落地前不命中已激活
  * 沉淀；② 三键一律要求草稿<strong>在途</strong>——已审结（已激活/已拒绝）重按一律
- * 409 KNW_009，按钮态应由行 status 驱动（status=1 才可按）。改标签占目标类别在途
- * 名额（每项目每 kind 上限 3），目标类别满 409 KNW_012（2012）。操作者经框架
+ * 409 KNW_009，按钮态应由行 status 驱动（status=1 才可按）。改标签<strong>不占名额</strong>
+ * （aiplatform #642 起只调整类别）。操作者经框架
  * {@code RequestContext}→{@code X-User-Id/X-User-Name} 自动透传落痕（AppService 不
  * 经手），错误经 {@link AiplatformClient} 统一翻译为 {@link AiplatformUpstreamException}
  * 原样透传，本层不 try/catch。</p>
@@ -51,13 +51,14 @@ public class AiplatformSedimentDraftAppService {
     }
 
     /**
-     * 标注队列（透传 aiplatform）——「数据标注」人审队列分诊面：采集层自荐的沉淀草稿，
+     * 标注队列（透传 aiplatform）——「数据标注」人审队列分诊面：事后提炼产出的候选沉淀草稿，
      * 三过滤维度可组合、均可缺省（缺省＝全量<strong>含终态行</strong>——终态留档可查；
-     * 待办视角须显式 status=1）。排序服务端定死＝自荐时间倒序（id 倒序稳定）；
+     * 待办视角须显式 status=1）。排序服务端定死＝创建时间倒序（id 倒序稳定）；
      * {@code projectId} 宽松（畸形＝provider 缺省不过滤）、{@code kind} 非法 400 KNW_011
      * （2011）、未知 status code 骑 provider 框架 400 带合法取值表——均 provider 裁决
      * 原样透传，admin 不预校验。分页 1-based 直传（缺省 1/20 上界 100，clamp 归
-     * provider），回显 provider 回报值。
+     * provider），回显 provider 回报值。行携来源回溯四件（项目名快照/版本号/提交哈希/
+     * 原句——存量行 null 原样透传）。
      */
     public PageResponse<AiplatformSedimentDraftSummaryResponse> list(
             AiplatformSedimentDraftQuery query, int page, int size) {
@@ -74,9 +75,9 @@ public class AiplatformSedimentDraftAppService {
     }
 
     /**
-     * 标注详情（透传 aiplatform）——队列行同形字段＋正文全文（激活原样升格不改稿——
-     * 审核面所见即入库内容）＋载荷（untyped，一期恒空面）＋扫描 findings 逐条留档
-     * （untyped 透传不造 typed record）＋终态留痕四字段（在途恒 null）。<strong>任意
+     * 标注详情（透传 aiplatform）——队列行同形字段（含来源回溯四件）＋正文全文（激活原样
+     * 升格不改稿——审核面所见即入库内容）＋载荷（untyped，一期恒空面）＋扫描 findings
+     * 逐条留档（untyped 透传不造 typed record）＋终态留痕四字段（在途恒 null）。<strong>任意
      * 状态可查</strong>（终态留档）；{@code id} 取清单行原值原样出站（TSID 十进制串
      * 透传不解析不预校验），畸形/未寻址由 provider 判 404 KNW_008（数字业务码 2008）。
      */
@@ -86,9 +87,9 @@ public class AiplatformSedimentDraftAppService {
 
     /**
      * 激活草稿（透传 aiplatform，「数据标注」三键之一）——人审采纳：在途翻已激活＋
-     * 操作者留痕（CAS——并发审结零行命中 409 KNW_009）。激活即出标注队列、释放在途
-     * 名额；升格 knw_materials 归激活链（「已激活」≠「已入库」——素材检索在升格落地
-     * 前不命中已激活沉淀）。<strong>无命令体</strong>；操作者经框架透传头落痕（缺头
+     * 操作者留痕（CAS——并发审结零行命中 409 KNW_009）。激活即出标注队列，升格
+     * knw_materials 归激活链（「已激活」≠「已入库」——素材检索在升格落地前不命中
+     * 已激活沉淀）。<strong>无命令体</strong>；操作者经框架透传头落痕（缺头
      * 由 provider 域面守卫 KNW_006 拦，admin 不拦）。回执＝终态详情（留痕形状直读）。
      */
     public AiplatformSedimentDraftDetailResponse activate(String id) {
@@ -112,10 +113,9 @@ public class AiplatformSedimentDraftAppService {
     /**
      * 改标签（透传 aiplatform，「数据标注」三键之一）——在途草稿调整类别（纯队列分诊
      * 修正：不翻终态、不动正文）。{@code kind} 一期合法取值 CASE/MODULE/RULE（非法
-     * 400 KNW_011；同类别幂等 no-op）；<strong>占目标类别在途名额</strong>——跨类别
-     * 占目标类别在途序号最低空位（每项目每 kind 上限 3 的结构性约束跨类别生效），
-     * 目标类别满 409 KNW_012（数字业务码 2012）。{@code kind} 保持 provider 形态原样
-     * 出站（admin 不预校验），回执＝详情（新类别直读）。
+     * 400 KNW_011；同类别幂等 no-op）；<strong>不占名额</strong>——aiplatform #642 起
+     * 只调整类别，不检查也不占在途位。{@code kind} 保持 provider 形态原样出站（admin
+     * 不预校验），回执＝详情（新类别直读）。
      */
     public AiplatformSedimentDraftDetailResponse relabel(
             String id, AiplatformSedimentDraftRelabelCommand command) {
@@ -127,16 +127,20 @@ public class AiplatformSedimentDraftAppService {
             AiplatformSedimentDraftSummaryWireResponse wire) {
         return new AiplatformSedimentDraftSummaryResponse(
                 wire.id(), wire.kind(), wire.title(), wire.summary(),
-                wire.slot(), wire.projectId(), wire.runId(), wire.scanVerdict(),
-                wire.inflightSlot(), wire.status(), wire.statusName(), wire.createdAt());
+                wire.slot(), wire.projectId(), wire.runId(),
+                wire.sourceProjectName(), wire.sourceVersionNo(),
+                wire.sourceCommitHash(), wire.sourceSentence(),
+                wire.scanVerdict(), wire.status(), wire.statusName(), wire.createdAt());
     }
 
     private static AiplatformSedimentDraftDetailResponse toDetail(
             AiplatformSedimentDraftDetailWireResponse wire) {
         return new AiplatformSedimentDraftDetailResponse(
                 wire.id(), wire.kind(), wire.title(), wire.summary(),
-                wire.slot(), wire.projectId(), wire.runId(), wire.scanVerdict(),
-                wire.inflightSlot(), wire.status(), wire.statusName(), wire.createdAt(),
+                wire.slot(), wire.projectId(), wire.runId(),
+                wire.sourceProjectName(), wire.sourceVersionNo(),
+                wire.sourceCommitHash(), wire.sourceSentence(),
+                wire.scanVerdict(), wire.status(), wire.statusName(), wire.createdAt(),
                 wire.content(), wire.payload(), wire.scanFindings(),
                 wire.operatorId(), wire.operatorName(), wire.reviewedAt(), wire.rejectReason());
     }

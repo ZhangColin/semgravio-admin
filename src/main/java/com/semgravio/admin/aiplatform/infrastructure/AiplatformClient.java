@@ -347,7 +347,7 @@ public class AiplatformClient {
     // 模型供应商域（#367/#368 通道维护＋清单拉取，issue #110 B1——spec #101 B 批）：清单/单行/
     // 创建/更新回执共形＝ApiResponse<BackofficeModelProviderResponse>（apiKeyMasked 掩码形忠实
     // 透传）；留痕 data 为裸 List（append-only 时间倒序——同智能体配置留痕 List 直出同形）；
-    // 远端清单拉取回执＝单对象（对照结构 remoteModels/staleTiers 嵌套行）；删除回执＝
+    // 远端清单拉取回执＝单对象（对照结构 remoteModels/staleConfigs 嵌套行）；删除回执＝
     // ApiResponse<Void>（data null——同生产承接置位口形制）
     private static final TypeReference<ApiResponse<List<AiplatformModelProviderWireResponse>>> MODEL_PROVIDER_LIST_TYPEREF =
             new TypeReference<>() {};
@@ -2251,7 +2251,7 @@ public class AiplatformClient {
 
     /**
      * 分页查询沉淀草稿标注队列（透传 aiplatform，「数据标注」域读口，issue #124）——
-     * 采集层自荐沉淀草稿的人审队列分诊面。
+     * 事后提炼产出的候选沉淀草稿人审队列分诊面。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/sediment-drafts}（#464）：返回
      * {@code ApiResponse<PageResponse<BackofficeSedimentDraftSummaryResponse>>}。三过滤
@@ -2260,7 +2260,7 @@ public class AiplatformClient {
      * provider {@code Tsid.parseOrNull} 归 null 即缺省不过滤，与 kind 非法即 400 有意不同）；
      * {@code kind} 类别单选（CASE/MODULE/RULE 大小写不敏感——非法 400 KNW_011＝数字业务码
      * 2011 带合法取值表）；{@code status} 状态单选 Integer code（1=在途 2=已激活 3=已拒绝
-     * ——未知 code 骑 provider 框架 400 带合法取值表，非 KNW 码）。排序服务端定死＝自荐
+     * ——未知 code 骑 provider 框架 400 带合法取值表，非 KNW 码）。排序服务端定死＝创建
      * 时间倒序（id 倒序稳定）。</p>
      *
      * <p>page 1-based 直传零换算（同订单/项目/素材），provider clamp（page≥1、size∈[1,100]
@@ -2291,9 +2291,9 @@ public class AiplatformClient {
 
     /**
      * 查询沉淀草稿标注详情（透传 aiplatform，「数据标注」域读口，issue #124）——队列行
-     * 同形字段＋正文全文（激活原样升格不改稿——审核面所见即入库内容）＋载荷（untyped
-     * 一期恒空面）＋扫描 findings 逐条留档（untyped map 透传）＋终态留痕四字段（在途
-     * 恒 null）。<strong>任意状态可查</strong>（终态留档）。
+     * 同形字段（含来源回溯四件）＋正文全文（激活原样升格不改稿——审核面所见即入库内容）＋
+     * 载荷（untyped 一期恒空面）＋扫描 findings 逐条留档（untyped map 透传）＋终态留痕四字段
+     * （在途恒 null）。<strong>任意状态可查</strong>（终态留档）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/sediment-drafts/{id}}（#464）：返回
      * {@code ApiResponse<BackofficeSedimentDraftDetailResponse>}；草稿不存在（含未寻址/
@@ -2317,9 +2317,9 @@ public class AiplatformClient {
 
     /**
      * 激活沉淀草稿（透传 aiplatform，「数据标注」三键之一，issue #124）——人审采纳：
-     * 在途翻已激活＋操作者留痕（CAS——并发审结零行命中 409 KNW_009）。激活即出标注
-     * 队列、释放在途名额，升格 knw_materials 归激活链（激活只翻审结终态——「已激活」
-     * ≠「已入库」，素材检索在升格落地前不命中已激活沉淀）。
+     * 在途翻已激活＋操作者留痕（CAS——并发审结零行命中 409 KNW_009）。激活即出标注队列，
+     * 升格 knw_materials 归激活链（激活只翻审结终态——「已激活」≠「已入库」，素材检索在
+     * 升格落地前不命中已激活沉淀）。
      *
      * <p>对接 aiplatform {@code POST /api/backoffice/sediment-drafts/{id}/activate}（#464）：
      * <strong>无请求体</strong>（框架 {@code OpenApiClient.post} 对 null body 发空 body，
@@ -2363,9 +2363,8 @@ public class AiplatformClient {
      * 改标签沉淀草稿（透传 aiplatform，「数据标注」三键之一，issue #124）——在途内调整
      * 类别（纯队列分诊修正：不翻终态、不动正文）。{@code kind} 一期合法取值 CASE/MODULE/
      * RULE（大小写不敏感归一大写稳定键；非法 400 KNW_011＝2011 带合法取值表；同类别
-     * 幂等 no-op）；<strong>占目标类别在途名额</strong>——跨类别占目标类别在途序号最低
-     * 空位（每项目每 kind 上限 3 的结构性约束跨类别生效），目标类别满 409 KNW_012
-     * （数字业务码 2012——前端提示「目标类别在途已满，先审结该类别草稿」）。
+     * 幂等 no-op）；<strong>不占名额</strong>——aiplatform #642 起只调整类别，不检查也
+     * 不占在途位。
      *
      * <p>对接 aiplatform {@code POST /api/backoffice/sediment-drafts/{id}/relabel}（#464）：
      * 请求体 {@code {kind}} 逐字镜像（单字段——BFF 不前置拦截，非法由 provider 用例裁决；
@@ -2375,7 +2374,7 @@ public class AiplatformClient {
      *
      * @param id      草稿柄（TSID 十进制字符串原样出站）
      * @param command 改标签命令体（由应用层从北向命令映射而来，类别合法性归 provider 用例）
-     * @throws AiplatformUpstreamException aiplatform 错误信封透传（KNW_006/008/009/011/012，不做映射）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（KNW_006/008/009/011，不做映射）
      */
     public AiplatformSedimentDraftDetailWireResponse relabelSedimentDraft(
             String id, AiplatformSedimentDraftRelabelWireRequest command) {
@@ -2897,16 +2896,18 @@ public class AiplatformClient {
     /**
      * 通道创建（透传 aiplatform，模型供应商域写口）——新建接入通道：键名（＝协议路由
      * 前缀，OpenAI 兼容统一接、SDK 内置前缀走原生 provider）随体、已存在 409 PRJ_067
-     * （数字业务码 4067）；baseUrl 必填（400 PRJ_069＝4069）；apiKey 收全量值（写面唯一
-     * 明文入口——null/空白＝暂不配置，装配按 PRJ_063 明确报错）；enabled 缺省 true。
+     * （数字业务码 4067）；baseUrl 必填（400 PRJ_069＝4069）；vendor 归一供应商缺省＝
+     * providerKey 同值（显式值受控值校验 400 PRJ_087＝4087——均归 provider 裁决，admin
+     * 不代填）；apiKey 收全量值（写面唯一明文入口——null/空白＝暂不配置，装配按 PRJ_063
+     * 明确报错）；enabled 缺省 true。
      * 回执 apiKey 已掩码（尾 4 位忠实透传）。创建即落痕（old 全 null）。
      *
      * <p>对接 aiplatform {@code POST /api/backoffice/model-providers}（#367）：请求体
-     * {@code {providerKey, baseUrl, apiKey, enabled}} 逐字镜像 {@code ModelProviderCreateCommand}
-     * （enabled Boolean 装箱——null 出站在场＝provider 缺省 true），返回
-     * {@code ApiResponse<BackofficeModelProviderResponse>}（回执与 GET 同形）。操作者身份经
-     * 框架 {@code OpenApiClient} 自动带 {@code X-User-Id/X-User-Name} 头（创建即留痕，
-     * <strong>缺头 400 PRJ_034</strong>＝数字业务码 4034）——均原样透传。</p>
+     * {@code {providerKey, vendor, baseUrl, apiKey, enabled}} 逐字镜像
+     * {@code ModelProviderCreateCommand}（vendor/enabled 可空肢——null 出站在场＝provider
+     * 缺省），返回 {@code ApiResponse<BackofficeModelProviderResponse>}（回执与 GET 同形）。
+     * 操作者身份经框架 {@code OpenApiClient} 自动带 {@code X-User-Id/X-User-Name} 头（创建
+     * 即留痕，<strong>缺头 400 PRJ_034</strong>＝数字业务码 4034）——均原样透传。</p>
      *
      * @param command 创建命令体（由应用层从北向命令映射而来，字段合法性归 provider 写用例）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（409 PRJ_067、400 PRJ_069/034 等，不做映射）
@@ -2926,19 +2927,21 @@ public class AiplatformClient {
 
     /**
      * 通道更新（透传 aiplatform，模型供应商域写口）——PUT 全量语义：baseUrl 终态替换；
-     * apiKey 与 enabled <strong>缺省＝保持现值</strong>（apiKey 读面只出掩码、缺省清空＝
-     * 读一次即丢 key；enabled 缺省翻转会把停用通道在换 key 时意外复启——两肢皆显式写
-     * 才动）。<strong>缺省肢语义在 wire 请求体上保真</strong>（spec #101）：可空肢 null
-     * 在场＝保持现值，不臆造默认值。换 key 携全量新值（写面唯一明文入口）；清除 key 无
-     * 写面（下线通道走 enabled=false）。换 key/换 baseUrl 下一轮命令构建即生效（模型
-     * 实例缓存键含通道指纹——同模型串换 key 换地址＝新实例，进行中 run 不定格）。值面
-     * 无动＝幂等回执不落痕；回滚＝留痕旧值快照写回（换 key 回滚＝操作者重输旧 key 全量
-     * 值——留痕只出掩码，不作密钥找回面）。
+     * vendor、apiKey 与 enabled <strong>缺省＝保持现值</strong>（vendor 是计量与单价匹配的
+     * 维度腿；apiKey 读面只出掩码、缺省清空＝读一次即丢 key；enabled 缺省翻转会把停用
+     * 通道在换 key 时意外复启——三肢皆显式写才动）。<strong>缺省肢语义在 wire 请求体上
+     * 保真</strong>（spec #101）：可空肢 null 在场＝保持现值，不臆造默认值。换 key 携全量
+     * 新值（写面唯一明文入口）；换归一携显式新值（受控值校验 400 PRJ_087＝4087，归
+     * provider 裁决）；清除 key 无写面（下线通道走 enabled=false）。换 key/换 baseUrl
+     * 下一轮命令构建即生效（模型实例缓存键含通道指纹——同模型串换 key 换地址＝新实例，
+     * 进行中 run 不定格）。值面无动＝幂等回执不落痕；回滚＝留痕旧值快照写回（换 key
+     * 回滚＝操作者重输旧 key 全量值——留痕只出掩码，不作密钥找回面）。
      *
      * <p>对接 aiplatform {@code PUT /api/backoffice/model-providers/{providerKey}}（#367）：
-     * 请求体 {@code {baseUrl, apiKey, enabled}} 逐字镜像 {@code ModelProviderUpdateCommand}
-     * （apiKey/enabled 可空肢——null 出站在场＝保持现值；携现值掩码形同判保持＝掩码回显
-     * 的 round-trip 安全），HTTP <strong>PUT</strong> 动词——经框架 {@link OpenApiClient#put}
+     * 请求体 {@code {vendor, baseUrl, apiKey, enabled}} 逐字镜像
+     * {@code ModelProviderUpdateCommand}（vendor/apiKey/enabled 可空肢——null 出站在场＝
+     * 保持现值；携现值掩码形同判保持＝掩码回显的 round-trip 安全），HTTP
+     * <strong>PUT</strong> 动词——经框架 {@link OpenApiClient#put}
      * （与 {@code post} 同走 sendWithBody 序列化＋签名路径，智能体配置先例），返回
      * {@code ApiResponse<BackofficeModelProviderResponse>}（回执与 GET 同形）。操作者身份
      * 经框架自动带 {@code X-User-Id/X-User-Name} 头（更新必留痕，<strong>缺头 400
@@ -2986,8 +2989,8 @@ public class AiplatformClient {
 
     /**
      * 远端模型清单手动拉取（透传 aiplatform，模型供应商域只读探测）——按通道行真拉远端
-     * 模型清单（OpenAI 兼容 GET {baseUrl}/models，方舟端点实测同形状）并与库内档位对照：
-     * 条目 trackedTierKeys 空＝远端有库里无（建议入库）；staleTiers＝库内指向远端已无
+     * 模型清单（OpenAI 兼容 GET {baseUrl}/models，方舟端点实测同形状）并与库内配置对照：
+     * 条目 trackedConfigKeys 空＝远端有库里无（建议入库）；staleConfigs＝库内指向远端已无
      * （提示过时）。每次全量真拉无缓存（手动同步——自动定时同步明确不做，ADR-0031）。
      * 条目 status 如实转述上游（方舟：无 status＝活跃、Shutdown/Retiring＝下架/退场中）。
      * 纯读动作零留痕——「勾选入库」不经此响应回写，复用配置创建写口（POST
@@ -2996,7 +2999,7 @@ public class AiplatformClient {
      * <p>对接 aiplatform {@code POST /api/backoffice/model-providers/{providerKey}/remote-models}
      * （#368）：无请求体（null body 发空 body，同重试归档先例），返回
      * {@code ApiResponse<BackofficeRemoteModelCatalogResponse>}——对照结构（remoteModels
-     * 嵌套行含 trackedTierKeys、staleTiers 嵌套行）逐字镜像。上游不可用明确报错不静默
+     * 嵌套行含 trackedConfigKeys、staleConfigs 嵌套行）逐字镜像。上游不可用明确报错不静默
      * （502 PRJ_077＝数字业务码 4077 带理由）；通道 key 空 400 PRJ_076（4076——无凭证
      * 不打上游）；停用通道可拉（巡检语义）；未知键 404 PRJ_065（4065）——均原样透传。</p>
      *

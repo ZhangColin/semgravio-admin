@@ -5,9 +5,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 /**
  * AI 平台沉淀草稿改标签北向命令——「数据标注」三键之一（issue #124，镜像 aiplatform
  * #464 {@code SedimentDraftRelabelCommand}）：在途草稿调整类别（纯队列分诊修正——
- * 不翻终态、不动正文）。改标签<strong>占目标类别在途名额</strong>：跨类别占目标类别
- * 在途序号最低空位（每项目每 kind 上限 3 的结构性约束跨类别生效），目标类别满
- * 409 KNW_012（数字业务码 2012）。
+ * 不翻终态、不动正文）。改标签<strong>不占名额</strong>（aiplatform #642 起只调整
+ * 类别，不检查也不占在途位）。
  *
  * <p><strong>刻意不带 bean 校验注解</strong>（照后台命令 DTO 统一形制）：类别合法性
  * 由 provider 改标签用例裁决（非法取值 400 KNW_011＝数字业务码 2011 带合法取值表），

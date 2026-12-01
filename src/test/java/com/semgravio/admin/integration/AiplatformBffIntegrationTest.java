@@ -1108,7 +1108,7 @@ class AiplatformBffIntegrationTest {
     /** 模型供应商 wire 工厂：读面/回执共形——掩码两面（null＝未配置/尾 4 位＝已配置）按参数出。 */
     private static AiplatformModelProviderWireResponse modelProviderWire(String apiKeyMasked) {
         return new AiplatformModelProviderWireResponse(
-                "volcengine", "https://ark.cn-beijing.volces.com/api/v3", apiKeyMasked, true,
+                "volcengine", "volcengine", "https://ark.cn-beijing.volces.com/api/v3", apiKeyMasked, true,
                 "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 2, 15, 20, 0));
     }
 
@@ -1116,7 +1116,7 @@ class AiplatformBffIntegrationTest {
     void given_providerWires_when_listAndDetail_then_maskedKeyMirroredAsIs() {
         when(aiplatformClient.listModelProviders()).thenReturn(List.of(
                 new AiplatformModelProviderWireResponse(
-                        "deepseek", "https://api.deepseek.com", null, true,
+                        "deepseek-2", "deepseek", "https://api.deepseek.com", null, true,
                         null, null, LocalDateTime.of(2026, 10, 20, 10, 0, 0)),
                 modelProviderWire("****cd12")));
         when(aiplatformClient.getModelProvider("volcengine")).thenReturn(modelProviderWire("****cd12"));
@@ -1124,11 +1124,16 @@ class AiplatformBffIntegrationTest {
         var providers = modelProviderAppService.listProviders();
         var detail = modelProviderAppService.getProvider("volcengine");
 
-        // wire → 北向逐字段：掩码值忠实透传（不二次处理不尝试解掩）——null＝未配置如实在场
+        // wire → 北向逐字段：掩码值忠实透传（不二次处理不尝试解掩）——null＝未配置如实在场；
+        // vendor 归一供应商原样透传（同供应商多账号行 deepseek-2 与 providerKey 不同值——
+        // 逐位映射不串位、不从 providerKey 推导）
         assertThat(providers).hasSize(2);
+        assertThat(providers.get(0).providerKey()).isEqualTo("deepseek-2");
+        assertThat(providers.get(0).vendor()).isEqualTo("deepseek");
         assertThat(providers.get(0).apiKeyMasked()).isNull();
         assertThat(providers.get(1).apiKeyMasked()).isEqualTo("****cd12");
         assertThat(detail.providerKey()).isEqualTo("volcengine");
+        assertThat(detail.vendor()).isEqualTo("volcengine");
         assertThat(detail.baseUrl()).isEqualTo("https://ark.cn-beijing.volces.com/api/v3");
         assertThat(detail.apiKeyMasked()).isEqualTo("****cd12");
         assertThat(detail.enabled()).isTrue();
@@ -1142,14 +1147,15 @@ class AiplatformBffIntegrationTest {
                 .thenReturn(modelProviderWire("****9f2c"));
 
         var receipt = modelProviderAppService.createProvider(new AiplatformModelProviderCreateCommand(
-                "moonshot", "https://api.moonshot.cn/v1", "sk-real-secret-key-9f2c", null));
+                "deepseek-2", "deepseek", "https://api.deepseek.com", "sk-real-secret-key-9f2c", null));
 
-        // 北向四字段 → wire 四字段逐字段映射（enabled 装箱 null 透传＝provider 缺省 true）
+        // 北向五字段 → wire 五字段逐字段映射（vendor 归一供应商原样透传不从 providerKey
+        // 推导；enabled 装箱 null 透传＝provider 缺省 true）
         ArgumentCaptor<AiplatformModelProviderCreateWireRequest> createCaptor =
                 ArgumentCaptor.forClass(AiplatformModelProviderCreateWireRequest.class);
         verify(aiplatformClient).createModelProvider(createCaptor.capture());
         assertThat(createCaptor.getValue()).isEqualTo(new AiplatformModelProviderCreateWireRequest(
-                "moonshot", "https://api.moonshot.cn/v1", "sk-real-secret-key-9f2c", null));
+                "deepseek-2", "deepseek", "https://api.deepseek.com", "sk-real-secret-key-9f2c", null));
 
         // 创建回执映射：apiKey 已掩码（provider 单点掩码——admin 全链零明文 key 回显）
         assertThat(receipt.apiKeyMasked()).isEqualTo("****9f2c");
@@ -1162,15 +1168,15 @@ class AiplatformBffIntegrationTest {
                 .thenReturn(modelProviderWire("****cd12"));
 
         var receipt = modelProviderAppService.updateProvider("volcengine",
-                new AiplatformModelProviderUpdateCommand("https://ark.cn-beijing.volces.com/api/v4", null, null));
+                new AiplatformModelProviderUpdateCommand(null, "https://ark.cn-beijing.volces.com/api/v4", null, null));
 
-        // 缺省肢保真：北向 null → wire null（apiKey/enabled＝保持现值——不臆造默认值，
+        // 缺省肢保真：北向 null → wire null（vendor/apiKey/enabled＝保持现值——不臆造默认值，
         // 判定全在 provider 侧）
         ArgumentCaptor<AiplatformModelProviderUpdateWireRequest> updateCaptor =
                 ArgumentCaptor.forClass(AiplatformModelProviderUpdateWireRequest.class);
         verify(aiplatformClient).updateModelProvider(eq("volcengine"), updateCaptor.capture());
         assertThat(updateCaptor.getValue()).isEqualTo(new AiplatformModelProviderUpdateWireRequest(
-                "https://ark.cn-beijing.volces.com/api/v4", null, null));
+                null, "https://ark.cn-beijing.volces.com/api/v4", null, null));
 
         // 更新回执映射（更新后现值——掩码照实）
         assertThat(receipt.apiKeyMasked()).isEqualTo("****cd12");
@@ -1199,23 +1205,23 @@ class AiplatformBffIntegrationTest {
                                 new AiplatformRemoteModelCatalogWireResponse.RemoteModelEntryWireResponse(
                                         "doubao-seed-1-6-250615", "Doubao Seed 1.6",
                                         "Shutdown", "LLM", List.of())),
-                        List.of(new AiplatformRemoteModelCatalogWireResponse.StaleTierWireResponse(
+                        List.of(new AiplatformRemoteModelCatalogWireResponse.StaleConfigWireResponse(
                                 "deepseek-v3", "deepseek-v3-0324", "DeepSeek V3（退场版）", false))));
 
         var catalog = modelProviderAppService.pullRemoteModels("volcengine");
 
-        // 对照结构逐字镜像：trackedTierKeys 空/非空两态＋status 如实转述＋staleTiers 过时行
+        // 对照结构逐字镜像：trackedConfigKeys 空/非空两态＋status 如实转述＋staleConfigs 过时行
         // （实际模型名不在远端清单——对照语义的定义判据）
         assertThat(catalog.providerKey()).isEqualTo("volcengine");
         assertThat(catalog.pulledAt()).isEqualTo(LocalDateTime.of(2026, 11, 3, 9, 0, 0));
         assertThat(catalog.remoteModels()).hasSize(3);
-        assertThat(catalog.remoteModels().get(0).trackedTierKeys()).containsExactly("flash");
-        assertThat(catalog.remoteModels().get(1).trackedTierKeys()).isEmpty();
+        assertThat(catalog.remoteModels().get(0).trackedConfigKeys()).containsExactly("flash");
+        assertThat(catalog.remoteModels().get(1).trackedConfigKeys()).isEmpty();
         assertThat(catalog.remoteModels().get(1).modelId()).isEqualTo("doubao-seed-2-1-flash-250615");
         assertThat(catalog.remoteModels().get(2).status()).isEqualTo("Shutdown");
-        assertThat(catalog.staleTiers()).hasSize(1);
-        assertThat(catalog.staleTiers().get(0).tierKey()).isEqualTo("deepseek-v3");
-        assertThat(catalog.staleTiers().get(0).enabled()).isFalse();
+        assertThat(catalog.staleConfigs()).hasSize(1);
+        assertThat(catalog.staleConfigs().get(0).configKey()).isEqualTo("deepseek-v3");
+        assertThat(catalog.staleConfigs().get(0).enabled()).isFalse();
     }
 
     @Test
@@ -1223,29 +1229,36 @@ class AiplatformBffIntegrationTest {
         when(aiplatformClient.listModelProviderTraces("volcengine")).thenReturn(List.of(
                 new AiplatformModelProviderTraceWireResponse(
                         "3900000003333333",
-                        "https://ark.cn-beijing.volces.com/api/v3", "****ab12", true,
-                        "https://ark.cn-beijing.volces.com/api/v3", "****cd12", true,
+                        "volcengine", "https://ark.cn-beijing.volces.com/api/v3", "****ab12", true,
+                        "doubao", "https://ark.cn-beijing.volces.com/api/v3", "****cd12", true,
                         "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 2, 15, 20, 0)),
                 new AiplatformModelProviderTraceWireResponse(
                         "3900000002222222",
-                        null, null, null,
-                        "https://ark.cn-beijing.volces.com/api/v3", "****ab12", true,
+                        null, null, null, null,
+                        "volcengine", "https://ark.cn-beijing.volces.com/api/v3", "****ab12", true,
                         "700100", "运营·平台管理员", LocalDateTime.of(2026, 10, 20, 10, 0, 0)),
                 new AiplatformModelProviderTraceWireResponse(
                         "3900000004444444",
-                        "https://api.deepseek.com", null, true,
-                        null, null, null,
+                        "deepseek", "https://api.deepseek.com", null, true,
+                        null, null, null, null,
                         "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 1, 9, 30, 0))));
 
         var traces = modelProviderAppService.listTraces("volcengine");
 
-        // 留痕三形映射：换 key 痕（掩码两侧各一面）/创建痕（old 三件 null）/删除痕（new 三件 null）
+        // 留痕三形映射：换归一痕（vendor 两侧各一值——volcengine→doubao，掩码同值）/
+        // 创建痕（old 四件 null）/删除痕（new 四件 null）
         assertThat(traces).hasSize(3);
+        assertThat(traces.get(0).oldVendor()).isEqualTo("volcengine");
+        assertThat(traces.get(0).newVendor()).isEqualTo("doubao");
         assertThat(traces.get(0).oldApiKeyMasked()).isEqualTo("****ab12");
         assertThat(traces.get(0).newApiKeyMasked()).isEqualTo("****cd12");
+        assertThat(traces.get(1).oldVendor()).isNull();
         assertThat(traces.get(1).oldBaseUrl()).isNull();
         assertThat(traces.get(1).oldEnabled()).isNull();
+        assertThat(traces.get(1).newVendor()).isEqualTo("volcengine");
         assertThat(traces.get(1).newApiKeyMasked()).isEqualTo("****ab12");
+        assertThat(traces.get(2).oldVendor()).isEqualTo("deepseek");
+        assertThat(traces.get(2).newVendor()).isNull();
         assertThat(traces.get(2).newBaseUrl()).isNull();
         assertThat(traces.get(2).newApiKeyMasked()).isNull();
         assertThat(traces.get(2).newEnabled()).isNull();
@@ -1259,7 +1272,8 @@ class AiplatformBffIntegrationTest {
                         "{\"code\":4034,\"message\":\"操作者不能为空\",\"data\":null}")));
 
         assertThatThrownBy(() -> modelProviderAppService.createProvider(
-                new AiplatformModelProviderCreateCommand("moonshot", "https://api.moonshot.cn/v1", null, null)))
+                new AiplatformModelProviderCreateCommand(
+                        "moonshot", null, "https://api.moonshot.cn/v1", null, null)))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
                     var upstream = (AiplatformUpstreamException) e;
