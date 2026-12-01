@@ -107,7 +107,9 @@ public class AiplatformContractController {
                     + "重新冻结并清零；非草稿态恒 false）、双方主体/项目范围/付款计划四个后台录入"
                     + "预览字段（未录入 null）、<strong>范围快照冻结面</strong>三段（交付清单/验收"
                     + "方式/工期口径——创建/重录时取订单范围文本工作副本定格，此后不漂移）、冻结金额"
-                    + "（分）、PRD/Demo 双版本引用、双方签署位＋落签时点（签署标记不自动迁移状态，"
+                    + "（分）、版本引用三肢（confirmedVersionNo——新合同冻结的<strong>已确认用户面版本号</strong>，"
+                    + "#629 旧两套版本引用收敛为一个、遗留合同 null；prdVersionNo/demoVersionNo——遗留合同"
+                    + "双版本号照读、新合同 null）、双方签署位＋落签时点（签署标记不自动迁移状态，"
                     + "「签署完成」由 advance 显式推进）；② prdSnapshot——PRD 确认版全文冗余拷贝"
                     + "（合同自含，报价/录内容的依据面）；③ transitions——动作留痕时间线（新 → 旧，"
                     + "append-only 全量：动作〔1=推进 2=撤回 3=作废 4=签署标记 5=草稿重录 "
@@ -129,7 +131,8 @@ public class AiplatformContractController {
             description = "<strong>撤回/作废后的重建口</strong>（新号新合同、旧合同终态保留——终态"
                     + " 4/5/6 永不物理删除，库侧部分唯一索引同谓词放行重建）——与用户「确认范围并"
                     + "准备合同」共用同一创建正本：冻结集取现值（最新价目行＋范围文本工作副本＋"
-                    + "PRD/Demo 双版本引用冗余），起步准备中（version 1、四个后台录入预览字段 null、"
+                    + "已确认用户面版本号 confirmedVersionNo 冗余——新合同只冻结这一个版本号，遗留订单的"
+                    + "PRD/Demo 双版本号引用照读），起步准备中（version 1、四个后台录入预览字段 null、"
                     + "双方签署位未落）。<strong>无请求体</strong>（冻结集由 provider 取现值落）。"
                     + "前置门全在 provider（BFF 不复算活跃判定）：订单不存在（含畸形 id）404 ORD_001"
                     + "（数字业务码 5001）；尚无报价 409 <strong>ORD_025</strong>（5025）；范围文本"
@@ -155,7 +158,8 @@ public class AiplatformContractController {
                     + " append-only 留痕；推进到「签署完成」即触发 provider 侧开工判定"
                     + "（付款腿未满足则订单留等待窗口——BFF 不感知不复算）。命令体逐字镜像"
                     + " {basis}（依据必填，至多 1000 字）。回执＝ContractResponse（动作后合同"
-                    + "现值；advance 不动版本——版本递增归 record）。合同不存在（含畸形 id）"
+                    + "现值；advance 不动版本——版本递增归 record；回执与详情 contract 段同形，含已确认"
+                    + "用户面版本号 confirmedVersionNo）。合同不存在（含畸形 id）"
                     + " 404 ORD_020（数字业务码 5020）；无推进边（终态）409 ORD_021（5021）；"
                     + "双方未均签 409 <strong>ORD_027</strong>（5027）；依据缺失 400 ORD_022"
                     + "（5022）；依据超长 400 ORD_023（5023）。X-User-Id/X-User-Name 透传头"
@@ -176,7 +180,8 @@ public class AiplatformContractController {
             description = "失败/过期的如实终局：自<strong>待核对与签署/签署进行中</strong>可达"
                     + "（用户放弃核对或超期未签）；其余态 409 ORD_021（数字业务码 5021）。"
                     + "命令体逐字镜像 {basis}（依据必填，至多 1000 字）。回执＝ContractResponse"
-                    + "（终态现值——已落签署位如实定格保留）。合同不存在 404 ORD_020（5020）；"
+                    + "（终态现值——已落签署位如实定格保留；版本引用三肢 confirmedVersionNo／"
+                    + "prdVersionNo／demoVersionNo 随单在场，与详情同形）。合同不存在 404 ORD_020（5020）；"
                     + "依据缺失/超长 400 ORD_022/023（5022/5023）。X-User-Id/X-User-Name 透传头"
                     + "自动落痕。")
     public ApiResponse<AiplatformContractResponse> fail(
@@ -195,7 +200,8 @@ public class AiplatformContractController {
             description = "自<strong>任何非终态</strong>可达——此后换新号重建（POST "
                     + "contracts/orders/{orderId}，旧合同终态保留）。终态再动 409 ORD_021"
                     + "（数字业务码 5021）。命令体逐字镜像 {basis}（依据必填，至多 1000 字）。"
-                    + "回执＝ContractResponse（终态现值）。合同不存在 404 ORD_020（5020）；"
+                    + "回执＝ContractResponse（终态现值；含已确认用户面版本号 confirmedVersionNo——"
+                    + "与详情 contract 段同形）。合同不存在 404 ORD_020（5020）；"
                     + "依据缺失/超长 400 ORD_022/023（5022/5023）。X-User-Id/X-User-Name 透传头"
                     + "自动留痕。")
     public ApiResponse<AiplatformContractResponse> withdraw(
@@ -214,7 +220,8 @@ public class AiplatformContractController {
             description = "守卫与去向<strong>同撤回</strong>（同一终态「已撤回或作废」、自任何"
                     + "非终态可达），动作语义分立——区别只在留痕行 action（2=撤回 3=作废），"
                     + "终态处置可审计。命令体逐字镜像 {basis}（依据必填，至多 1000 字）。回执＝"
-                    + "ContractResponse（终态现值，与 withdraw 共形）。错误族同撤回：合同不存在"
+                    + "ContractResponse（终态现值，与 withdraw 共形——含已确认用户面版本号"
+                    + " confirmedVersionNo）。错误族同撤回：合同不存在"
                     + " 404 ORD_020（5020）；终态再动 409 ORD_021（5021）；依据缺失/超长 400 "
                     + "ORD_022/023（5022/5023）。X-User-Id/X-User-Name 透传头自动留痕。")
     public ApiResponse<AiplatformContractResponse> voidContract(
@@ -236,7 +243,8 @@ public class AiplatformContractController {
                     + "<strong>ORD_028</strong>（5028）。命令体逐字镜像 {party, basis}：party "
                     + "Integer code（1=甲方〔客户方〕 2=乙方〔服务方〕——非法值 provider 侧 400 "
                     + "框架信封）；basis 依据必填（至多 1000 字）。回执＝ContractResponse（签署位"
-                    + "落定后的合同现值）。合同不存在 404 ORD_020（5020）；非签署进行中 409 "
+                    + "落定后的合同现值；含已确认用户面版本号 confirmedVersionNo——与详情 contract 段"
+                    + "同形）。合同不存在 404 ORD_020（5020）；非签署进行中 409 "
                     + "ORD_021（5021）；依据缺失/超长 400 ORD_022/023（5022/5023）。"
                     + "X-User-Id/X-User-Name 透传头自动留痕。")
     public ApiResponse<AiplatformContractResponse> sign(
@@ -259,7 +267,9 @@ public class AiplatformContractController {
                     + "超长 400 <strong>ORD_032</strong>（5032——主体至多 200 字、其余至多 2000 字）；"
                     + "重冻前置门（尚无报价 ORD_025/范围未录 ORD_026）。命令体逐字镜像 "
                     + "{partyA, partyB, projectScope, paymentPlan, basis}（依据必填，至多 1000 字）。"
-                    + "回执＝ContractResponse（重录后现值——version +1、needsUpdate false）。合同"
+                    + "回执＝ContractResponse（重录后现值——version +1、needsUpdate false；版本引用三肢"
+                    + " confirmedVersionNo／prdVersionNo／demoVersionNo 随单在场，重录不动下单冻结的"
+                    + "版本号）。合同"
                     + "不存在 404 ORD_020（5020）；依据缺失/超长 400 ORD_022/023（5022/5023）。"
                     + "X-User-Id/X-User-Name 透传头自动留痕。")
     public ApiResponse<AiplatformContractResponse> record(

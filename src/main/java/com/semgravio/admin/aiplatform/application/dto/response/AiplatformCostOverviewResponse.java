@@ -9,7 +9,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * 平台成本全局总览响应（BFF 北向出口）——逐字镜像 aiplatform {@code BackofficeCostOverviewResponse}
- * （issue #67，spec #62 忠实透传）：窗口回显 + 五档总量 + 平台成本（币种分桶）+ 分模型/分智能体两分解。
+ * （issue #67，spec #62 忠实透传）：窗口回显 + 五档总量 + 平台成本（币种分桶）+ 分模型/分智能体两分解
+ * + 分模型按带拆 + 成本观测切片桶。
  *
  * <p>纯平台成本观测（与报价脱钩）；改价不溯及（历史事件按当时价）。<strong>cost 桶含图片生成成本</strong>
  * （aiplatform #288 计量事件新增按张一类：按张事件张数 × 时点生效单价〔tokenKind=6 单价行〕，与
@@ -50,7 +51,15 @@ public record AiplatformCostOverviewResponse(
         /** 分模型金额按带拆（#499 峰谷维度：band/bandName 随附，null＝不区分时段分量——无规则行
          * 通道与按张行恒落此桶；cost 按币种分桶与全局 cost 同源互补不重叠——各带行币种金额
          * 分桶直加即回全局 cost，不重复计数） */
-        List<ModelBandCost> byModelCost
+        List<ModelBandCost> byModelCost,
+
+        /** 成本观测切片桶（#536：1=获客成本 2=用户费用——按付费状态翻转时点对事件时间戳分桶，
+         * 翻转前＝获客成本、翻转后＝用户费用，未翻转项目全量获客成本桶；按用量产生、没用量的桶
+         * 不出现；各桶 tokens/cost 直加即回 total/cost） */
+        @Schema(description = "成本观测切片桶（1=获客成本 2=用户费用——按付费状态翻转时点对事件时间戳"
+                + "分桶，翻转前＝获客成本、翻转后＝用户费用；未翻转项目全量获客成本桶；按用量产生，"
+                + "没用量的桶不出现、不伪装 0；各桶用量/成本直加即回 total/cost）")
+        List<BucketCost> byBucket
 ) {
 
     /** 分模型聚合项。 */
@@ -73,6 +82,21 @@ public record AiplatformCostOverviewResponse(
             @Schema(description = "该 (provider, model, 带) 已配价分量按币种分桶（键 = ISO 4217 币种码、"
                     + "值 BigDecimal；与全局 cost 同源互补不重叠——各带行分桶直加即回全局 cost）",
                     example = "{\"CNY\": 3.00}")
+            Map<String, BigDecimal> cost
+    ) {
+    }
+
+    /** 成本观测切片桶项（#536）：bucket Integer code（1=获客成本 2=用户费用）＋bucketName 中文名
+     * 随行；tokens＝该桶五档用量；cost＝该桶已配价分量按币种分桶（有用量无价分量时为空对象，
+     * 不伪装 0）。总览 byBucket 维与项目成本清单行内共用本项。 */
+    public record BucketCost(
+            @Schema(description = "成本观测切片桶 code（1=获客成本 2=用户费用）", example = "1")
+            Integer bucket,
+            String bucketName,
+            AiplatformTokenUsageResponse tokens,
+            @Schema(description = "该桶已配价分量按币种分桶（键 = ISO 4217 币种码、值 BigDecimal；"
+                    + "有用量但无已配价分量时为空对象，不伪装 0）",
+                    example = "{\"CNY\": 9.00}")
             Map<String, BigDecimal> cost
     ) {
     }

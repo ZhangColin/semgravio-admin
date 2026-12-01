@@ -1127,12 +1127,12 @@ class AiplatformRbacEnforcementIntegrationTest {
         when(aiplatformClient.listOrders(any(), anyInt(), anyInt())).thenReturn(new PageResponse<>(
                 List.of(new AiplatformOrderSummaryWireResponse(
                         ORDER_ID, "3829492007654321", "英语学习助手", EXTERNAL_ID, "文野",
-                        3, "已支付", 3, "系统＋设计", 1999000L, "CNY",
+                        3, "已支付", 2, "系统", 1999000L, "CNY",
                         LocalDateTime.of(2026, 9, 10, 14, 20, 0),
                         LocalDateTime.of(2026, 9, 11, 9, 0, 0))), 42, 3, 20));
         when(aiplatformClient.getOrder(eq(ORDER_ID))).thenReturn(new AiplatformOrderDetailWireResponse(
                 ORDER_ID, "3829492007654321", "英语学习助手", EXTERNAL_ID, "文野",
-                2, "已报价", 1, "设计", null, null, 2199000L, "CNY", "含加急费用",  // 双版本（provider 未发版窗口 null，#120）
+                2, "已报价", 2, "系统", null, null, 4, 2199000L, "CNY", "含加急费用",  // 新单：只冻结 confirmedVersionNo（#629），双版本引用留作遗留单读值
                 "交付清单：管理后台＋小程序（含 5 个核心页面）",
                 "验收方式：按 PRD v3 逐项验收",
                 "工期口径：4 周（含 1 周联调）",
@@ -1191,12 +1191,13 @@ class AiplatformRbacEnforcementIntegrationTest {
         when(aiplatformClient.getPrd(eq(PROJECT_ID))).thenReturn(new AiplatformPrdWireResponse(
                 PROJECT_ID, "# PRD\n\n做一个英语学习助手……", Instant.parse("2026-09-12T08:30:00Z")));
         when(aiplatformClient.listVersions(eq(PROJECT_ID))).thenReturn(List.of(new AiplatformVersionWireResponse(
-                VERSION_HASH, "轮播图上线", "run-abc123", null, LocalDateTime.of(2026, 9, 12, 11, 30, 0))));
+                VERSION_HASH, "轮播图上线", 2, "run-abc123", null,
+                LocalDateTime.of(2026, 9, 12, 11, 30, 0), true, true)));
         when(aiplatformClient.getVersion(eq(PROJECT_ID), eq(VERSION_HASH))).thenReturn(
                 new AiplatformVersionDetailWireResponse(
                         VERSION_HASH, "轮播图上线", "run-abc123", null,
                         LocalDateTime.of(2026, 9, 12, 11, 30, 0),
-                        Map.of("runId", "run-abc123", "commitHash", VERSION_HASH)));
+                        null));  // closing 恒 null（版本不挂收尾卡——收尾卡内容在对话史 kind=5 条目）
         // 文件区 mock（issue #71）：文件树 + 文件内容 + 文件包（封存包态——两态文件名由 provider 决定）
         when(aiplatformClient.getProjectFiles(eq(PROJECT_ID))).thenReturn(
                 new AiplatformProjectFilesWireResponse(PROJECT_ID, List.of(
@@ -1474,7 +1475,11 @@ class AiplatformRbacEnforcementIntegrationTest {
                                 new AiplatformTokenUsageWireResponse(1000, 200, 0, 0, 0))),
                         List.of(new AiplatformCostOverviewWireResponse.ModelBandCost(
                                 "anthropic", "claude-fable-5", 1, "峰",
-                                Map.of("CNY", new BigDecimal("3.0"))))));
+                                Map.of("CNY", new BigDecimal("3.0")))),
+                        List.of(new AiplatformCostOverviewWireResponse.BucketCost(
+                                1, "获客成本",
+                                new AiplatformTokenUsageWireResponse(5000, 1200, 300, 0, 800),
+                                Map.of("CNY", new BigDecimal("12.3456"))))));
         when(aiplatformClient.getUnpricedUsage(eq(new AiplatformCostWindowWireRequest(costFrom, costTo))))
                 .thenReturn(new AiplatformUnpricedUsageWireResponse(
                         costFrom, costTo,
@@ -1486,11 +1491,19 @@ class AiplatformRbacEnforcementIntegrationTest {
                 new AiplatformProjectCostWireResponse(
                         PROJECT_ID,
                         new AiplatformTokenUsageWireResponse(3000, 1000, 300, 0, 800),
-                        Map.of("CNY", new BigDecimal("12.3456")), false),
+                        Map.of("CNY", new BigDecimal("12.3456")), false,
+                        List.of(new AiplatformCostOverviewWireResponse.BucketCost(
+                                1, "获客成本",
+                                new AiplatformTokenUsageWireResponse(3000, 1000, 300, 0, 800),
+                                Map.of("CNY", new BigDecimal("12.3456"))))),
                 new AiplatformProjectCostWireResponse(
                         "3829492005555444",
                         new AiplatformTokenUsageWireResponse(1000, 200, 0, 0, 0),
-                        Map.of(), true)), 2, 1, 20));
+                        Map.of(), true,
+                        List.of(new AiplatformCostOverviewWireResponse.BucketCost(
+                                1, "获客成本",
+                                new AiplatformTokenUsageWireResponse(1000, 200, 0, 0, 0),
+                                Map.of())))), 2, 1, 20));
         when(aiplatformClient.getProjectCostDetail(eq(PROJECT_ID),
                 eq(new AiplatformCostWindowWireRequest(costFrom, costTo))))
                 .thenReturn(new AiplatformProjectCostDetailWireResponse(
@@ -2020,7 +2033,8 @@ class AiplatformRbacEnforcementIntegrationTest {
     /**
      * 四写操作回执共用的 wire 载荷工厂（用户面同构 OrderResponse）：按动作后的终态
      * （status/时点组）参数化，其余字段固定（报价事实 + 单条五字段价目行——回执形状的
-     * 代表面；双版本引用 #335：3/2、范围文本三段 #336 工作副本现值）。paidAt/cancelledAt/
+     * 代表面；版本引用三肢：新单只冻结 confirmedVersionNo＝4、双版本引用 #335 为 null；
+     * 范围文本三段 #336 工作副本现值）。paidAt/cancelledAt/
      * archivedAt 全参数化——各终态只落自己的时点（改价/取消单未支付 paidAt=null，归档单
      * 双时点俱全）。
      */
@@ -2029,7 +2043,7 @@ class AiplatformRbacEnforcementIntegrationTest {
             LocalDateTime cancelledAt, LocalDateTime paidAt, LocalDateTime archivedAt) {
         return new AiplatformOrderWireResponse(
                 ORDER_ID, "3829492007654321", status, statusName,
-                2, "系统", 3, 2,
+                2, "系统", null, null, 4,
                 2199000L, "CNY", "含加急费用",
                 "交付清单：管理后台＋小程序（含 5 个核心页面）",
                 "验收方式：按 PRD v3 逐项验收",
@@ -2044,7 +2058,8 @@ class AiplatformRbacEnforcementIntegrationTest {
 
     /**
      * 合同域 wire 载荷工厂（详情 contract 段，issue #104）：签署进行中＋甲方已落签——
-     * 冻结集取现值（范围快照三段＋金额＋双版本引用）＋四个后台录入预览字段已录。
+     * 冻结集取现值（范围快照三段＋金额＋版本引用三肢〔新合同只冻结 confirmedVersionNo＝4、
+     * 双版本引用 null〕）＋四个后台录入预览字段已录。
      */
     private static AiplatformContractWireResponse contractWire(Integer status, String statusName,
                                                                boolean partyASigned) {
@@ -2054,7 +2069,7 @@ class AiplatformRbacEnforcementIntegrationTest {
                 "语义引力（上海）科技有限公司", "文野",
                 "对公官网建设：企业门户＋产品展示", "签约后 3 日内付 50%，验收后付 50%",
                 "交付清单：管理后台＋小程序", "验收方式：按 PRD v3 验收", "工期口径：4 周",
-                128000L, "CNY", 3, 2,
+                128000L, "CNY", null, null, 4,
                 partyASigned, partyASigned ? LocalDateTime.of(2026, 10, 20, 10, 0, 0) : null,
                 false, null,
                 LocalDateTime.of(2026, 10, 18, 9, 30, 0));
@@ -2070,7 +2085,7 @@ class AiplatformRbacEnforcementIntegrationTest {
                 1, "准备中", 1, false,
                 null, null, null, null,
                 "交付清单：管理后台＋小程序", "验收方式：按 PRD v3 验收", "工期口径：4 周",
-                128000L, "CNY", 3, 2,
+                128000L, "CNY", null, null, 4,
                 false, null, false, null,
                 LocalDateTime.of(2026, 10, 23, 9, 0, 0));
     }
@@ -2088,7 +2103,7 @@ class AiplatformRbacEnforcementIntegrationTest {
                 "语义引力（上海）科技有限公司", "文野",
                 "对公官网建设：企业门户＋产品展示", "签约后 3 日内付 50%，验收后付 50%",
                 "交付清单：管理后台＋小程序", "验收方式：按 PRD v3 验收", "工期口径：4 周",
-                128000L, "CNY", 3, 2,
+                128000L, "CNY", null, null, 4,
                 partyASigned, partyASigned ? LocalDateTime.of(2026, 10, 20, 10, 0, 0) : null,
                 partyBSigned, partyBSigned ? LocalDateTime.of(2026, 10, 21, 9, 5, 0) : null,
                 LocalDateTime.of(2026, 10, 18, 9, 30, 0));
@@ -2106,7 +2121,7 @@ class AiplatformRbacEnforcementIntegrationTest {
                 "张三", "语义引力科技有限公司",
                 "管理后台＋小程序", "开工款 50%，验收 50%",
                 "交付清单：管理后台＋小程序", "验收方式：按 PRD v3 验收", "工期口径：4 周",
-                99000L, "CNY", 3, 2,
+                99000L, "CNY", null, null, 4,
                 false, null, false, null,
                 LocalDateTime.of(2026, 10, 22, 9, 0, 0));
     }
@@ -2433,10 +2448,12 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(row.path("id").asText()).isEqualTo(ORDER_ID);
         assertThat(row.path("status").asInt()).isEqualTo(3);
         assertThat(row.path("statusName").asText()).isEqualTo("已支付");
-        // 交付物类型字段对（#96）：北向出 JSON number（Integer code 非 Long——ToStringSerializer
-        // 只覆盖包装 Long）+ 中文名随行（前端直读 *Name，ADR-0009）
-        assertThat(row.path("deliverableType").asInt()).isEqualTo(3);
-        assertThat(row.path("deliverableTypeName").asText()).isEqualTo("系统＋设计");
+        // 交付物类型字段对（#96；#611 收窄为系统单值）：北向出 JSON number（Integer code 非 Long
+        // ——ToStringSerializer 只覆盖包装 Long）+ 中文名随行（前端直读 *Name，ADR-0009）
+        assertThat(row.path("deliverableType").asInt()).isEqualTo(2);
+        assertThat(row.path("deliverableTypeName").asText()).isEqualTo("系统");
+        // 清单行不带版本引用（#660 第 2 节④：confirmedVersionNo 只在详情与写回执上）——字段不在场
+        assertThat(row.path("confirmedVersionNo").isMissingNode()).isTrue();
         assertThat(row.path("amount").asLong()).isEqualTo(1999000L);
         assertThat(row.path("currency").asText()).isEqualTo("CNY");
         assertThat(row.path("createdAt").asText()).isEqualTo("2026-09-10T14:20:00");
@@ -2453,9 +2470,14 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(data.path("id").asText()).isEqualTo(ORDER_ID);
         assertThat(data.path("status").asInt()).isEqualTo(2);
         assertThat(data.path("statusName").asText()).isEqualTo("已报价");
-        // 交付物类型字段对（#96）：设计单——详情基本信息 tag 数据面
-        assertThat(data.path("deliverableType").asInt()).isEqualTo(1);
-        assertThat(data.path("deliverableTypeName").asText()).isEqualTo("设计");
+        // 交付物类型字段对（#96；#611 收窄为系统单值）：详情基本信息 tag 数据面
+        assertThat(data.path("deliverableType").asInt()).isEqualTo(2);
+        assertThat(data.path("deliverableTypeName").asText()).isEqualTo("系统");
+        // 版本引用三肢（#629）：新单只带 confirmedVersionNo，双版本引用出 JSON null 在场
+        // （全局 Jackson 含 null——断言 isNull 而非缺省，存量遗留单读值同位照读）
+        assertThat(data.path("confirmedVersionNo").asInt()).isEqualTo(4);
+        assertThat(data.path("prdVersionNo").isNull()).isTrue();
+        assertThat(data.path("demoVersionNo").isNull()).isTrue();
         assertThat(data.path("amount").asLong()).isEqualTo(2199000L);
         assertThat(data.path("note").asText()).isEqualTo("含加急费用");
         // 范围文本三段（#108：provider #336 scope 工作副本现值——scope 录入端点的读面）
@@ -2539,12 +2561,14 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(quoted.path("id").asText()).isEqualTo(ORDER_ID);
         assertThat(quoted.path("status").asInt()).isEqualTo(2);
         assertThat(quoted.path("statusName").asText()).isEqualTo("已报价");
-        // 交付物类型字段对（#96）：写回执同步镜像（用户面 OrderResponse 已配对）
+        // 交付物类型字段对（#96；#611 收窄为系统单值）：写回执同步镜像（用户面 OrderResponse 已配对）
         assertThat(quoted.path("deliverableType").asInt()).isEqualTo(2);
         assertThat(quoted.path("deliverableTypeName").asText()).isEqualTo("系统");
-        // 双版本引用（#108：provider #335 V37 随单冻结）＋scope 三段（#336 工作副本现值）
-        assertThat(quoted.path("prdVersionNo").asInt()).isEqualTo(3);
-        assertThat(quoted.path("demoVersionNo").asInt()).isEqualTo(2);
+        // 版本引用三肢（#335 双版本＋#629 confirmedVersionNo）：新单只带 confirmedVersionNo、
+        // 双版本引用出 JSON null 在场；scope 三段（#336 工作副本现值）
+        assertThat(quoted.path("confirmedVersionNo").asInt()).isEqualTo(4);
+        assertThat(quoted.path("prdVersionNo").isNull()).isTrue();
+        assertThat(quoted.path("demoVersionNo").isNull()).isTrue();
         assertThat(quoted.path("scopeDeliverables").asText())
                 .isEqualTo("交付清单：管理后台＋小程序（含 5 个核心页面）");
         assertThat(quoted.path("scopeTimeline").asText()).isEqualTo("工期口径：4 周（含 1 周联调）");
@@ -2558,7 +2582,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(entry.path("operatorId").isMissingNode()).isTrue();
 
         // 范围录入（#108）：scope 三段＝刚录入的工作副本现值（整组替换后全量回显）、
-        // 双版本引用照携、报价事实不动
+        // 版本引用照携、报价事实不动
         ResponseEntity<String> scope = postWithToken(SCOPE_ENDPOINT, SCOPE_BODY, token);
         assertThat(scope.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode scoped = objectMapper.readTree(scope.getBody()).path("data");
@@ -2567,7 +2591,7 @@ class AiplatformRbacEnforcementIntegrationTest {
                 .isEqualTo("交付清单：管理后台＋小程序（含 5 个核心页面）");
         assertThat(scoped.path("scopeAcceptance").asText()).isEqualTo("验收方式：按 PRD v3 逐项验收");
         assertThat(scoped.path("scopeTimeline").asText()).isEqualTo("工期口径：4 周（含 1 周联调）");
-        assertThat(scoped.path("prdVersionNo").asInt()).isEqualTo(3);
+        assertThat(scoped.path("confirmedVersionNo").asInt()).isEqualTo(4);
         assertThat(scoped.path("amount").asLong()).isEqualTo(2199000L);
 
         // 取消：已取消终态（cancelledAt 落定，报价事实保留）
@@ -2585,6 +2609,9 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(archived.path("status").asInt()).isEqualTo(4);
         assertThat(archived.path("paidAt").asText()).isEqualTo("2026-09-15T20:00:00");
         assertThat(archived.path("archivedAt").asText()).isEqualTo("2026-09-16T09:30:00");
+        // 四写口回执共用同一响应记录：confirmedVersionNo 在四个回执上同形在场（动作不动冻结事实）
+        assertThat(cancelled.path("confirmedVersionNo").asInt()).isEqualTo(4);
+        assertThat(archived.path("confirmedVersionNo").asInt()).isEqualTo(4);
 
         // 操作者身份不经 body——经 RequestContext 抵达出站调用点（OpenApiClient 据此带
         // X-User-Id/X-User-Name 出站头，issue #70 断言必带；provider 落痕价目行/订单行）：
@@ -2800,15 +2827,25 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(prdData.path("content").asText()).startsWith("# PRD");
         assertThat(prdData.path("updatedAt").asText()).isEqualTo("2026-09-12T08:30:00Z");
 
-        // 版本列表（新→旧）+ 版本详情（ref＝hex 40 位，closing 载荷原样）
+        // 版本列表（新→旧）+ 版本详情（ref＝hex 40 位，closing 恒 null）
         ResponseEntity<String> versions = getWithToken(VERSIONS_ENDPOINT, token);
         assertThat(versions.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(objectMapper.readTree(versions.getBody()).path("data").size()).isEqualTo(1);
+        JsonNode versionRow = objectMapper.readTree(versions.getBody()).path("data").get(0);
+        assertThat(versionRow.path("commitHash").asText()).isEqualTo(VERSION_HASH);
+        // 三个标记字段北向形状：versionNo 出 JSON number（Integer 非 Long）、current/confirmed
+        // 出 JSON boolean
+        assertThat(versionRow.path("versionNo").isInt()).isTrue();
+        assertThat(versionRow.path("versionNo").asInt()).isEqualTo(2);
+        assertThat(versionRow.path("current").isBoolean()).isTrue();
+        assertThat(versionRow.path("current").asBoolean()).isTrue();
+        assertThat(versionRow.path("confirmed").asBoolean()).isTrue();
         ResponseEntity<String> versionDetail = getWithToken(VERSION_DETAIL_ENDPOINT, token);
         assertThat(versionDetail.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode versionData = objectMapper.readTree(versionDetail.getBody()).path("data");
         assertThat(versionData.path("commitHash").asText()).isEqualTo(VERSION_HASH);
-        assertThat(versionData.path("closing").path("runId").asText()).isEqualTo("run-abc123");
+        // closing 恒 null（版本不挂收尾卡）——字段在场出 JSON null
+        assertThat(versionData.path("closing").isNull()).isTrue();
     }
 
     @Test
@@ -3109,6 +3146,15 @@ class AiplatformRbacEnforcementIntegrationTest {
         JsonNode agentKind = overviewData.path("byAgentKind").get(0);
         assertThat(agentKind.path("agentKind").asText()).isEqualTo("naming");
         assertThat(agentKind.path("agentKindName").isNull()).isTrue();
+        // byBucket 成本观测切片桶（#536）：bucket 出 JSON number + bucketName 随行 + 该桶五档
+        // （JSON 数字）+ 该桶币种分桶（JSON 数字）——未翻转平台全量落获客成本桶、用户费用桶缺席
+        assertThat(overviewData.path("byBucket")).hasSize(1);
+        JsonNode acquisitionBucket = overviewData.path("byBucket").get(0);
+        assertThat(acquisitionBucket.path("bucket").isInt()).isTrue();
+        assertThat(acquisitionBucket.path("bucket").asInt()).isEqualTo(1);
+        assertThat(acquisitionBucket.path("bucketName").asText()).isEqualTo("获客成本");
+        assertThat(acquisitionBucket.path("tokens").path("input").asLong()).isEqualTo(5000L);
+        assertThat(acquisitionBucket.path("cost").path("CNY").asDouble()).isEqualTo(12.3456);
 
         // unpriced 全局警示：tokenKind Integer code + tokenKindName + tokens 只计无价分量；
         // 按张档（#98 第 6 档）北向同形——tokenKind 出 JSON number（Integer 非 Long 不走
@@ -3143,6 +3189,19 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(row.path("projectId").asText()).isEqualTo(PROJECT_ID);
         assertThat(row.path("cost").path("CNY").asDouble()).isEqualTo(12.3456);
         assertThat(row.path("allUnpriced").asBoolean()).isFalse();
+        // 行内 byBucket（#536）：未翻转项目只有获客成本桶——该桶用量/成本与行 total/cost 同源相等
+        assertThat(row.path("byBucket")).hasSize(1);
+        JsonNode rowBucket = row.path("byBucket").get(0);
+        assertThat(rowBucket.path("bucket").asInt()).isEqualTo(1);
+        assertThat(rowBucket.path("bucketName").asText()).isEqualTo("获客成本");
+        assertThat(rowBucket.path("tokens").path("output").asLong()).isEqualTo(1000L);
+        assertThat(rowBucket.path("cost").path("CNY").asDouble()).isEqualTo(12.3456);
+        // 全未配价行：获客成本桶有用量无价分量——桶 cost 空对象在场（不伪装 0）
+        JsonNode unpricedRow = page.path("items").get(1);
+        assertThat(unpricedRow.path("byBucket")).hasSize(1);
+        assertThat(unpricedRow.path("byBucket").get(0).path("tokens").path("input").asLong()).isEqualTo(1000L);
+        assertThat(unpricedRow.path("byBucket").get(0).path("cost").isObject()).isTrue();
+        assertThat(unpricedRow.path("byBucket").get(0).path("cost").size()).isZero();
 
         // 单项目下钻：subject 原值回显 + unpriced 档位（bySubject 口径无计数）+ 双分解
         ResponseEntity<String> detail = getWithToken(
@@ -5320,8 +5379,10 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(contract.path("scopeAcceptance").asText()).isEqualTo("验收方式：按 PRD v3 验收");
         assertThat(contract.path("scopeTimeline").asText()).isEqualTo("工期口径：4 周");
         assertThat(contract.path("amount").asLong()).isEqualTo(128000L);
-        assertThat(contract.path("prdVersionNo").asInt()).isEqualTo(3);
-        assertThat(contract.path("demoVersionNo").asInt()).isEqualTo(2);
+        // 版本引用三肢（#629）：新合同只带 confirmedVersionNo、双版本引用出 JSON null 在场
+        assertThat(contract.path("confirmedVersionNo").asInt()).isEqualTo(4);
+        assertThat(contract.path("prdVersionNo").isNull()).isTrue();
+        assertThat(contract.path("demoVersionNo").isNull()).isTrue();
         assertThat(contract.path("partyASigned").asBoolean()).isTrue();
         assertThat(contract.path("partyASignedAt").asText()).isEqualTo("2026-10-20T10:00:00");
         assertThat(contract.path("partyBSigned").asBoolean()).isFalse();
@@ -5383,6 +5444,10 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(receipt.path("paymentPlan").isNull()).isTrue();
         assertThat(receipt.path("scopeDeliverables").asText()).isEqualTo("交付清单：管理后台＋小程序");
         assertThat(receipt.path("amount").asLong()).isEqualTo(128000L);
+        // 新合同只冻结 confirmedVersionNo（#629）、双版本引用出 JSON null 在场
+        assertThat(receipt.path("confirmedVersionNo").asInt()).isEqualTo(4);
+        assertThat(receipt.path("prdVersionNo").isNull()).isTrue();
+        assertThat(receipt.path("demoVersionNo").isNull()).isTrue();
         assertThat(receipt.path("partyASigned").asBoolean()).isFalse();
         assertThat(receipt.path("partyBSignedAt").isNull()).isTrue();
 
@@ -5496,6 +5561,8 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(receipt.path("partyBSignedAt").asText()).isEqualTo("2026-10-21T09:05:00");
         // 金额 Long（分）出 JSON string（全局出口口径，同读面）
         assertThat(receipt.path("amount").asLong()).isEqualTo(128000L);
+        // 七写口回执共用同一响应记录：confirmedVersionNo 在推进回执上同形在场（动作不动冻结集）
+        assertThat(receipt.path("confirmedVersionNo").asInt()).isEqualTo(4);
 
         // 操作者身份不经 body——经 RequestContext 抵达出站调用点（provider 合同动作操作者必填 ORD_035）
         assertThat(capturedOperatorId.get()).isEqualTo(contractWriteUserId);
@@ -5514,6 +5581,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(receipt.path("statusName").asText()).isEqualTo("签署失败或过期");
         assertThat(receipt.path("partyASigned").asBoolean()).isTrue();
         assertThat(receipt.path("partyBSigned").asBoolean()).isFalse();
+        assertThat(receipt.path("confirmedVersionNo").asInt()).isEqualTo(4);
         assertThat(capturedOperatorId.get()).isEqualTo(contractWriteUserId);
     }
 
@@ -5527,6 +5595,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         JsonNode receipt = objectMapper.readTree(response.getBody()).path("data");
         assertThat(receipt.path("status").asInt()).isEqualTo(6);
         assertThat(receipt.path("statusName").asText()).isEqualTo("已撤回或作废");
+        assertThat(receipt.path("confirmedVersionNo").asInt()).isEqualTo(4);
         assertThat(capturedOperatorId.get()).isEqualTo(contractWriteUserId);
     }
 
@@ -5540,6 +5609,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         JsonNode receipt = objectMapper.readTree(response.getBody()).path("data");
         assertThat(receipt.path("status").asInt()).isEqualTo(6);
         assertThat(receipt.path("statusName").asText()).isEqualTo("已撤回或作废");
+        assertThat(receipt.path("confirmedVersionNo").asInt()).isEqualTo(4);
         assertThat(capturedOperatorId.get()).isEqualTo(contractWriteUserId);
     }
 
@@ -5556,6 +5626,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(receipt.path("statusName").asText()).isEqualTo("签署进行中");
         assertThat(receipt.path("partyBSigned").asBoolean()).isTrue();
         assertThat(receipt.path("partyBSignedAt").asText()).isEqualTo("2026-10-21T09:05:00");
+        assertThat(receipt.path("confirmedVersionNo").asInt()).isEqualTo(4);
         assertThat(capturedOperatorId.get()).isEqualTo(contractWriteUserId);
         assertThat(capturedOperatorName.get()).isEqualTo(contractWriteUserNickname);
     }
@@ -5576,6 +5647,8 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(receipt.path("partyA").asText()).isEqualTo("张三");
         assertThat(receipt.path("paymentPlan").asText()).isEqualTo("开工款 50%，验收 50%");
         assertThat(receipt.path("contractNo").asText()).isEqualTo("SG-l5f2xq9wn1");
+        // 重录不动下单冻结的版本号：confirmedVersionNo 照携
+        assertThat(receipt.path("confirmedVersionNo").asInt()).isEqualTo(4);
         assertThat(capturedOperatorId.get()).isEqualTo(contractWriteUserId);
     }
 

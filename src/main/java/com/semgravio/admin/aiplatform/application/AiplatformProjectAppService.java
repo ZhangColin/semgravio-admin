@@ -103,7 +103,9 @@ public class AiplatformProjectAppService {
     }
 
     /**
-     * 项目版本列表（透传 aiplatform）——git log 即版本序列，新→旧定死；零版本＝空列表非错误。
+     * 项目版本列表（透传 aiplatform）——git log 即版本序列，新→旧定死；每条带三个标记字段
+     * （versionNo 版本号 vN／current 序列首条＝最新交付／confirmed 项目确认指针所指、已用于签约——
+     * 下单时冻结为订单的 confirmedVersionNo）；零版本＝空列表非错误。
      */
     public List<AiplatformVersionResponse> listVersions(String id) {
         return aiplatformClient.listVersions(id).stream()
@@ -112,8 +114,9 @@ public class AiplatformProjectAppService {
     }
 
     /**
-     * 项目版本详情（透传 aiplatform）——版本元数据 + 锚定收尾卡载荷（Run-Id 联接对话史 closing
-     * 条目，#88 同载荷）；ref＝commit hash（hex 40 位）。
+     * 项目版本详情（透传 aiplatform）——版本元数据＋closing 载荷位（恒 null：版本不挂收尾卡，
+     * 收尾卡内容在对话史 kind=5 条目；载荷位是开放对象，携带对象时 Map 原样透传不解读）；
+     * ref＝commit hash（hex 40 位）。
      */
     public AiplatformVersionDetailResponse getVersion(String id, String ref) {
         return toVersionDetail(aiplatformClient.getVersion(id, ref));
@@ -213,7 +216,8 @@ public class AiplatformProjectAppService {
 
     private static AiplatformVersionResponse toVersion(AiplatformVersionWireResponse wire) {
         return new AiplatformVersionResponse(
-                wire.commitHash(), wire.subject(), wire.runId(), wire.rollbackFrom(), wire.committedAt());
+                wire.commitHash(), wire.subject(), wire.versionNo(), wire.runId(), wire.rollbackFrom(),
+                wire.committedAt(), wire.current(), wire.confirmed());
     }
 
     private static AiplatformVersionDetailResponse toVersionDetail(AiplatformVersionDetailWireResponse wire) {

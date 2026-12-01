@@ -278,7 +278,7 @@ class AiplatformBffIntegrationTest {
                 new PageResponse<>(List.of(
                         new AiplatformOrderSummaryWireResponse(
                                 "3829492001234567", "3829492007654321", "英语学习助手", "auth0|65f2c8a1", "文野",
-                                3, "已支付", 3, "系统＋设计", 1999000L, "CNY",
+                                3, "已支付", 2, "系统", 1999000L, "CNY",
                                 LocalDateTime.of(2026, 9, 10, 14, 20, 0),
                                 LocalDateTime.of(2026, 9, 11, 9, 0, 0))), 42, 3, 20));
 
@@ -306,9 +306,9 @@ class AiplatformBffIntegrationTest {
         assertThat(row.id()).isEqualTo("3829492001234567");
         assertThat(row.status()).isEqualTo(3);
         assertThat(row.statusName()).isEqualTo("已支付");
-        // 交付物类型字段对（#96）：wire → response 逐字段（Integer code + 中文名）
-        assertThat(row.deliverableType()).isEqualTo(3);
-        assertThat(row.deliverableTypeName()).isEqualTo("系统＋设计");
+        // 交付物类型字段对（#96；#611 收窄为系统单值）：wire → response 逐字段（Integer code + 中文名）
+        assertThat(row.deliverableType()).isEqualTo(2);
+        assertThat(row.deliverableTypeName()).isEqualTo("系统");
         assertThat(row.amount()).isEqualTo(1999000L);
         assertThat(row.currency()).isEqualTo("CNY");
         assertThat(row.createdAt()).isEqualTo(LocalDateTime.of(2026, 9, 10, 14, 20, 0));
@@ -379,12 +379,14 @@ class AiplatformBffIntegrationTest {
         // 价目历史五字段（无操作者留痕——用户面同构回执）
         assertThat(receipt.status()).isEqualTo(2);
         assertThat(receipt.statusName()).isEqualTo("已报价");
-        // 交付物类型字段对（#96）：写回执 OrderResponse 同步镜像
-        assertThat(receipt.deliverableType()).isEqualTo(3);
-        assertThat(receipt.deliverableTypeName()).isEqualTo("系统＋设计");
-        // 双版本引用＋范围文本三段（#108：provider #335/#336——OrderResponse 20 字段镜像）
-        assertThat(receipt.prdVersionNo()).isEqualTo(3);
-        assertThat(receipt.demoVersionNo()).isEqualTo(2);
+        // 交付物类型字段对（#96；#611 收窄为系统单值）：写回执 OrderResponse 同步镜像
+        assertThat(receipt.deliverableType()).isEqualTo(2);
+        assertThat(receipt.deliverableTypeName()).isEqualTo("系统");
+        // 版本引用三肢（#335 双版本＋#629 confirmedVersionNo）＋范围文本三段（#108：provider
+        // #335/#336/#629——OrderResponse 21 字段镜像）：新单只冻结 confirmedVersionNo、双版本 null
+        assertThat(receipt.confirmedVersionNo()).isEqualTo(4);
+        assertThat(receipt.prdVersionNo()).isNull();
+        assertThat(receipt.demoVersionNo()).isNull();
         assertThat(receipt.scopeDeliverables()).isEqualTo("交付清单：管理后台＋小程序（含 5 个核心页面）");
         assertThat(receipt.scopeAcceptance()).isEqualTo("验收方式：按 PRD v3 逐项验收");
         assertThat(receipt.scopeTimeline()).isEqualTo("工期口径：4 周（含 1 周联调）");
@@ -424,6 +426,8 @@ class AiplatformBffIntegrationTest {
         assertThat(receipt.cancelledAt()).isEqualTo(LocalDateTime.of(2026, 9, 16, 15, 0, 0));
         assertThat(receipt.amount()).isEqualTo(2199000L);
         assertThat(receipt.priceEntries()).hasSize(1);
+        // 四写口回执共用同一响应记录：下单冻结的 confirmedVersionNo 在取消回执上照携
+        assertThat(receipt.confirmedVersionNo()).isEqualTo(4);
     }
 
     @Test
@@ -441,6 +445,8 @@ class AiplatformBffIntegrationTest {
         assertThat(receipt.archivedAt()).isEqualTo(LocalDateTime.of(2026, 9, 16, 9, 30, 0));
         assertThat(receipt.cancelledAt()).isNull();
         assertThat(receipt.priceEntries()).isEmpty();
+        // 归档不动冻结事实：下单冻结的 confirmedVersionNo 在归档回执上照携
+        assertThat(receipt.confirmedVersionNo()).isEqualTo(4);
     }
 
     @Test
@@ -466,14 +472,13 @@ class AiplatformBffIntegrationTest {
                 "验收方式：按 PRD v3 逐项验收",
                 "工期口径：4 周（含 1 周联调）"));
 
-        // wire → response：scope 三段＝工作副本现值回显、双版本引用照携、报价事实不动（工作副本
+        // wire → response：scope 三段＝工作副本现值回显、版本引用照携、报价事实不动（工作副本
         // 录入不改金额/价目行/状态）
         assertThat(receipt.status()).isEqualTo(2);
         assertThat(receipt.scopeDeliverables()).isEqualTo("交付清单：管理后台＋小程序（含 5 个核心页面）");
         assertThat(receipt.scopeAcceptance()).isEqualTo("验收方式：按 PRD v3 逐项验收");
         assertThat(receipt.scopeTimeline()).isEqualTo("工期口径：4 周（含 1 周联调）");
-        assertThat(receipt.prdVersionNo()).isEqualTo(3);
-        assertThat(receipt.demoVersionNo()).isEqualTo(2);
+        assertThat(receipt.confirmedVersionNo()).isEqualTo(4);
         assertThat(receipt.amount()).isEqualTo(2199000L);
         assertThat(receipt.priceEntries()).hasSize(1);
     }
@@ -498,8 +503,9 @@ class AiplatformBffIntegrationTest {
 
     /**
      * 四写操作共用回执 wire 工厂：按动作后的终态（status/时点组）参数化，固定订单标识、
-     * 报价事实（金额/备注取最新价目行、quotedAt 首次报价时点）、双版本引用（#335：3/2）
-     * 与范围文本三段（#336 工作副本现值）。paidAt/cancelledAt/archivedAt 全参数化——
+     * 报价事实（金额/备注取最新价目行、quotedAt 首次报价时点）、版本引用三肢（新单只冻结
+     * confirmedVersionNo＝4、双版本引用 #335 为 null）与范围文本三段（#336 工作副本现值）。
+     * paidAt/cancelledAt/archivedAt 全参数化——
      * 各终态只落自己的时点（改价/取消单未支付 paidAt=null，归档单双时点俱全）。
      */
     private static AiplatformOrderWireResponse orderReceiptWire(
@@ -508,7 +514,7 @@ class AiplatformBffIntegrationTest {
             List<AiplatformOrderWireResponse.PriceEntry> priceEntries) {
         return new AiplatformOrderWireResponse(
                 "3829492001234567", "3829492007654321", status, statusName,
-                3, "系统＋设计", 3, 2,
+                2, "系统", null, null, 4,
                 2199000L, "CNY", "含加急费用",
                 "交付清单：管理后台＋小程序（含 5 个核心页面）",
                 "验收方式：按 PRD v3 逐项验收",
@@ -572,7 +578,7 @@ class AiplatformBffIntegrationTest {
                                 "语义引力（上海）科技有限公司", "文野",
                                 "对公官网建设：企业门户＋产品展示", "签约后 3 日内付 50%，验收后付 50%",
                                 "交付清单：管理后台＋小程序", "验收方式：按 PRD v3 验收", "工期口径：4 周",
-                                128000L, "CNY", 3, 2,
+                                128000L, "CNY", null, null, 4,
                                 true, LocalDateTime.of(2026, 10, 20, 10, 0, 0),
                                 false, null,
                                 LocalDateTime.of(2026, 10, 18, 9, 30, 0)),
@@ -584,15 +590,18 @@ class AiplatformBffIntegrationTest {
 
         AiplatformContractDetailResponse detail = contractAppService.getDetail("3829493004444444");
 
-        // 三段逐字段映射：contract 全字段（含 needsUpdate/范围快照冻结面/双方签署位）
+        // 三段逐字段映射：contract 全字段（含 needsUpdate/范围快照冻结面/版本引用三肢/双方签署位）
         var contract = detail.contract();
         assertThat(contract.contractNo()).isEqualTo("SG-l5d3vt0h4b");
         assertThat(contract.status()).isEqualTo(3);
         assertThat(contract.needsUpdate()).isFalse();
         assertThat(contract.partyA()).isEqualTo("语义引力（上海）科技有限公司");
         assertThat(contract.scopeDeliverables()).isEqualTo("交付清单：管理后台＋小程序");
-        assertThat(contract.prdVersionNo()).isEqualTo(3);
-        assertThat(contract.demoVersionNo()).isEqualTo(2);
+        // 版本引用三肢（#335 双版本＋#629 confirmedVersionNo）：新合同只冻结 confirmedVersionNo、
+        // 双版本引用 null 在场——不从两肢推导
+        assertThat(contract.confirmedVersionNo()).isEqualTo(4);
+        assertThat(contract.prdVersionNo()).isNull();
+        assertThat(contract.demoVersionNo()).isNull();
         assertThat(contract.partyASigned()).isTrue();
         assertThat(contract.partyBSignedAt()).isNull();
         // PRD 全文冗余拷贝直通；留痕行逐字段直通（动作/两侧状态/依据/操作者两肢）
@@ -613,13 +622,14 @@ class AiplatformBffIntegrationTest {
                         1, "准备中", 1, false,
                         null, null, null, null,
                         "交付清单：管理后台＋小程序", "验收方式：按 PRD v3 验收", "工期口径：4 周",
-                        128000L, "CNY", 3, 2,
+                        128000L, "CNY", null, null, 4,
                         false, null, false, null,
                         LocalDateTime.of(2026, 10, 23, 9, 0, 0)));
 
         AiplatformContractResponse receipt = contractAppService.createForOrder("3829492007777777");
 
         // 创建回执映射：准备中起步、四预览字段 null 直通（BFF 不代填）、冻结集已取现值
+        // （新合同只冻结 confirmedVersionNo）
         assertThat(receipt.status()).isEqualTo(1);
         assertThat(receipt.statusName()).isEqualTo("准备中");
         assertThat(receipt.version()).isEqualTo(1);
@@ -627,6 +637,7 @@ class AiplatformBffIntegrationTest {
         assertThat(receipt.paymentPlan()).isNull();
         assertThat(receipt.scopeDeliverables()).isEqualTo("交付清单：管理后台＋小程序");
         assertThat(receipt.amount()).isEqualTo(128000L);
+        assertThat(receipt.confirmedVersionNo()).isEqualTo(4);
         assertThat(receipt.partyASigned()).isFalse();
     }
 
@@ -658,7 +669,7 @@ class AiplatformBffIntegrationTest {
                 "语义引力（上海）科技有限公司", "文野",
                 "对公官网建设：企业门户＋产品展示", "签约后 3 日内付 50%，验收后付 50%",
                 "交付清单：管理后台＋小程序", "验收方式：按 PRD v3 验收", "工期口径：4 周",
-                128000L, "CNY", 3, 2,
+                128000L, "CNY", null, null, 4,
                 partyASigned, partyASigned ? LocalDateTime.of(2026, 10, 20, 10, 0, 0) : null,
                 partyBSigned, partyBSigned ? LocalDateTime.of(2026, 10, 21, 9, 5, 0) : null,
                 LocalDateTime.of(2026, 10, 18, 9, 30, 0));
@@ -757,7 +768,7 @@ class AiplatformBffIntegrationTest {
                         "张三", "语义引力科技有限公司",
                         "管理后台＋小程序", "开工款 50%，验收 50%",
                         "交付清单：管理后台＋小程序", "验收方式：按 PRD v3 验收", "工期口径：4 周",
-                        99000L, "CNY", 3, 2,
+                        99000L, "CNY", null, null, 4,
                         false, null, false, null,
                         LocalDateTime.of(2026, 10, 22, 9, 0, 0)));
 
@@ -2050,26 +2061,31 @@ class AiplatformBffIntegrationTest {
                 "3829492007654321", "# PRD\n\n做一个英语学习助手……", Instant.parse("2026-09-12T08:30:00Z")));
         when(aiplatformClient.listVersions("3829492007654321")).thenReturn(List.of(
                 new AiplatformVersionWireResponse(
-                        "abc", "轮播图上线", "run-abc123", null, LocalDateTime.of(2026, 9, 12, 11, 30, 0))));
+                        "abc", "轮播图上线", 2, "run-abc123", null,
+                        LocalDateTime.of(2026, 9, 12, 11, 30, 0), true, true)));
         when(aiplatformClient.getVersion("3829492007654321", "abc")).thenReturn(
                 new AiplatformVersionDetailWireResponse(
                         "abc", "轮播图上线", "run-abc123", null,
-                        LocalDateTime.of(2026, 9, 12, 11, 30, 0), Map.of("runId", "run-abc123")));
+                        LocalDateTime.of(2026, 9, 12, 11, 30, 0), null));
 
         // PRD：markdown 正文 + updatedAt Instant 原样
         var prd = projectAppService.getPrd("3829492007654321");
         assertThat(prd.content()).startsWith("# PRD");
         assertThat(prd.updatedAt()).isEqualTo(Instant.parse("2026-09-12T08:30:00Z"));
 
-        // 版本列表：run 版本 runId 非空 / rollbackFrom null
+        // 版本列表：run 版本 runId 非空 / rollbackFrom null；三个标记字段逐位直通
+        // （versionNo vN／current 序列首条＝最新交付／confirmed 项目确认指针所指、已用于签约）
         var versions = projectAppService.listVersions("3829492007654321");
         assertThat(versions).hasSize(1);
         assertThat(versions.get(0).runId()).isEqualTo("run-abc123");
         assertThat(versions.get(0).rollbackFrom()).isNull();
+        assertThat(versions.get(0).versionNo()).isEqualTo(2);
+        assertThat(versions.get(0).current()).isTrue();
+        assertThat(versions.get(0).confirmed()).isTrue();
 
-        // 版本详情：closing 载荷原样
+        // 版本详情：closing 恒 null（版本不挂收尾卡——字段在场出 null，不臆造空对象）
         var version = projectAppService.getVersion("3829492007654321", "abc");
-        assertThat(version.closing()).containsEntry("runId", "run-abc123");
+        assertThat(version.closing()).isNull();
     }
 
     // ========== 项目详情错误 · 透传不映射 ==========
@@ -2309,7 +2325,16 @@ class AiplatformBffIntegrationTest {
                                 new AiplatformTokenUsageWireResponse(1000, 200, 0, 0, 0))),
                         List.of(new AiplatformCostOverviewWireResponse.ModelBandCost(
                                 "anthropic", "claude-fable-5", 1, "峰",
-                                Map.of("CNY", new BigDecimal("3.0"))))));
+                                Map.of("CNY", new BigDecimal("3.0")))),
+                        List.of(
+                                new AiplatformCostOverviewWireResponse.BucketCost(
+                                        1, "获客成本",
+                                        new AiplatformTokenUsageWireResponse(3500, 1000, 300, 0, 800),
+                                        Map.of("CNY", new BigDecimal("9.0"), "USD", new BigDecimal("1.75"))),
+                                new AiplatformCostOverviewWireResponse.BucketCost(
+                                        2, "用户费用",
+                                        new AiplatformTokenUsageWireResponse(1500, 200, 0, 0, 0),
+                                        Map.of("CNY", new BigDecimal("3.3456"))))));
 
         AiplatformCostOverviewResponse overview = costAppService.overview(new AiplatformCostQuery(from, to));
 
@@ -2335,6 +2360,23 @@ class AiplatformBffIntegrationTest {
         assertThat(overview.byModelCost().get(0).bandName()).isEqualTo("峰");
         assertThat(overview.byModelCost().get(0).cost())
                 .containsEntry("CNY", new BigDecimal("3.0"));
+
+        // byBucket（#536 成本观测切片桶）逐字段映射：bucket Integer code + bucketName 随行 +
+        // 该桶五档 + 该桶币种分桶——行序照 provider（桶码升序），BFF 不排序不重算
+        assertThat(overview.byBucket()).hasSize(2);
+        var acquisition = overview.byBucket().get(0);
+        assertThat(acquisition.bucket()).isEqualTo(1);
+        assertThat(acquisition.bucketName()).isEqualTo("获客成本");
+        assertThat(acquisition.tokens().input()).isEqualTo(3500L);
+        assertThat(acquisition.tokens().reasoning()).isEqualTo(800L);
+        assertThat(acquisition.cost())
+                .containsEntry("CNY", new BigDecimal("9.0"))
+                .containsEntry("USD", new BigDecimal("1.75"));
+        var userFee = overview.byBucket().get(1);
+        assertThat(userFee.bucket()).isEqualTo(2);
+        assertThat(userFee.bucketName()).isEqualTo("用户费用");
+        assertThat(userFee.tokens().input()).isEqualTo(1500L);
+        assertThat(userFee.cost()).containsEntry("CNY", new BigDecimal("3.3456"));
     }
 
     // ========== unpriced 警示 · 档位映射 ==========
@@ -2379,11 +2421,19 @@ class AiplatformBffIntegrationTest {
                 new AiplatformProjectCostWireResponse(
                         "3829492007654321",
                         new AiplatformTokenUsageWireResponse(3000, 1000, 300, 0, 800),
-                        Map.of("CNY", new BigDecimal("12.3456")), false),
+                        Map.of("CNY", new BigDecimal("12.3456")), false,
+                        List.of(new AiplatformCostOverviewWireResponse.BucketCost(
+                                1, "获客成本",
+                                new AiplatformTokenUsageWireResponse(3000, 1000, 300, 0, 800),
+                                Map.of("CNY", new BigDecimal("12.3456"))))),
                 new AiplatformProjectCostWireResponse(
                         "3829492005555444",
                         new AiplatformTokenUsageWireResponse(1000, 200, 0, 0, 0),
-                        Map.of(), true)), 2, 1, 20));
+                        Map.of(), true,
+                        List.of(new AiplatformCostOverviewWireResponse.BucketCost(
+                                1, "获客成本",
+                                new AiplatformTokenUsageWireResponse(1000, 200, 0, 0, 0),
+                                Map.of())))), 2, 1, 20));
 
         PageResponse<AiplatformProjectCostResponse> page =
                 costAppService.listProjectCosts(new AiplatformCostQuery(from, to), 1, 20);
@@ -2399,9 +2449,22 @@ class AiplatformBffIntegrationTest {
         assertThat(costly.projectId()).isEqualTo("3829492007654321");
         assertThat(costly.total().input()).isEqualTo(3000L);
         assertThat(costly.allUnpriced()).isFalse();
+        // 行内 byBucket（#536）逐字段映射：未翻转项目只有获客成本桶——该桶用量/成本与行同源相等；
+        // 用户费用桶缺席（不伪装 0）
+        assertThat(costly.byBucket()).hasSize(1);
+        var costlyBucket = costly.byBucket().get(0);
+        assertThat(costlyBucket.bucket()).isEqualTo(1);
+        assertThat(costlyBucket.bucketName()).isEqualTo("获客成本");
+        assertThat(costlyBucket.tokens().input()).isEqualTo(3000L);
+        assertThat(costlyBucket.cost()).containsEntry("CNY", new BigDecimal("12.3456"));
         var allUnpriced = page.items().get(1);
         assertThat(allUnpriced.cost()).isEmpty();
         assertThat(allUnpriced.allUnpriced()).isTrue();
+        // 全未配价行：获客成本桶有用量无价分量——桶 cost 空对象在场
+        assertThat(allUnpriced.byBucket()).hasSize(1);
+        assertThat(allUnpriced.byBucket().get(0).bucket()).isEqualTo(1);
+        assertThat(allUnpriced.byBucket().get(0).tokens().output()).isEqualTo(200L);
+        assertThat(allUnpriced.byBucket().get(0).cost()).isEmpty();
     }
 
     // ========== 单项目下钻 · 分解 + unpriced 档位（无计数）映射 ==========

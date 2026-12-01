@@ -5,13 +5,13 @@ import java.util.List;
 
 /**
  * aiplatform 订单详情的 wire 镜像——与 aiplatform {@code BackofficeOrderDetailResponse}
- * （#155 价目留痕已冻结＋#298 交付物类型字段对＋#336 范围文本三段）字段同构
- * （29 字段 + 内嵌价目历史——#120 双版本两肢按 aiplatform #391 契约先行镜像），逐字镜像。
+ * （#155 价目留痕已冻结＋#298 交付物类型字段对＋#336 范围文本三段＋#629 confirmedVersionNo）
+ * 字段同构（30 字段 + 内嵌价目历史），逐字镜像。
  *
- * <p>报价依据全量事实：PRD 快照正文（下单冻结）、双版本引用（#335 随单冻结）、范围文本
- * 三段（scope 工作副本现值——scope 录入端点的读面）、价目历史（append-only 全量，
- * 新 → 旧，带操作者）、全部状态时点。取消/归档操作者两肢为 admin 侧管理员标识
- * （透传头落痕），存量行/无头 NULL。</p>
+ * <p>报价依据全量事实：PRD 快照正文（下单冻结）、版本引用三肢（#335 双版本随单冻结＋#629
+ * 收敛后的 confirmedVersionNo）、范围文本三段（scope 工作副本现值——scope 录入端点的读面）、
+ * 价目历史（append-only 全量，新 → 旧，带操作者）、全部状态时点。取消/归档操作者两肢为
+ * admin 侧管理员标识（透传头落痕），存量行/无头 NULL。</p>
  *
  * @since 0.1.0
  */
@@ -39,9 +39,9 @@ public record AiplatformOrderDetailWireResponse(
         String statusName,
 
         /**
-         * 交付物类型（1=设计 2=系统 3=系统＋设计；#297 下单冻结自项目终点类型，此后不随项目
-         * 变更——交付物取件走 /{id}/source-package；设计资产包取件端点已随设计线退役 #140）。
-         * Integer code 直通不建 typed enum（provider 枚举非本应用领域枚举，对齐 tokenKind 先例）。
+         * 交付物类型（#297 下单冻结；#611 收窄为系统单值——交付物取件走 /{id}/source-package：
+         * 设计线退役 #140，存量 1/3 行已收敛为 2=系统）。Integer code 直通不建 typed enum
+         * （provider 枚举非本应用领域枚举，对齐 tokenKind 先例）。
          */
         Integer deliverableType,
 
@@ -49,14 +49,20 @@ public record AiplatformOrderDetailWireResponse(
         String deliverableTypeName,
 
         /**
-         * 下单冻结的已确认 PRD 版本号（#335 V37 双版本引用——域列已有，#120 按契约先行镜像
-         * 对接 aiplatform #391 详情读面增补；遗留单 NULL、provider 发版前窗口缺席亦 NULL——
-         * 两口径同形）。Integer 直通不建 typed enum（版本号是计数非枚举）。
+         * 下单冻结的已确认 PRD 版本号（#335 V37 双版本引用——#120 按契约先行镜像对接 aiplatform
+         * #391 详情读面增补；#629 起新单不写、遗留单 null——历史单照读）。Integer 直通不建
+         * typed enum（版本号是计数非枚举）。
          */
         Integer prdVersionNo,
 
-        /** 下单冻结的已确认 Demo 版本号（#335；遗留单 NULL，口径同 prdVersionNo） */
+        /** 下单冻结的已确认 Demo 版本号（#335；#629 起新单不写、遗留单 null，口径同 prdVersionNo） */
         Integer demoVersionNo,
+
+        /**
+         * 下单冻结的已确认用户面版本号（#629：旧的两套版本引用收敛为一个；null＝遗留单）。
+         * Integer 直通不建 typed enum（版本号是计数非枚举）。
+         */
+        Integer confirmedVersionNo,
 
         /** 当前总价（分；待报价 NULL） */
         Long amount,

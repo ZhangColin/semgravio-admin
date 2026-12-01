@@ -148,7 +148,7 @@ public class AiplatformOrderAppService {
                 wire.ownerExternalId(), wire.ownerDisplayName(),
                 wire.status(), wire.statusName(),
                 wire.deliverableType(), wire.deliverableTypeName(),
-                wire.prdVersionNo(), wire.demoVersionNo(),
+                wire.prdVersionNo(), wire.demoVersionNo(), wire.confirmedVersionNo(),
                 wire.amount(), wire.currency(), wire.note(),
                 wire.scopeDeliverables(), wire.scopeAcceptance(), wire.scopeTimeline(),
                 wire.priceEntries() == null ? null : wire.priceEntries().stream()
@@ -166,12 +166,12 @@ public class AiplatformOrderAppService {
                 wire.operatorId(), wire.operatorName(), wire.createdAt());
     }
 
-    /** 四写操作共用回执映射：wire（provider 用户面同构 OrderResponse）→ 北向逐字段（五字段价目行＋双版本引用＋scope 三段）。 */
+    /** 四写操作共用回执映射：wire（provider 用户面同构 OrderResponse）→ 北向逐字段（五字段价目行＋版本引用三肢＋scope 三段）。 */
     private static AiplatformOrderResponse toReceipt(AiplatformOrderWireResponse wire) {
         return new AiplatformOrderResponse(
                 wire.id(), wire.projectId(), wire.status(), wire.statusName(),
                 wire.deliverableType(), wire.deliverableTypeName(),
-                wire.prdVersionNo(), wire.demoVersionNo(),
+                wire.prdVersionNo(), wire.demoVersionNo(), wire.confirmedVersionNo(),
                 wire.amount(), wire.currency(), wire.note(),
                 wire.scopeDeliverables(), wire.scopeAcceptance(), wire.scopeTimeline(),
                 wire.quotedAt(),

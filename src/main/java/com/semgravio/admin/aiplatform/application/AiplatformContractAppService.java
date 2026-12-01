@@ -143,7 +143,7 @@ public class AiplatformContractAppService {
                 wire.version(), wire.amount(), wire.currency(), wire.createdAt());
     }
 
-    /** wire 三段 → 北向三段：contract 全字段逐位直通＋PRD 全文＋留痕行逐位直通。 */
+    /** wire 三段 → 北向三段：contract 全字段（含版本引用三肢）逐位直通＋PRD 全文＋留痕行逐位直通。 */
     private static AiplatformContractDetailResponse toDetail(AiplatformContractDetailWireResponse wire) {
         return new AiplatformContractDetailResponse(
                 toContract(wire.contract()),
@@ -153,6 +153,7 @@ public class AiplatformContractAppService {
                         .toList());
     }
 
+    /** wire 全字段 → 北向全字段（详情 contract 段与七写口回执共用）。 */
     private static AiplatformContractResponse toContract(AiplatformContractWireResponse wire) {
         return new AiplatformContractResponse(
                 wire.id(), wire.contractNo(), wire.orderId(),
@@ -161,7 +162,7 @@ public class AiplatformContractAppService {
                 wire.partyA(), wire.partyB(), wire.projectScope(), wire.paymentPlan(),
                 wire.scopeDeliverables(), wire.scopeAcceptance(), wire.scopeTimeline(),
                 wire.amount(), wire.currency(),
-                wire.prdVersionNo(), wire.demoVersionNo(),
+                wire.prdVersionNo(), wire.demoVersionNo(), wire.confirmedVersionNo(),
                 wire.partyASigned(), wire.partyASignedAt(),
                 wire.partyBSigned(), wire.partyBSignedAt(),
                 wire.createdAt());

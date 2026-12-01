@@ -80,10 +80,22 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *       逐字镜像 provider；北向 schema 的 slot 三槽位/kind 三类别/enabled 挂载态与开关命令体
  *       enabled（必填、无缺省）同步自描述。</li>
  *   <li>订单交付物类型字段对 @Operation 自描述（issue #96 镜像 aiplatform #297/#298，#95 设计
- *       能力线 T1）：清单/详情的交付物类型语义（1=设计 2=系统 3=系统＋设计、下单冻结
- *       自项目终点类型）须在 api-docs 在场；设计资产包取件端点随设计线退役（#140／aiplatform
- *       #611）——描述不再指向 design-package；北向 schema 的 deliverableType（三个订单出口面：
- *       清单/详情/写回执）同步自描述。取值集收窄为系统单值归 #143。</li>
+ *       能力线 T1；#143 对接 aiplatform #611 收窄为<strong>系统单值</strong>）：清单/详情的
+ *       交付物类型语义（系统单值 2=系统、下单冻结）须在 api-docs 在场、旧三值口径不在场；
+ *       设计资产包取件端点随设计线退役（#140／aiplatform #611）——描述不再指向 design-package；
+ *       北向 schema 的 deliverableType（三个订单出口面：清单/详情/写回执）同步自描述。</li>
+ *   <li>confirmedVersionNo 全链（#143 对接 aiplatform #660 第 2 节④⑤与合并项）：订单详情＋四写
+ *       回执、合同详情＋七写回执共用同一响应记录——各写口描述均在场；版本引用三肢
+ *       （confirmedVersionNo／prdVersionNo／demoVersionNo）自描述，清单行不带；订单/合同读面
+ *       schema 字段名与声明序逐字对齐 provider swagger（30/21/13/24 件）。</li>
+ *   <li>项目版本列表三件（#143 对接 aiplatform #660 第 2 节⑥）：versionNo（vN）／current（序列
+ *       首条＝最新交付）／confirmed（项目确认指针所指、已用于签约）语义与旧回滚版本口径在
+ *       api-docs 在场；版本详情 closing 恒为 null（收尾卡内容看对话史 kind=5 条目）——summary
+ *       不再写「锚定收尾卡」；两 schema 字段名与声明序逐字对齐 provider swagger（8/6 件）。</li>
+ *   <li>成本观测切片桶 byBucket（#143 对接 aiplatform #660 第 2 节⑩）：总览与项目成本清单行
+ *       的切片桶语义（1=获客成本 2=用户费用、按付费状态翻转时点分桶、按用量产生没用量的桶
+ *       不出现）须在 api-docs 在场；BucketCost 桶项与两承载面 schema 字段名和声明序逐字对齐
+ *       provider swagger（8/5/4 件）。</li>
  *   <li>按张档位第 6 档自描述（issue #98 镜像 aiplatform #288，#95 设计能力线 T3）：单价行
  *       tokenKind 六档枚举（6=按张——开行/改价/停用对六档同一套语义）＋成本总览图片生成成本
  *       到场路径（cost 桶同桶混算、张不进五档分解——张与 token 并列不混算）＋unpriced 按张档
@@ -1162,44 +1174,54 @@ class AiplatformSpringDocContractIntegrationTest {
     }
 
     @Test
-    @DisplayName("swagger 契约：订单交付物类型字段对 @Operation 自描述（#96，类型语义 + 冻结口径在场；#140 设计资产包取件端点退役后描述不再指向 design-package）")
+    @DisplayName("swagger 契约：订单交付物类型字段对 @Operation 自描述（#96，类型语义 + 冻结口径在场；#140 取件端点退役后描述不再指向 design-package；#143 取值集收窄为系统单值）")
     void given_orderDesignSurfaces_when_readOperations_then_descriptionsSelfDescribed() throws Exception {
         JsonNode paths = apiDocs().path("paths");
 
-        // 清单：交付物类型字段对在场（类型列）＋取件走源码包＋无类型筛选维度（裁决已备案）；
-        // #140：设计资产包取件端点随设计线退役（aiplatform #611）——描述不得再指向 design-package
+        // 清单：交付物类型字段对在场（类型列）＋取值集收窄为系统单值＋取件走源码包＋无类型筛选维度
+        // （裁决已备案）；#140：设计资产包取件端点随设计线退役（aiplatform #611）——描述不得再指向
+        // design-package；清单行不带版本引用（confirmedVersionNo 只在详情与写回执上——schema 层
+        // 由字段清单精确相等钉死，见 confirmedVersionNo 全链用例）
         JsonNode list = paths.path("/api/admin/aiplatform/orders").path("get");
         assertThat(list.isMissingNode()).as("api-docs 应含订单清单端点").isFalse();
         assertThat(list.path("description").asText(""))
                 .contains("交付物类型字段对")
                 .contains("deliverableType/deliverableTypeName")
-                .contains("1=设计 2=系统 3=系统＋设计")
-                .contains("下单冻结自项目终点类型")
+                .contains("系统单值")
+                .contains("2=系统")
                 .contains("source-package")
                 .doesNotContain("design-package")
-                .contains("无类型筛选维度");
+                .doesNotContain("1=设计")
+                .doesNotContain("系统＋设计")
+                .contains("无类型筛选维度")
+                .contains("清单行不带版本引用");
 
-        // 详情：基本信息类型 tag 数据面
+        // 详情：基本信息类型 tag 数据面——同款系统单值口径
         JsonNode detail = paths.path("/api/admin/aiplatform/orders/{id}").path("get");
         assertThat(detail.isMissingNode()).as("api-docs 应含订单详情端点").isFalse();
         assertThat(detail.path("description").asText(""))
                 .contains("交付物类型")
                 .contains("deliverableType/deliverableTypeName")
-                .contains("1=设计 2=系统 3=系统＋设计")
-                .doesNotContain("design-package");
+                .contains("系统单值")
+                .contains("2=系统")
+                .doesNotContain("design-package")
+                .doesNotContain("1=设计")
+                .doesNotContain("系统＋设计");
 
-        // 交付物类型 schema 自描述（三个订单出口面同款）：类型语义＋冻结口径
-        // （取值集收窄为系统单值归 #143，本票只拆取件端点不动类型语义）
+        // 交付物类型 schema 自描述（三个订单出口面同款）：类型语义＋冻结口径＋系统单值
+        // （#611 收窄——设计线退役后交付物只剩系统一种，存量 1/3 行已收敛为 2）；旧三值口径不在场
         for (String schema : List.of("AiplatformOrderSummaryResponse",
                 "AiplatformOrderDetailResponse", "AiplatformOrderResponse")) {
             JsonNode type = property(schema, "deliverableType");
             assertThat(type.path("description").asText(""))
-                    .as("%s.deliverableType 应写明类型语义与冻结口径", schema)
-                    .contains("1=设计 2=系统 3=系统＋设计")
-                    .contains("下单冻结自项目终点类型")
-                    .contains("不随项目变更")
+                    .as("%s.deliverableType 应写明类型语义、冻结口径与系统单值", schema)
+                    .contains("下单冻结")
+                    .contains("系统单值")
+                    .contains("2=系统")
+                    .doesNotContain("1=设计")
+                    .doesNotContain("系统＋设计")
                     .doesNotContain("design-package");
-            assertThat(exampleText(type)).as("%s.deliverableType 应附示例", schema).isNotBlank();
+            assertThat(exampleText(type)).as("%s.deliverableType 示例对齐 provider swagger", schema).isEqualTo("2");
         }
         // 清单/详情两承载面另写明取件走源码包（写回执面不写——回执无取件语义）
         assertThat(property("AiplatformOrderSummaryResponse", "deliverableType")
@@ -1260,20 +1282,29 @@ class AiplatformSpringDocContractIntegrationTest {
         assertThat(retryArchive.path("description").asText(""))
                 .contains("唯一归档触发口");
 
-        // 双版本引用 schema 自描述（回执面 OrderResponse ＋详情面〔#120 增补，对接 aiplatform #391〕；
-        // 清单 Summary wire 无此字段——provider 事实，呈现完整性影响小未提票）
+        // 版本引用三肢 schema 自描述（回执面 OrderResponse ＋详情面；清单 Summary 不带——#660 第 2 节④）：
+        // confirmedVersionNo＝下单冻结的已确认用户面版本号（#629 旧两套版本引用收敛为一个，null＝遗留单）；
+        // prdVersionNo/demoVersionNo 留作遗留单读值（#629 起新单不写）
         for (String schema : List.of("AiplatformOrderResponse", "AiplatformOrderDetailResponse")) {
+            JsonNode confirmed = property(schema, "confirmedVersionNo");
+            assertThat(confirmed.path("description").asText(""))
+                    .as("%s.confirmedVersionNo 应写明已确认用户面版本号与遗留单 null", schema)
+                    .contains("已确认用户面版本号")
+                    .contains("null＝遗留单");
+            assertThat(exampleText(confirmed)).as("%s.confirmedVersionNo 示例", schema).isEqualTo("4");
             for (String field : List.of("prdVersionNo", "demoVersionNo")) {
                 JsonNode prop = property(schema, field);
-                assertThat(prop.isMissingNode())
-                        .as("%s.%s 缺字段（契约漂移——不镜像＝Jackson 静默丢弃，#75 先例）", schema, field)
-                        .isFalse();
                 assertThat(prop.path("description").asText(""))
-                        .as("%s.%s 应写明随单冻结口径", schema, field)
-                        .contains("随单冻结")
+                        .as("%s.%s 应写明新单不写、遗留单照读", schema, field)
+                        .contains("新单不写")
                         .contains("遗留单 null");
+                assertThat(exampleText(prop)).as("%s.%s 示例", schema, field)
+                        .isEqualTo("prdVersionNo".equals(field) ? "3" : "2");
             }
         }
+        assertThat(schemas().path("AiplatformOrderSummaryResponse").path("properties").has("confirmedVersionNo"))
+                .as("清单行不带 confirmedVersionNo（#660 第 2 节④：勿加）")
+                .isFalse();
         // scope 三段 schema（回执面＋详情面同款：工作副本现值语义＋未录入 null）
         for (String schema : List.of("AiplatformOrderResponse", "AiplatformOrderDetailResponse")) {
             for (String field : List.of("scopeDeliverables", "scopeAcceptance", "scopeTimeline")) {
@@ -1286,6 +1317,212 @@ class AiplatformSpringDocContractIntegrationTest {
                         .contains("工作副本")
                         .contains("未录入 null");
             }
+        }
+    }
+
+    @Test
+    @DisplayName("swagger 契约：confirmedVersionNo 全链——订单详情＋四写回执／合同详情＋七写回执 @Operation 在场，读面 schema 字段名与声明序逐字对齐 provider swagger（#143 对接 aiplatform #660 第 2 节④⑤与合并项）")
+    void given_confirmedVersionNoEndpoints_when_readOperationsAndSchemas_then_fullChainSelfDescribed() throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+        JsonNode schemas = schemas();
+
+        // 订单：详情＋四写口（报价/范围录入/运营取消/重试归档）回执共用同一响应记录——五处描述均在场
+        assertThat(paths.path("/api/admin/aiplatform/orders/{id}").path("get")
+                .path("description").asText(""))
+                .contains("confirmedVersionNo");
+        for (String action : List.of("quote", "scope", "cancel", "retry-archive")) {
+            JsonNode op = paths.path("/api/admin/aiplatform/orders/{id}/" + action).path("post");
+            assertThat(op.isMissingNode()).as("api-docs 应含订单写端点 %s", action).isFalse();
+            assertThat(op.path("description").asText(""))
+                    .as("订单写端点 %s 的回执说明应写明 confirmedVersionNo", action)
+                    .contains("confirmedVersionNo");
+        }
+
+        // 合同：详情＋七写口（创建重建/推进/失败/撤回/作废/签署标记/草稿重录）回执共用同一响应记录
+        assertThat(paths.path("/api/admin/aiplatform/contracts/{id}").path("get")
+                .path("description").asText(""))
+                .contains("confirmedVersionNo");
+        for (String path : List.of("/api/admin/aiplatform/contracts/orders/{orderId}",
+                "/api/admin/aiplatform/contracts/{id}/advance",
+                "/api/admin/aiplatform/contracts/{id}/fail",
+                "/api/admin/aiplatform/contracts/{id}/withdraw",
+                "/api/admin/aiplatform/contracts/{id}/void",
+                "/api/admin/aiplatform/contracts/{id}/sign",
+                "/api/admin/aiplatform/contracts/{id}/record")) {
+            JsonNode op = paths.path(path).path("post");
+            assertThat(op.isMissingNode()).as("api-docs 应含合同写端点 %s", path).isFalse();
+            assertThat(op.path("description").asText(""))
+                    .as("合同写端点 %s 的回执说明应写明 confirmedVersionNo", path)
+                    .contains("confirmedVersionNo");
+        }
+
+        // 读面 schema 字段名与声明序＝provider swagger（多一件少一件换序都红）：
+        // BackofficeOrderDetailResponse 30 件（confirmedVersionNo 紧随 demoVersionNo）
+        assertThat(schemas.path("AiplatformOrderDetailResponse").path("properties").fieldNames()).toIterable()
+                .containsExactly("id", "projectId", "projectName", "ownerExternalId", "ownerDisplayName",
+                        "status", "statusName", "deliverableType", "deliverableTypeName",
+                        "prdVersionNo", "demoVersionNo", "confirmedVersionNo",
+                        "amount", "currency", "note",
+                        "scopeDeliverables", "scopeAcceptance", "scopeTimeline",
+                        "priceEntries", "prdSnapshot",
+                        "createdAt", "quotedAt", "paidAt", "archivedAt",
+                        "archiveOperatorId", "archiveOperatorName",
+                        "cancelledAt", "cancelReason", "cancelOperatorId", "cancelOperatorName");
+        // OrderResponse 21 件（四写回执共用）
+        assertThat(schemas.path("AiplatformOrderResponse").path("properties").fieldNames()).toIterable()
+                .containsExactly("id", "projectId", "status", "statusName",
+                        "deliverableType", "deliverableTypeName",
+                        "prdVersionNo", "demoVersionNo", "confirmedVersionNo",
+                        "amount", "currency", "note",
+                        "scopeDeliverables", "scopeAcceptance", "scopeTimeline",
+                        "quotedAt", "priceEntries",
+                        "createdAt", "cancelledAt", "paidAt", "archivedAt");
+        // BackofficeOrderSummaryResponse 13 件——清单行不带版本引用三肢
+        assertThat(schemas.path("AiplatformOrderSummaryResponse").path("properties").fieldNames()).toIterable()
+                .containsExactly("id", "projectId", "projectName", "ownerExternalId", "ownerDisplayName",
+                        "status", "statusName", "deliverableType", "deliverableTypeName",
+                        "amount", "currency", "createdAt", "quotedAt");
+        // ContractResponse 24 件（详情 contract 段与七写回执共用；confirmedVersionNo 紧随 demoVersionNo）
+        assertThat(schemas.path("AiplatformContractResponse").path("properties").fieldNames()).toIterable()
+                .containsExactly("id", "contractNo", "orderId", "status", "statusName", "version", "needsUpdate",
+                        "partyA", "partyB", "projectScope", "paymentPlan",
+                        "scopeDeliverables", "scopeAcceptance", "scopeTimeline",
+                        "amount", "currency",
+                        "prdVersionNo", "demoVersionNo", "confirmedVersionNo",
+                        "partyASigned", "partyASignedAt", "partyBSigned", "partyBSignedAt", "createdAt");
+
+        // 合同面 confirmedVersionNo 自描述：新合同冻结单个已确认用户面版本号、遗留合同 null；
+        // 双版本引用留作遗留合同读值（新合同 null）
+        for (String schema : List.of("AiplatformContractResponse")) {
+            JsonNode confirmed = property(schema, "confirmedVersionNo");
+            assertThat(confirmed.path("description").asText(""))
+                    .contains("已确认用户面版本号")
+                    .contains("遗留合同 null");
+            assertThat(exampleText(confirmed)).isEqualTo("4");
+            for (String field : List.of("prdVersionNo", "demoVersionNo")) {
+                JsonNode prop = property(schema, field);
+                assertThat(prop.path("description").asText(""))
+                        .as("%s.%s 应写明新合同 null、历史合同照读", schema, field)
+                        .contains("新合同 null")
+                        .contains("历史合同照读");
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("swagger 契约：项目版本列表三件（versionNo/current/confirmed）＋详情 closing 恒 null 自描述（#143 对接 aiplatform #660 第 2 节⑥与第 6 节说明更正点）")
+    void given_versionEndpoints_when_readSchemasAndOperations_then_markersAndClosingSelfDescribed() throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+
+        // 版本列表：三件语义逐项在场——每轮生成探活通过自动记版／序列首条＝最新交付／
+        // 项目确认指针所指已用于签约／旧回滚版本 versionNo 为空
+        JsonNode list = paths.path("/api/admin/aiplatform/projects/{id}/versions").path("get");
+        assertThat(list.isMissingNode()).as("api-docs 应含版本列表端点").isFalse();
+        assertThat(list.path("description").asText(""))
+                .contains("versionNo")
+                .contains("current")
+                .contains("confirmed")
+                .contains("探活通过")
+                .contains("最新交付")
+                .contains("已用于签约")
+                .contains("confirmedVersionNo")
+                .contains("旧回滚版本")
+                .contains("versionNo 为空");
+
+        // 版本详情：形态不变——closing 恒为 null（收尾卡内容看对话史 kind=5 条目）、runId＝成版 run 标识
+        JsonNode detail = paths.path("/api/admin/aiplatform/projects/{id}/versions/{ref}").path("get");
+        assertThat(detail.isMissingNode()).as("api-docs 应含版本详情端点").isFalse();
+        assertThat(detail.path("description").asText(""))
+                .contains("closing 恒为 null")
+                .contains("kind=5")
+                .contains("成版 run 标识");
+        assertThat(detail.path("summary").asText(""))
+                .as("版本详情 summary 不得再写「锚定收尾卡」——版本与收尾卡的联接已退役")
+                .doesNotContain("锚定收尾卡");
+
+        // 版本列表行 schema：字段名与声明序＝provider swagger 的 VersionResponse 8 件
+        // （subject 后插 versionNo、尾部追加 current/confirmed）；三件自描述
+        assertThat(schemas().path("AiplatformVersionResponse").path("properties").fieldNames()).toIterable()
+                .containsExactly("commitHash", "subject", "versionNo", "runId", "rollbackFrom",
+                        "committedAt", "current", "confirmed");
+        JsonNode versionNo = property("AiplatformVersionResponse", "versionNo");
+        assertThat(versionNo.path("format").asText("")).isEqualTo("int32");
+        assertThat(versionNo.path("description").asText(""))
+                .contains("版本号")
+                .contains("旧回滚版本");
+        assertThat(property("AiplatformVersionResponse", "current").path("type").asText(""))
+                .isEqualTo("boolean");
+        assertThat(property("AiplatformVersionResponse", "current").path("description").asText(""))
+                .contains("序列首条")
+                .contains("最新交付");
+        assertThat(property("AiplatformVersionResponse", "confirmed").path("type").asText(""))
+                .isEqualTo("boolean");
+        assertThat(property("AiplatformVersionResponse", "confirmed").path("description").asText(""))
+                .contains("已用于签约");
+
+        // 版本详情 schema：形态不变 6 件；closing 自描述恒 null
+        assertThat(schemas().path("AiplatformVersionDetailResponse").path("properties").fieldNames()).toIterable()
+                .containsExactly("commitHash", "subject", "runId", "rollbackFrom", "committedAt", "closing");
+        assertThat(property("AiplatformVersionDetailResponse", "closing").path("description").asText(""))
+                .contains("恒为 null")
+                .contains("kind=5");
+    }
+
+    @Test
+    @DisplayName("swagger 契约：成本总览与项目成本行 byBucket 切片桶自描述（#143 对接 aiplatform #660 第 2 节⑩——1=获客成本 2=用户费用、按用量产生、没用量的桶不出现）")
+    void given_costBucketSurfaces_when_readSchemasAndOperations_then_byBucketSelfDescribed() throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+
+        // 总览：切片桶语义在场——两桶取值、翻转前后的分桶口径、没用量的桶不出现、不伪装 0
+        JsonNode overview = paths.path("/api/admin/aiplatform/costs/overview").path("get");
+        assertThat(overview.isMissingNode()).as("api-docs 应含成本总览端点").isFalse();
+        assertThat(overview.path("description").asText(""))
+                .contains("byBucket")
+                .contains("1=获客成本")
+                .contains("2=用户费用")
+                .contains("付费状态翻转")
+                .contains("没用量的桶不出现")
+                .contains("不伪装 0");
+
+        // 项目成本清单：行内切片桶同口径——未翻转项目全量获客成本桶、该桶 cost 与行 cost 同源相等
+        JsonNode projects = paths.path("/api/admin/aiplatform/costs/projects").path("get");
+        assertThat(projects.isMissingNode()).as("api-docs 应含项目成本清单端点").isFalse();
+        assertThat(projects.path("description").asText(""))
+                .contains("byBucket")
+                .contains("1=获客成本")
+                .contains("2=用户费用")
+                .contains("没用量的桶不出现");
+
+        // 总览 schema：字段名与声明序＝provider swagger 的 BackofficeCostOverviewResponse 8 件
+        // （byBucket 居尾）；项目成本行 schema：BackofficeProjectCostResponse 5 件（byBucket 居尾）
+        assertThat(schemas().path("AiplatformCostOverviewResponse").path("properties").fieldNames()).toIterable()
+                .containsExactly("from", "to", "total", "cost", "byModel", "byAgentKind", "byModelCost", "byBucket");
+        assertThat(schemas().path("AiplatformProjectCostResponse").path("properties").fieldNames()).toIterable()
+                .containsExactly("projectId", "total", "cost", "allUnpriced", "byBucket");
+
+        // 桶项 schema：与 provider 的 BucketCost 同名同形 4 件（bucket/bucketName/tokens/cost）；
+        // 桶码自描述、五档用量引用总览同款 TokenUsage、桶成本币种分桶且无价分量为空对象
+        assertThat(schemas().path("BucketCost").path("properties").fieldNames()).toIterable()
+                .containsExactly("bucket", "bucketName", "tokens", "cost");
+        JsonNode bucket = property("BucketCost", "bucket");
+        assertThat(bucket.path("format").asText("")).isEqualTo("int32");
+        assertThat(bucket.path("description").asText(""))
+                .contains("1=获客成本")
+                .contains("2=用户费用");
+        assertThat(exampleText(bucket)).isEqualTo("1");
+        assertThat(property("BucketCost", "tokens").path("$ref").asText(""))
+                .isEqualTo("#/components/schemas/AiplatformTokenUsageResponse");
+        assertThat(property("BucketCost", "cost").path("description").asText(""))
+                .contains("ISO 4217")
+                .contains("不伪装 0");
+
+        // 两承载面的 byBucket 自描述：桶取值两值＋用量驱动
+        for (String schema : List.of("AiplatformCostOverviewResponse", "AiplatformProjectCostResponse")) {
+            assertThat(property(schema, "byBucket").path("description").asText(""))
+                    .as("%s.byBucket 应写明切片桶取值与用量驱动口径", schema)
+                    .contains("1=获客成本")
+                    .contains("2=用户费用")
+                    .contains("没用量的桶不出现");
         }
     }
 

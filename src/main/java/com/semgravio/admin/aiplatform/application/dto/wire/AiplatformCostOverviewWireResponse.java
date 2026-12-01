@@ -7,8 +7,8 @@ import java.util.Map;
 
 /**
  * aiplatform 平台成本全局总览的 wire 镜像——与 aiplatform
- * {@code BackofficeCostOverviewResponse}（#161 成本运营）字段同构：窗口回显 + 五档总量 +
- * 平台成本（币种分桶）+ 分模型/分智能体两分解。
+ * {@code BackofficeCostOverviewResponse}（#161 成本运营；#536 增 byBucket）字段同构：窗口回显 +
+ * 五档总量 + 平台成本（币种分桶）+ 分模型/分智能体两分解 + 分模型按带拆 + 成本观测切片桶。
  *
  * <p>纯平台成本观测——与报价脱钩（无建议售价推导）、按币种分桶直读不折算（键 =
  * ISO 4217 币种码）。<strong>cost 桶含图片生成成本</strong>（aiplatform #288 计量事件新增按张一类：
@@ -27,6 +27,9 @@ import java.util.Map;
  * @param byModelCost 分模型金额按带拆（#499 峰谷维度：band/bandName 随附，null＝不区分时段
  *                    分量——无规则行通道与按张行恒落此桶；cost 按币种分桶与全局 cost 同源
  *                    互补不重叠）
+ * @param byBucket    成本观测切片桶（#536：1=获客成本 2=用户费用——按付费状态翻转时点对事件
+ *                    时间戳分桶，翻转前＝获客成本、翻转后＝用户费用，未翻转项目全量获客成本桶；
+ *                    按用量产生、没用量的桶不出现；各桶 tokens/cost 直加即回 total/cost）
  */
 public record AiplatformCostOverviewWireResponse(
         Instant from,
@@ -35,7 +38,8 @@ public record AiplatformCostOverviewWireResponse(
         Map<String, BigDecimal> cost,
         List<ModelUsage> byModel,
         List<AgentKindUsage> byAgentKind,
-        List<ModelBandCost> byModelCost
+        List<ModelBandCost> byModelCost,
+        List<BucketCost> byBucket
 ) {
 
     /**
@@ -63,6 +67,19 @@ public record AiplatformCostOverviewWireResponse(
             String model,
             Integer band,
             String bandName,
+            Map<String, BigDecimal> cost
+    ) {
+    }
+
+    /**
+     * 成本观测切片桶项（#536）：bucket 为 Integer code＋bucketName 随附（1=获客成本 2=用户费用，
+     * 房规同款 Integer code 直通）；tokens＝该桶五档用量；cost＝该桶已配价分量按币种分桶
+     * （有用量无价分量时为空 Map，不伪装 0）。总览 byBucket 维与项目成本清单行内共用本项。
+     */
+    public record BucketCost(
+            Integer bucket,
+            String bucketName,
+            AiplatformTokenUsageWireResponse tokens,
             Map<String, BigDecimal> cost
     ) {
     }

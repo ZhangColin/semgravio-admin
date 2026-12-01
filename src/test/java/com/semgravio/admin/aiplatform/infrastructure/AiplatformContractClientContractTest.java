@@ -47,6 +47,10 @@ import com.cartisan.web.response.PageResponse;
  *   <li>详情三段：{@code contract}（全字段 ContractResponse——含「需更新」派生标志与范围
  *       快照冻结面）＋{@code prdSnapshot}（PRD 确认版全文冗余拷贝，合同自含）＋
  *       {@code transitions}（动作留痕新→旧，append-only 全量）。</li>
+ *   <li>confirmedVersionNo（#629：旧的两套版本引用收敛为一个）：{@code ContractResponse} 在
+ *       {@code demoVersionNo} 邻位增 {@code confirmedVersionNo} Integer——新合同只冻结这一个
+ *       已确认用户面版本号，{@code prdVersionNo}/{@code demoVersionNo} 留作遗留合同读值（新合同
+ *       null）；详情 contract 段与七写口回执共用同一响应记录，一并随行。</li>
  *   <li>留痕行动作 {@code action} Integer code：1=推进 2=撤回 3=作废 4=签署标记
  *       5=草稿重录 6=失败或过期；非迁移动作（签署标记/草稿重录）from = to。
  *       合同动作操作者必填（provider ORD_035 拒无名留痕）——留痕行操作者两肢恒有值。</li>
@@ -208,8 +212,9 @@ class AiplatformContractClientContractTest {
                   "scopeTimeline": "工期口径：4 周",
                   "amount": "128000",
                   "currency": "CNY",
-                  "prdVersionNo": 3,
-                  "demoVersionNo": 2,
+                  "prdVersionNo": null,
+                  "demoVersionNo": null,
+                  "confirmedVersionNo": 4,
                   "partyASigned": true,
                   "partyASignedAt": "2026-10-20T10:00:00",
                   "partyBSigned": false,
@@ -380,8 +385,9 @@ class AiplatformContractClientContractTest {
                 "scopeTimeline": "工期口径：4 周",
                 "amount": "128000",
                 "currency": "CNY",
-                "prdVersionNo": 3,
-                "demoVersionNo": 2,
+                "prdVersionNo": null,
+                "demoVersionNo": null,
+                "confirmedVersionNo": 4,
                 "partyASigned": false,
                 "partyASignedAt": null,
                 "partyBSigned": false,
@@ -439,7 +445,7 @@ class AiplatformContractClientContractTest {
         // 出站路径逐字镜像 provider backoffice 路由
         assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/contracts/" + CONTRACT_ID);
 
-        // 第一段 contract：六态/需更新派生标志/范围快照冻结面/双版本引用/双方签署位全字段
+        // 第一段 contract：六态/需更新派生标志/范围快照冻结面/版本引用三肢/双方签署位全字段
         var contract = detail.contract();
         assertThat(contract.id()).isEqualTo("3829493004444444");
         assertThat(contract.contractNo()).isEqualTo("SG-l5d3vt0h4b");
@@ -458,8 +464,10 @@ class AiplatformContractClientContractTest {
         assertThat(contract.scopeTimeline()).isEqualTo("工期口径：4 周");
         assertThat(contract.amount()).isEqualTo(128000L);
         assertThat(contract.currency()).isEqualTo("CNY");
-        assertThat(contract.prdVersionNo()).isEqualTo(3);
-        assertThat(contract.demoVersionNo()).isEqualTo(2);
+        // 版本引用三肢（#629）：新合同只冻结 confirmedVersionNo（自订单冻结集冗余），双版本引用 null
+        assertThat(contract.confirmedVersionNo()).isEqualTo(4);
+        assertThat(contract.prdVersionNo()).isNull();
+        assertThat(contract.demoVersionNo()).isNull();
         // 双方签署位：甲方已签（true＋时点）、乙方未签（false＋null）——不自动迁移，推进归 advance
         assertThat(contract.partyASigned()).isTrue();
         assertThat(contract.partyASignedAt()).isEqualTo(LocalDateTime.of(2026, 10, 20, 10, 0, 0));
@@ -528,7 +536,8 @@ class AiplatformContractClientContractTest {
         // 无请求体（provider 端只读路径参数——冻结集取现值由 provider 落，同重试归档先例）
         assertThat(wireBody[0]).isNull();
 
-        // 准备中起步回执：冻结集取现值（范围快照三段＋金额＋双版本引用）
+        // 准备中起步回执：冻结集取现值（范围快照三段＋金额＋confirmedVersionNo——新合同只冻结
+        // 单个已确认用户面版本号，双版本引用 null）
         assertThat(receipt.id()).isEqualTo("3829493007777777");
         assertThat(receipt.contractNo()).isEqualTo("SG-l5h6zy2g3x");
         assertThat(receipt.orderId()).isEqualTo("3829492001234567");
@@ -546,8 +555,9 @@ class AiplatformContractClientContractTest {
         assertThat(receipt.scopeTimeline()).isEqualTo("工期口径：4 周");
         assertThat(receipt.amount()).isEqualTo(128000L);
         assertThat(receipt.currency()).isEqualTo("CNY");
-        assertThat(receipt.prdVersionNo()).isEqualTo(3);
-        assertThat(receipt.demoVersionNo()).isEqualTo(2);
+        assertThat(receipt.confirmedVersionNo()).isEqualTo(4);
+        assertThat(receipt.prdVersionNo()).isNull();
+        assertThat(receipt.demoVersionNo()).isNull();
         // 双方签署位未落（false/null）——签署标记是独立动作
         assertThat(receipt.partyASigned()).isFalse();
         assertThat(receipt.partyASignedAt()).isNull();
@@ -636,8 +646,9 @@ class AiplatformContractClientContractTest {
                 "scopeTimeline": "工期口径：4 周",
                 "amount": "128000",
                 "currency": "CNY",
-                "prdVersionNo": 3,
-                "demoVersionNo": 2,
+                "prdVersionNo": null,
+                "demoVersionNo": null,
+                "confirmedVersionNo": 4,
                 "partyASigned": true,
                 "partyASignedAt": "2026-10-20T10:00:00",
                 "partyBSigned": true,
@@ -677,6 +688,8 @@ class AiplatformContractClientContractTest {
         assertThat(receipt.partyBSignedAt()).isEqualTo(LocalDateTime.of(2026, 10, 21, 9, 5, 0));
         assertThat(receipt.contractNo()).isEqualTo("SG-l5d3vt0h4b");
         assertThat(receipt.amount()).isEqualTo(128000L);
+        // 推进不动冻结集——confirmedVersionNo 照携（七写口回执与详情 contract 段共用同一响应记录）
+        assertThat(receipt.confirmedVersionNo()).isEqualTo(4);
     }
 
     /** fail 回执（旁落终态①：签署失败或过期）——自待核对与签署/签署进行中可达，其余态 ORD_021。 */
@@ -701,8 +714,9 @@ class AiplatformContractClientContractTest {
                 "scopeTimeline": "工期口径：4 周",
                 "amount": "128000",
                 "currency": "CNY",
-                "prdVersionNo": 3,
-                "demoVersionNo": 2,
+                "prdVersionNo": null,
+                "demoVersionNo": null,
+                "confirmedVersionNo": 4,
                 "partyASigned": true,
                 "partyASignedAt": "2026-10-20T10:00:00",
                 "partyBSigned": false,
@@ -714,15 +728,16 @@ class AiplatformContractClientContractTest {
             }
             """;
 
-    /** withdraw/void 回执共形（旁落终态②：已撤回或作废——同守卫同去向，区别只在留痕行 action）。 */
+    /** withdraw/void 回执共形（旁落终态②：已撤回或作废——同守卫同去向，区别只在留痕行 action）——
+     * <strong>遗留合同</strong>：双版本引用照读、confirmedVersionNo null。 */
     private static final String CONTRACT_TERMINAL_RECEIPT_ENVELOPE = """
             {
               "code": 0,
               "message": "ok",
               "data": {
-                "id": "3829493004444444",
-                "contractNo": "SG-l5d3vt0h4b",
-                "orderId": "3829492007777777",
+                "id": "3829493003333333",
+                "contractNo": "SG-l5e1t2m3n4",
+                "orderId": "3829492001111111",
                 "status": 6,
                 "statusName": "已撤回或作废",
                 "version": 1,
@@ -738,6 +753,7 @@ class AiplatformContractClientContractTest {
                 "currency": "CNY",
                 "prdVersionNo": 3,
                 "demoVersionNo": 2,
+                "confirmedVersionNo": null,
                 "partyASigned": false,
                 "partyASignedAt": null,
                 "partyBSigned": false,
@@ -770,6 +786,7 @@ class AiplatformContractClientContractTest {
         assertThat(receipt.needsUpdate()).isFalse();
         assertThat(receipt.partyASigned()).isTrue();
         assertThat(receipt.partyBSigned()).isFalse();
+        assertThat(receipt.confirmedVersionNo()).isEqualTo(4);
     }
 
     @Test
@@ -788,6 +805,10 @@ class AiplatformContractClientContractTest {
         assertThat(wireBody[0]).isEqualTo("{\"basis\":\"范围录错，整案回炉\"}");
         assertThat(receipt.status()).isEqualTo(6);
         assertThat(receipt.statusName()).isEqualTo("已撤回或作废");
+        // 遗留合同回执：双版本引用照读、confirmedVersionNo null——admin 不从两肢推导已确认版本号
+        assertThat(receipt.prdVersionNo()).isEqualTo(3);
+        assertThat(receipt.demoVersionNo()).isEqualTo(2);
+        assertThat(receipt.confirmedVersionNo()).isNull();
     }
 
     @Test
@@ -807,6 +828,7 @@ class AiplatformContractClientContractTest {
         assertThat(wireBody[0]).isEqualTo("{\"basis\":\"主体信息录错，作废重建\"}");
         assertThat(receipt.status()).isEqualTo(6);
         assertThat(receipt.statusName()).isEqualTo("已撤回或作废");
+        assertThat(receipt.confirmedVersionNo()).isNull();
     }
 
     /**
@@ -835,8 +857,9 @@ class AiplatformContractClientContractTest {
                 "scopeTimeline": "工期口径：4 周",
                 "amount": "128000",
                 "currency": "CNY",
-                "prdVersionNo": 3,
-                "demoVersionNo": 2,
+                "prdVersionNo": null,
+                "demoVersionNo": null,
+                "confirmedVersionNo": 4,
                 "partyASigned": true,
                 "partyASignedAt": "2026-10-20T10:00:00",
                 "partyBSigned": true,
@@ -872,6 +895,7 @@ class AiplatformContractClientContractTest {
         assertThat(receipt.partyASigned()).isTrue();
         assertThat(receipt.partyBSigned()).isTrue();
         assertThat(receipt.partyBSignedAt()).isEqualTo(LocalDateTime.of(2026, 10, 21, 9, 5, 0));
+        assertThat(receipt.confirmedVersionNo()).isEqualTo(4);
     }
 
     /**
@@ -902,8 +926,9 @@ class AiplatformContractClientContractTest {
                 "scopeTimeline": "工期口径：4 周",
                 "amount": "99000",
                 "currency": "CNY",
-                "prdVersionNo": 3,
-                "demoVersionNo": 2,
+                "prdVersionNo": null,
+                "demoVersionNo": null,
+                "confirmedVersionNo": 4,
                 "partyASigned": false,
                 "partyASignedAt": null,
                 "partyBSigned": false,
@@ -946,6 +971,10 @@ class AiplatformContractClientContractTest {
         assertThat(receipt.status()).isEqualTo(1);
         assertThat(receipt.statusName()).isEqualTo("准备中");
         assertThat(receipt.contractNo()).isEqualTo("SG-l5f2xq9wn1");
+        // 冻结集取现值重新定格：版本引用随订单冻结事实照携（record 不动下单冻结的版本号）
+        assertThat(receipt.confirmedVersionNo()).isEqualTo(4);
+        assertThat(receipt.prdVersionNo()).isNull();
+        assertThat(receipt.demoVersionNo()).isNull();
     }
 
     // ========== 六态推进守卫错误族（provider 裁决原样透传——BFF 零状态机复算） ==========

@@ -41,7 +41,13 @@ import com.cartisan.web.response.PageResponse;
  *       已落</strong>（provider f01d984，2026-09-15 源码核实；issue #65 body 所记「provider 暂无
  *       kindName」已过时）：BFF 透传 provider 值，不臆造映射。question/closing/attachments 载荷
  *       JSON 原样（Map/List 透传不解读）。</li>
- *   <li>PRD {@code updatedAt} 为 Instant（ISO-8601 UTC 带 Z）；版本 ref＝hex 40 位 commit hash。</li>
+ *   <li>PRD {@code updatedAt} 为 Instant（ISO-8601 UTC 带 Z）；版本 ref＝hex 40 位 commit hash。
+ *       版本列表每条带三个标记字段（#626，对接 aiplatform #660 第 2 节⑥）：{@code versionNo}
+ *       Integer（版本号 vN——每轮生成探活通过即自动记一个用户面版本；旧回滚版本为空）、
+ *       {@code current} boolean（序列首条＝最新交付）、{@code confirmed} boolean（项目确认指针
+ *       所指、已用于签约——下单时冻结为订单的 confirmedVersionNo，换选后标记随移）；声明序
+ *       {@code subject} 后插 versionNo、尾部追加 current/confirmed。版本详情形态不变：
+ *       {@code closing} 恒 null（版本不挂收尾卡——收尾卡内容看对话史 kind=5 条目）。</li>
  *   <li>文件区（#163，issue #71）：文件树/文件内容包 {@code ApiResponse<T>} 信封；条目
  *       {@code size} 为原生 long——全局 Long→ToStringSerializer 对 {@code Long.TYPE} 也注册，
  *       wire 上是 JSON string；文件包为<strong>二进制流无信封</strong>（application/gzip +
@@ -64,6 +70,9 @@ class AiplatformProjectClientContractTest {
 
     /** 另一 40-hex commit hash（rollbackFrom 锚定源版本用）。 */
     private static final String SOURCE_HASH = "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b";
+
+    /** 第三枚 40-hex commit hash（已确认版本 v1——项目确认指针所指、已用于签约）。 */
+    private static final String CONFIRMED_HASH = "c0ffee1234567890abcdef1234567890abcdef12";
 
     /**
      * aiplatform GET /api/backoffice/projects 的真实成功响应形状（信封 + PageResponse：两行，
@@ -250,7 +259,12 @@ class AiplatformProjectClientContractTest {
             }
             """;
 
-    /** aiplatform GET /api/backoffice/projects/{id}/versions 的真实成功响应形状（新→旧，run 版本＋回滚版本）。 */
+    /**
+     * aiplatform GET /api/backoffice/projects/{id}/versions 的真实成功响应形状（新→旧，三行钉三个
+     * 标记字段的各种组合）：①序列首条＝v2 最新交付（current true、未确认）；②旧回滚版本
+     * （versionNo/runId 皆空、rollbackFrom 锚定源版本）；③v1 已确认版本（项目确认指针所指、
+     * 已用于签约——current false、confirmed true）。
+     */
     private static final String VERSIONS_ENVELOPE = """
             {
               "code": 0,
@@ -259,24 +273,44 @@ class AiplatformProjectClientContractTest {
                 {
                   "commitHash": "%s",
                   "subject": "轮播图上线",
+                  "versionNo": 2,
                   "runId": "run-abc123",
                   "rollbackFrom": null,
-                  "committedAt": "2026-09-12T11:30:00"
+                  "committedAt": "2026-09-13T09:00:00",
+                  "current": true,
+                  "confirmed": false
                 },
                 {
                   "commitHash": "%s",
-                  "subject": "回滚至轮播图上线前",
+                  "subject": "回滚至首页骨架落地前",
+                  "versionNo": null,
                   "runId": null,
                   "rollbackFrom": "%s",
-                  "committedAt": "2026-09-13T09:00:00"
+                  "committedAt": "2026-09-12T16:00:00",
+                  "current": false,
+                  "confirmed": false
+                },
+                {
+                  "commitHash": "%s",
+                  "subject": "首页骨架落地",
+                  "versionNo": 1,
+                  "runId": "run-def456",
+                  "rollbackFrom": null,
+                  "committedAt": "2026-09-12T11:30:00",
+                  "current": false,
+                  "confirmed": true
                 }
               ],
               "requestId": "req-9c0d1e",
               "errors": null
             }
-            """.formatted(COMMIT_HASH, SOURCE_HASH, COMMIT_HASH);
+            """.formatted(COMMIT_HASH, SOURCE_HASH, CONFIRMED_HASH, CONFIRMED_HASH);
 
-    /** aiplatform GET /api/backoffice/projects/{id}/versions/{ref} 的真实成功响应形状（closing 载荷原样）。 */
+    /**
+     * aiplatform GET /api/backoffice/projects/{id}/versions/{ref} 的真实成功响应形状：版本元数据
+     * ＋closing <strong>恒 null</strong>（版本与收尾卡的联接随收口成版提交退役——收尾卡内容看
+     * 对话史 kind=5 条目）。
+     */
     private static final String VERSION_DETAIL_ENVELOPE = """
             {
               "code": 0,
@@ -287,12 +321,12 @@ class AiplatformProjectClientContractTest {
                 "runId": "run-abc123",
                 "rollbackFrom": null,
                 "committedAt": "2026-09-12T11:30:00",
-                "closing": {"runId": "run-abc123", "summary": "首页轮播图已上线", "commitHash": "%s"}
+                "closing": null
               },
               "requestId": "req-0d1e2f",
               "errors": null
             }
-            """.formatted(COMMIT_HASH, COMMIT_HASH);
+            """.formatted(COMMIT_HASH);
 
     /** aiplatform 清单过滤参数绑定失败：HTTP 400 + 信封 code=4014（PRJ_014 数字业务码＝域码 4×1000＋14）。 */
     private static final String PRJ_014_ERROR_ENVELOPE = """
@@ -718,10 +752,10 @@ class AiplatformProjectClientContractTest {
                 });
     }
 
-    // ========== 版本列表（run 版本与回滚版本互斥）==========
+    // ========== 版本列表（run 版本与回滚版本互斥＋三个标记字段）==========
 
     @Test
-    void given_versionsEnvelope_when_listVersions_then_runAndRollbackShapesBound() {
+    void given_versionsEnvelope_when_listVersions_then_runRollbackShapesAndMarkersBound() {
         String[] wireUrl = new String[1];
         var appService = AiplatformWireTestSupport.projectAppServiceWithStubTransport(
                 VERSIONS_ENVELOPE, wireUrl);
@@ -733,23 +767,39 @@ class AiplatformProjectClientContractTest {
                 "http://stub-aiplatform/api/backoffice/projects/3829492007654321/versions");
 
         // 新→旧定死；run 版本（runId 非空、rollbackFrom null）与回滚版本（runId null、rollbackFrom 锚定源）互斥
-        assertThat(versions).hasSize(2);
-        var run = versions.get(0);
-        assertThat(run.commitHash()).isEqualTo(COMMIT_HASH);
-        assertThat(run.subject()).isEqualTo("轮播图上线");
-        assertThat(run.runId()).isEqualTo("run-abc123");
-        assertThat(run.rollbackFrom()).isNull();
-        assertThat(run.committedAt()).isEqualTo(LocalDateTime.of(2026, 9, 12, 11, 30, 0));
+        assertThat(versions).hasSize(3);
+        // 首条＝v2 最新交付：current true（序列首条＝最新交付）、未确认——版本号 Integer 直通
+        var current = versions.get(0);
+        assertThat(current.commitHash()).isEqualTo(COMMIT_HASH);
+        assertThat(current.subject()).isEqualTo("轮播图上线");
+        assertThat(current.versionNo()).isEqualTo(2);
+        assertThat(current.runId()).isEqualTo("run-abc123");
+        assertThat(current.rollbackFrom()).isNull();
+        assertThat(current.committedAt()).isEqualTo(LocalDateTime.of(2026, 9, 13, 9, 0, 0));
+        assertThat(current.current()).isTrue();
+        assertThat(current.confirmed()).isFalse();
+        // 旧回滚版本：versionNo/runId 皆空、rollbackFrom 锚定源版本；两标记皆 false
         var rollback = versions.get(1);
         assertThat(rollback.commitHash()).isEqualTo(SOURCE_HASH);
+        assertThat(rollback.versionNo()).isNull();
         assertThat(rollback.runId()).isNull();
-        assertThat(rollback.rollbackFrom()).isEqualTo(COMMIT_HASH);
+        assertThat(rollback.rollbackFrom()).isEqualTo(CONFIRMED_HASH);
+        assertThat(rollback.current()).isFalse();
+        assertThat(rollback.confirmed()).isFalse();
+        // v1 已确认版本：项目确认指针所指、已用于签约——confirmed true；非序列首条故 current false
+        var confirmed = versions.get(2);
+        assertThat(confirmed.commitHash()).isEqualTo(CONFIRMED_HASH);
+        assertThat(confirmed.versionNo()).isEqualTo(1);
+        assertThat(confirmed.runId()).isEqualTo("run-def456");
+        assertThat(confirmed.rollbackFrom()).isNull();
+        assertThat(confirmed.current()).isFalse();
+        assertThat(confirmed.confirmed()).isTrue();
     }
 
-    // ========== 版本详情（锚定收尾卡）==========
+    // ========== 版本详情（closing 恒 null；载荷位 Map 透传不解读）==========
 
     @Test
-    void given_versionDetailEnvelope_when_getVersion_then_closingPayloadBoundVerbatim() {
+    void given_versionDetailEnvelope_when_getVersion_then_metadataBoundAndClosingNull() {
         String[] wireUrl = new String[1];
         var appService = AiplatformWireTestSupport.projectAppServiceWithStubTransport(
                 VERSION_DETAIL_ENVELOPE, wireUrl);
@@ -763,9 +813,30 @@ class AiplatformProjectClientContractTest {
         assertThat(version.commitHash()).isEqualTo(COMMIT_HASH);
         assertThat(version.subject()).isEqualTo("轮播图上线");
         assertThat(version.runId()).isEqualTo("run-abc123");
+        assertThat(version.rollbackFrom()).isNull();
         assertThat(version.committedAt()).isEqualTo(LocalDateTime.of(2026, 9, 12, 11, 30, 0));
+        // closing 恒 null（版本不挂收尾卡——收尾卡内容看对话史 kind=5 条目）：字段在场出 null，
+        // 不臆造空对象
+        assertThat(version.closing()).isNull();
+    }
 
-        // 收尾卡载荷 Map 原样透传（Run-Id 联接对话史 closing 条目，#88 同载荷）
+    /**
+     * 载荷位能力钉：{@code closing} 是开放对象位，BFF 不解读——provider 现行恒 null，但 wire 上
+     * 一旦携带对象仍须 Map 逐字透传（形态不变，#660 第 2 节⑥「详情字段形态不变」）。
+     */
+    @Test
+    void given_versionDetailEnvelopeWithClosingPayload_when_getVersion_then_closingPayloadBoundVerbatim() {
+        String envelopeWithPayload = VERSION_DETAIL_ENVELOPE.replace(
+                "\"closing\": null",
+                "\"closing\": {\"runId\": \"run-abc123\", \"summary\": \"首页轮播图已上线\", \"commitHash\": \""
+                        + COMMIT_HASH + "\"}");
+        assertThat(envelopeWithPayload).contains("\"closing\": {");
+        String[] wireUrl = new String[1];
+        var appService = AiplatformWireTestSupport.projectAppServiceWithStubTransport(
+                envelopeWithPayload, wireUrl);
+
+        var version = appService.getVersion("3829492007654321", COMMIT_HASH);
+
         assertThat(version.closing())
                 .containsEntry("runId", "run-abc123")
                 .containsEntry("summary", "首页轮播图已上线")

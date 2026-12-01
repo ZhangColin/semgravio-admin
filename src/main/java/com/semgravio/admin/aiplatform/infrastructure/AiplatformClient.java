@@ -555,7 +555,7 @@ public class AiplatformClient {
      * <p>对接 aiplatform {@code POST /api/backoffice/orders/{id}/scope}（#336 后台机机面）：
      * 请求体 {@code {scopeDeliverables, scopeAcceptance, scopeTimeline}} 逐字镜像，返回
      * {@code ApiResponse<OrderResponse>}（用户面同构回执：scope 三段＝刚录入的工作副本
-     * 现值，双版本引用照携）。订单不存在 404 ORD_001（5001）；三段缺失 400 ORD_029
+     * 现值，版本引用三肢 confirmedVersionNo／prdVersionNo／demoVersionNo 照携）。订单不存在 404 ORD_001（5001）；三段缺失 400 ORD_029
      * （5029）；超长（每段至多 2000 字）400 ORD_030（5030）；限未支付态：已支付/已终结
      * 409 ORD_033（5033——已支付蕴含合同签署完成、约定已定，不再受理）——均原样透传。</p>
      *
@@ -700,7 +700,8 @@ public class AiplatformClient {
     /**
      * 为订单创建/重建合同（透传 aiplatform）——撤回/作废后的重建口（新号新合同、旧合同
      * 终态保留），与用户「确认范围并准备合同」共用同一创建正本：冻结集取现值（最新价目行
-     * ＋范围文本工作副本＋PRD/Demo 双版本引用冗余），起步准备中。
+     * ＋范围文本工作副本＋已确认用户面版本号 confirmedVersionNo 冗余〔遗留订单的 PRD/Demo 双版本
+     * 号引用照读〕），起步准备中。
      *
      * <p>对接 aiplatform {@code POST /api/backoffice/contracts/orders/{orderId}}（#336 已冻结）：
      * <strong>无请求体</strong>（provider 端只读路径参数——框架 {@code OpenApiClient.post} 对
@@ -1269,8 +1270,10 @@ public class AiplatformClient {
     }
 
     /**
-     * 读项目版本列表（透传 aiplatform）——正本＝容器内 git log（无库表），每轮编码 run 收口
-     * 自动成版；排序新→旧定死；零版本（尚无收口）＝空列表非错误。
+     * 读项目版本列表（透传 aiplatform）——正本＝容器内 git log（无库表），每轮生成探活通过即自动
+     * 记一个用户面版本；每条带三个标记字段（versionNo 版本号 vN／current 序列首条＝最新交付／
+     * confirmed 项目确认指针所指、已用于签约——下单时冻结为订单的 confirmedVersionNo）；排序
+     * 新→旧定死；零版本（尚无收口）＝空列表非错误。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/projects/{id}/versions}（#162 深读三组，
      * 口径照用户面 #91/#93）：返回 {@code ApiResponse<List<VersionResponse>>}（data 为裸 List）。
@@ -1291,8 +1294,9 @@ public class AiplatformClient {
     }
 
     /**
-     * 读项目版本详情（透传 aiplatform）——版本元数据 + 锚定收尾卡载荷（Run-Id 联接对话史
-     * closing 条目，#88 同载荷；收尾卡缺位时 closing 为 null）。
+     * 读项目版本详情（透传 aiplatform）——版本元数据＋closing 载荷位（<strong>恒 null</strong>：
+     * 版本不挂收尾卡，收尾卡内容在对话史 kind=5 条目；载荷位是开放对象，wire 上携带对象时 Map
+     * 原样透传不解读）。runId＝成版 run 标识（用户面版本携带，旧回滚版本为 null）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/projects/{id}/versions/{ref}}（#162 深读三组）：
      * 返回 {@code ApiResponse<VersionDetailResponse>}。ref＝commit hash（hex 40 位）——非 hash
@@ -1608,7 +1612,9 @@ public class AiplatformClient {
     /**
      * 平台成本全局总览（透传 aiplatform）——全平台跨项目观测模型开销构成：五档总量 + 平台成本
      * （token × 事件时点生效单价，币种分桶直读不折算）+ 分模型 + 分智能体（agentKind 裸维度串
-     * + agentKindName 随行——aiplatform#186 已落）。cost 桶含图片生成成本（#288 按张事件张数 ×
+     * + agentKindName 随行——aiplatform#186 已落）+ 成本观测切片桶 byBucket（#536：1=获客成本
+     * 2=用户费用——按付费状态翻转时点对事件时间戳分桶，未翻转项目全量获客成本桶；按用量产生、
+     * 没用量的桶不出现）。cost 桶含图片生成成本（#288 按张事件张数 ×
      * 时点生效单价〔tokenKind=6 单价行〕，与 token 成本同桶混算不单列——provider 六档档位展开
      * 同一换算公式）；按张事件 token 五档为零，不进 total/byModel/byAgentKind 五档分解
      * （张与 token 并列不混算）。
@@ -1665,9 +1671,10 @@ public class AiplatformClient {
     }
 
     /**
-     * 分页查询项目成本清单（透传 aiplatform，成本降序）——窗口内有 token 用量的各项目成本汇总；
-     * 排序服务端定死成本降序（全未配价项目排后且 allUnpriced=true、同序按 projectId 升序稳定）；
-     * 已删项目的历史花费照列（成本观测不抹历史）。
+     * 分页查询项目成本清单（透传 aiplatform，成本降序）——窗口内有 token 用量的各项目成本汇总
+     * （行内成本观测切片桶 byBucket：未翻转项目全量获客成本桶——该桶 cost 与行 cost 同源相等，
+     * 窗口内无翻转后用量时用户费用桶缺席）；排序服务端定死成本降序（全未配价项目排后且
+     * allUnpriced=true、同序按 projectId 升序稳定）；已删项目的历史花费照列（成本观测不抹历史）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/costs/projects}（#164）：返回
      * {@code ApiResponse<PageResponse<BackofficeProjectCostResponse>>}（page 1-based、total JSON
