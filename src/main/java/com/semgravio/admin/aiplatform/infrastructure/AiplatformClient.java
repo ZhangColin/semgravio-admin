@@ -123,8 +123,8 @@ import org.springframework.stereotype.Component;
  * aiplatform 付款计划承接；与既有支付服务 BFF 的 {@code PaymentClient} 不同域勿混读）与
  * 生产承接域（#107 第十域——spec #102 A 批 A4，aiplatform 交付承接）、模型供应商域
  * （#110 第十一域——spec #101 B 批 B1，aiplatform #367/#368 模型通道维护＋远端清单
- * 拉取）与模型档位域（#111 第十二域——spec #101 B 批 B2，aiplatform #367 档位语义键
- * CRUD＋留痕）与沉淀草稿「数据标注」域（issue #124——aiplatform #464 数据飞轮采集层
+ * 拉取）与模型配置域（issue #138——前身 #111 第十二域「模型档位」，aiplatform #554 改名
+ * 后的语义键 CRUD＋留痕）与沉淀草稿「数据标注」域（issue #124——aiplatform #464 数据飞轮采集层
  * 人审口：标注队列＋激活/拒绝/改标签三键，知识域第二面）与「资源面」（issue #128——
  * aiplatform #489 #473/ADR-0045 资源回收通道的观测与手动处置面：resources/overview
  * 大盘＋resources/sweep 手动清扫，回执逐项处置报告）与「时段规则」域（issue #130——
@@ -323,10 +323,10 @@ public class AiplatformClient {
     private static final TypeReference<ApiResponse<AiplatformTimeBandRuleRewindowWireResponse>> TIME_BAND_RULE_REWINDOW_TYPEREF =
             new TypeReference<>() {};
 
-    // 智能体配置域（#251 技能线 T5；#366 边缘四点收编 issue #112 B3）：GET 读面与 PUT 回执
-    // 同形——单对象（生效值＋覆盖标记＋默认预览＋工具开关＋路由强档三件＋最近写者；边缘面
-    // 值面仅档位键 8 件）；GET /traces data 为裸 List（append-only 时间倒序——与技能更新留痕
-    // List 直出同形，不造分页；边缘留痕行与三座同形同 DTO 复用）
+    // 智能体配置域（#251 技能线 T5；#366 边缘调用点收编）：GET 读面与 PUT 回执同形——单对象
+    // （生效值＋覆盖标记＋默认预览＋工具开关＋最近写者 13 件；边缘面值面仅配置键 8 件）；
+    // GET /traces data 为裸 List（append-only 时间倒序——与技能更新留痕 List 直出同形，不造
+    // 分页；边缘留痕行与两座同形同 DTO 复用）
     private static final TypeReference<ApiResponse<AiplatformAgentConfigWireResponse>> AGENT_CONFIG_TYPEREF =
             new TypeReference<>() {};
 
@@ -336,7 +336,7 @@ public class AiplatformClient {
     private static final TypeReference<ApiResponse<List<AiplatformAgentConfigTraceWireResponse>>> AGENT_CONFIG_TRACE_LIST_TYPEREF =
             new TypeReference<>() {};
 
-    // 工具面域（#252 技能线 T6）：GET 清单 data 为裸 List（三槽位有界——main/executor/subagent）；
+    // 工具面域（#252 技能线 T6）：GET 清单 data 为裸 List（有界——当前实行集只有 main 一行）；
     // PUT 开关回执为单工具行（与清单嵌套行同形——provider 回执即该工具行）
     private static final TypeReference<ApiResponse<List<AiplatformAgentToolSlotWireResponse>>> AGENT_TOOL_SLOT_LIST_TYPEREF =
             new TypeReference<>() {};
@@ -2607,21 +2607,17 @@ public class AiplatformClient {
     }
 
     /**
-     * 智能体配置读面（透传 aiplatform，技能线 T5 读口；B3 issue #112 档位键语义重对位）——
-     * 该智能体生效配置：systemPrompt／模型档位生效值（库覆盖值或枚举默认——装配实取值；
-     * modelId 语义＝档位键 ADR-0031 语义键）＋覆盖标记（现在跑的是覆盖还是默认）＋枚举
-     * 默认预览（清空覆盖即落此值）＋增强工具开关存储态＋路由强档三件（routingStrongModelId
-     * 生效值/routingStrongModelIdOverridden/defaultRoutingStrongModelId——#354 升档落点，
-     * 主档/强档同范式）＋最近写者。无覆盖行＝全回落（覆盖标记 false、写者 null）。
+     * 智能体配置读面（透传 aiplatform，技能线 T5 读口）——该智能体生效配置：systemPrompt／
+     * 模型配置生效值（库覆盖值或枚举默认——装配实取值；modelConfigKey 语义＝模型配置语义键
+     * ADR-0031）＋覆盖标记＋枚举默认预览＋增强工具开关存储态＋最近写者。无覆盖行＝全回落
+     * （覆盖标记 false、写者 null）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/agent-configs/{agentKey}}（#251）：返回
      * {@code ApiResponse<BackofficeAgentConfigResponse>}。{@code agentKey} 为字符串路径参数
-     * （main/executor/designer 三把稳定键）原样出站——admin 透传不预校验，未知键由 provider
-     * 判 404 PRJ_033（数字业务码 4033——边缘调用点走 /edge/{edgeKey}）原样透传。provider
-     * 读面另带路由开关/两阈值六件（#354），B3 票面只点名 routingStrongModelId 一族——六件
-     * 不镜像（Jackson 容错忽略、读面不呈现）。</p>
+     * （main/executor 两把稳定键）原样出站——admin 透传不预校验，未知键由 provider 判 404
+     * PRJ_033（数字业务码 4033——边缘调用点走 /edge/{edgeKey}）原样透传。</p>
      *
-     * @param agentKey 智能体稳定键（main/executor/designer，admin 不预检）
+     * @param agentKey 智能体稳定键（main/executor，admin 不预检）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_033 等，不做映射）
      */
     public AiplatformAgentConfigWireResponse getAgentConfig(String agentKey) {
@@ -2636,31 +2632,27 @@ public class AiplatformClient {
     }
 
     /**
-     * 智能体配置全量写（透传 aiplatform，技能线 T5 写口；B3 issue #112 档位键即时校验＋
-     * 路由强档件）——PUT 全量语义：请求体即该智能体覆盖态终态（systemPrompt/modelId/
-     * routingStrongModelId 全文替换，null/缺省/纯空白＝清空覆盖回落枚举/代码默认；工具开关
-     * 缺省 true＝开）。装配生效＝动态查库（变更后下一轮命令构建自然取新值——智能体工厂
-     * 缓存键含 sysPrompt、模型串与工具面规格，新值即新实例，进行中 run 不定格）。
+     * 智能体配置全量写（透传 aiplatform，技能线 T5 写口）——PUT 全量语义：请求体即该智能体
+     * 覆盖态终态（systemPrompt/modelConfigKey 全文替换，null/缺省/纯空白＝清空覆盖回落枚举
+     * 默认；工具开关缺省 true＝开）。装配生效＝动态查库（变更后下一轮命令构建自然取新值——
+     * 智能体工厂缓存键含 sysPrompt、模型串与工具面规格，新值即新实例，进行中 run 不定格）。
      *
      * <p>对接 aiplatform {@code PUT /api/backoffice/agent-configs/{agentKey}}（#251）：请求体
-     * {@code {systemPrompt, modelId, webSearchEnabled, fetchUrlEnabled, routingStrongModelId}}
-     * 逐字镜像 B3 面（开关两件 Boolean 装箱——null 出站在场＝provider 缺省 true），HTTP
-     * <strong>PUT</strong> 动词——经框架 {@link OpenApiClient#put}（与 {@code post} 同走
-     * sendWithBody 序列化＋签名路径，槽位指派先例），返回
-     * {@code ApiResponse<BackofficeAgentConfigResponse>}（回执与 GET 同形）。变更留痕
-     * append-only（值面有动必落痕——前后全量值快照＋操作者，traces 可查）；同值重写＝幂等
-     * 回执不落痕；回滚＝留痕旧值快照写回（一次新变更、留新痕）。档位键即时校验（aiplatform
-     * #367）：modelId 与 routingStrongModelId 非空时必须在模型档位面有行且启用——<strong>
-     * 缺行 400 PRJ_074</strong>＝4074、<strong>停用 400 PRJ_075</strong>＝4075（错值写不
-     * 进去，不再靠留痕回滚兜底；null＝清空回落缺省不校验）。provider 命令另带路由开关/两
-     * 阈值三件（#354），B3 票面不镜像——三肢不出站＝provider null＝缺省态（BFF 是唯一写面、
-     * 三件从无可设处，结构上恒缺省态）。操作者身份经框架 {@code OpenApiClient} 自动带
-     * {@code X-User-Id/X-User-Name} 头（RequestContext→provider 落痕——配置变更必留痕，
-     * <strong>缺头 400 PRJ_034</strong>＝数字业务码 4034）；寻址同 GET（未知键 404
-     * PRJ_033＝4033）——均原样透传。</p>
+     * {@code {systemPrompt, modelConfigKey, webSearchEnabled, fetchUrlEnabled}} 逐字镜像
+     * （开关两件 Boolean 装箱——null 出站在场＝provider 缺省 true），HTTP <strong>PUT</strong>
+     * 动词——经框架 {@link OpenApiClient#put}（与 {@code post} 同走 sendWithBody 序列化＋
+     * 签名路径，槽位指派先例），返回 {@code ApiResponse<BackofficeAgentConfigResponse>}
+     * （回执与 GET 同形）。变更留痕 append-only（值面有动必落痕——前后全量值快照＋操作者，
+     * traces 可查）；同值重写＝幂等回执不落痕；回滚＝留痕旧值快照写回（一次新变更、留新痕）。
+     * 配置键即时校验（aiplatform #367）：modelConfigKey 非空时必须在模型配置面有行且启用——
+     * <strong>缺行 400 PRJ_074</strong>＝4074、<strong>停用 400 PRJ_075</strong>＝4075（错值写
+     * 不进去，不再靠留痕回滚兜底；null＝清空回落缺省不校验）。操作者身份经框架
+     * {@code OpenApiClient} 自动带 {@code X-User-Id/X-User-Name} 头（RequestContext→provider
+     * 落痕——配置变更必留痕，<strong>缺头 400 PRJ_034</strong>＝数字业务码 4034）；寻址同
+     * GET（未知键 404 PRJ_033＝4033）——均原样透传。</p>
      *
-     * @param agentKey 智能体稳定键（main/executor/designer，admin 不预检）
-     * @param command  配置命令体（由应用层从北向命令映射而来，档位键校验归 provider 写用例）
+     * @param agentKey 智能体稳定键（main/executor，admin 不预检）
+     * @param command  配置命令体（由应用层从北向命令映射而来，配置键校验归 provider 写用例）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_033、400 PRJ_034/074/075 等，不做映射）
      */
     public AiplatformAgentConfigWireResponse updateAgentConfig(
@@ -2677,18 +2669,16 @@ public class AiplatformClient {
     }
 
     /**
-     * 配置变更留痕读面（透传 aiplatform，技能线 T5 读口；B3 issue #112 增路由强档两件）——
-     * 该智能体全部配置变更留痕（变更前后全量值快照 old&#42;/new&#42; 对——prompt/档位/强档
-     * 三件可空，旧值快照即回滚写回依据〔含强档——读面可改就必须可回滚〕），按时间倒序
-     * （最近先）。append-only：留痕不随任何动作删除（历史事实不随配置行消失）。provider
-     * 留痕另带路由开关/两阈值六件（#354），同读面口径不镜像。
+     * 配置变更留痕读面（透传 aiplatform，技能线 T5 读口）——该智能体全部配置变更留痕
+     * （变更前后全量值快照 old&#42;/new&#42; 对——prompt/配置两件可空，旧值快照即回滚写回依据），
+     * 按时间倒序（最近先）。append-only：留痕不随任何动作删除（历史事实不随配置行消失）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/agent-configs/{agentKey}/traces}（#251）：
      * 返回 {@code ApiResponse<List<BackofficeAgentConfigTraceResponse>>}——data 为裸 List
      * （append-only 时间倒序，有界——与技能更新留痕 List 直出同形，不造分页）。寻址同 GET
      * （未知键 404 PRJ_033＝4033）原样透传。</p>
      *
-     * @param agentKey 智能体稳定键（main/executor/designer，admin 不预检）
+     * @param agentKey 智能体稳定键（main/executor，admin 不预检）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_033 等，不做映射）
      */
     public List<AiplatformAgentConfigTraceWireResponse> listAgentConfigTraces(String agentKey) {
@@ -2704,19 +2694,19 @@ public class AiplatformClient {
     }
 
     /**
-     * 边缘调用点档位读面（透传 aiplatform，#366 边缘四点收编——issue #112 B3）——边缘调用点
-     * （一次性轻调用）的模型档位生效值：库覆盖值或代码缺省档位键（各点缺省 flash——轻调用
-     * 不烧重档）＋覆盖标记＋缺省预览＋最近写者。无覆盖行＝全回落（覆盖标记 false、写者
-     * null）。值面仅档位键——无 prompt/工具开关/路由件（字段名对齐三座面）。
+     * 边缘调用点配置读面（透传 aiplatform，#366 边缘调用点收编）——边缘调用点（一次性轻调用）
+     * 的模型配置生效值：库覆盖值或代码缺省配置键（各点缺省 flash——一次性轻调用不默认
+     * 占用较重的配置）＋覆盖标记＋缺省预览＋最近写者。无覆盖行＝全回落（覆盖标记 false、
+     * 写者 null）。值面仅配置键——无 prompt/工具开关（字段名对齐两座面）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/agent-configs/edge/{edgeKey}}（#366）：
      * 返回 {@code ApiResponse<BackofficeEdgeModelConfigResponse>}。{@code edgeKey} 为字符串
      * 路径参数（四把稳定键：naming=项目取名 / compaction=上下文压缩 / classification=入口
-     * 分类 / precheck=技能预检）原样出站——admin 透传不预校验，未知键由 provider 判 404
-     * PRJ_064（数字业务码 4064）原样透传。改档下一轮命令构建即生效（装配动态查库，进行中
-     * run 不定格）。</p>
+     * 分类 / refinement=候选经验提炼）原样出站——admin 透传不预校验，未知键（含已退场的
+     * 技能预检点）由 provider 判 404 PRJ_064（数字业务码 4064）原样透传。改配置下一轮命令
+     * 构建即生效（装配动态查库，进行中 run 不定格）。</p>
      *
-     * @param edgeKey 边缘点稳定键（naming/compaction/classification/precheck，admin 不预检）
+     * @param edgeKey 边缘点稳定键（naming/compaction/classification/refinement，admin 不预检）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_064 等，不做映射）
      */
     public AiplatformEdgeModelConfigWireResponse getEdgeModelConfig(String edgeKey) {
@@ -2732,25 +2722,25 @@ public class AiplatformClient {
     }
 
     /**
-     * 边缘调用点档位写（透传 aiplatform，#366——issue #112 B3 写口）——PUT 全量语义、值面
-     * 仅模型档位键：请求体 {@code {modelId}} 即该边缘点覆盖态终态（null/缺省/纯空白＝清空
-     * 覆盖回落代码缺省 flash）；换档不发版（装配库值优先，下一轮命令构建即生效）。留痕与
-     * 三座全量写同机制：值面有动必落痕（前后快照＋操作者），同值幂等重写不落痕，回滚＝
-     * 旧值快照写回（一次新变更、留新痕）。
+     * 边缘调用点配置写（透传 aiplatform，#366）——PUT 全量语义、值面仅模型配置键：请求体
+     * {@code {modelConfigKey}} 即该边缘点覆盖态终态（null/缺省/纯空白＝清空覆盖回落代码缺省
+     * flash）；换配置不发版（装配库值优先，下一轮命令构建即生效）。留痕与两座全量写同机制：
+     * 值面有动必落痕（前后快照＋操作者），同值幂等重写不落痕，回滚＝旧值快照写回（一次新
+     * 变更、留新痕）。
      *
      * <p>对接 aiplatform {@code PUT /api/backoffice/agent-configs/edge/{edgeKey}}（#366）：
-     * 请求体 {@code {modelId}} 单字段逐字镜像 {@code EdgeModelUpdateCommand}（窄形拒绝误带
-     * ——边缘点无 prompt/开关/路由语义），HTTP <strong>PUT</strong> 动词——经框架
-     * {@link OpenApiClient#put}（与三座全量写同走 sendWithBody 序列化＋签名路径），返回
-     * {@code ApiResponse<BackofficeEdgeModelConfigResponse>}（回执与 GET 同形）。档位键即时
-     * 校验与三座同口径（#367：非空须在模型档位面有行且启用——缺行 400 <strong>PRJ_074</strong>
+     * 请求体 {@code {modelConfigKey}} 单字段逐字镜像 {@code EdgeModelUpdateCommand}（窄形
+     * 拒绝误带——边缘点无 prompt/开关语义），HTTP <strong>PUT</strong> 动词——经框架
+     * {@link OpenApiClient#put}（与两座全量写同走 sendWithBody 序列化＋签名路径），返回
+     * {@code ApiResponse<BackofficeEdgeModelConfigResponse>}（回执与 GET 同形）。配置键即时
+     * 校验与两座同口径（#367：非空须在模型配置面有行且启用——缺行 400 <strong>PRJ_074</strong>
      * ＝4074、停用 400 <strong>PRJ_075</strong>＝4075，错值写不进去；null＝清空回落缺省
      * 不校验）。操作者身份经框架 {@code OpenApiClient} 自动带 {@code X-User-Id/X-User-Name}
      * 头（provider 落痕——配置变更必留痕，缺头 400 PRJ_034＝4034）；寻址同 GET（未知键
      * 404 PRJ_064＝4064）——均原样透传。</p>
      *
-     * @param edgeKey 边缘点稳定键（naming/compaction/classification/precheck，admin 不预检）
-     * @param command 边缘档位命令体（由应用层从北向命令映射而来，档位键校验归 provider 写用例）
+     * @param edgeKey 边缘点稳定键（naming/compaction/classification/refinement，admin 不预检）
+     * @param command 边缘配置命令体（由应用层从北向命令映射而来，配置键校验归 provider 写用例）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_064、400 PRJ_034/074/075 等，不做映射）
      */
     public AiplatformEdgeModelConfigWireResponse updateEdgeModel(
@@ -2767,18 +2757,17 @@ public class AiplatformClient {
     }
 
     /**
-     * 边缘调用点档位留痕读面（透传 aiplatform，#366——issue #112 B3 读口）——该边缘点全部
-     * 配置变更留痕，按时间倒序（最近先）。快照列与三座同形（provider 同 DTO 复用）——边缘
-     * 行档位列之外的快照件恒缺省态：prompt null、开关 true、路由件缺省态（provider 边缘写
-     * 把非档位覆盖列结构性归缺省）。回滚＝把某痕旧值快照的 modelId PUT 回写（即一次新变更、
-     * 留新痕，不做版本树）。
+     * 边缘调用点配置留痕读面（透传 aiplatform，#366）——该边缘点全部配置变更留痕，按时间
+     * 倒序（最近先）。快照列与两座同形（provider 同 DTO 复用）——边缘行配置列之外的快照件
+     * 恒缺省态：prompt null、开关 true（provider 边缘写把非配置覆盖列结构性归缺省）。回滚＝
+     * 把某痕旧值快照的 modelConfigKey PUT 回写（即一次新变更、留新痕，不做版本树）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/agent-configs/edge/{edgeKey}/traces}
      * （#366）：返回 {@code ApiResponse<List<BackofficeAgentConfigTraceResponse>>}——data 为
-     * 裸 List（append-only 时间倒序、有界，不造分页；与三座留痕读面同形）。寻址同 GET
+     * 裸 List（append-only 时间倒序、有界，不造分页；与两座留痕读面同形）。寻址同 GET
      * （未知键 404 PRJ_064＝4064）原样透传。</p>
      *
-     * @param edgeKey 边缘点稳定键（naming/compaction/classification/precheck，admin 不预检）
+     * @param edgeKey 边缘点稳定键（naming/compaction/classification/refinement，admin 不预检）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_064 等，不做映射）
      */
     public List<AiplatformAgentConfigTraceWireResponse> listEdgeModelTraces(String edgeKey) {
@@ -2795,14 +2784,13 @@ public class AiplatformClient {
 
     /**
      * 工具面清单读面（透传 aiplatform，技能线 T6 读口）——按职能槽位（main=主智能体 /
-     * executor=run 执行体 / subagent=子智能体，与技能槽位同键）列当前挂载工具。三呈现源：
-     * 平台资产（骨架/增强——增强 enabled 按运营配置生效态，false＝在册但退出装配面）、
-     * harness 内建编码工具（executor 槽，不可开关；main 只读面结构性无）、子智能体声明
-     * 工具面。呈现序 provider 定死（平台资产在前、harness 内建在后），admin 原样保序透传。
+     * executor=run 执行体，与技能槽位同键；当前实行集只有 main）列当前挂载工具。呈现源：
+     * 平台资产（骨架/增强——增强 enabled 按运营配置生效态，false＝在册但退出装配面）。
+     * 呈现序 provider 定死，admin 原样保序透传。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/agent-tools}（#252）：返回
-     * {@code ApiResponse<List<BackofficeAgentToolSlotResponse>>}——data 为裸 List（三槽位
-     * 有界，List 直出同形不造分页）。清单读面即工具全集（PUT 开关按注册名寻址的正本）。</p>
+     * {@code ApiResponse<List<BackofficeAgentToolSlotResponse>>}——data 为裸 List（有界，
+     * List 直出同形不造分页）。清单读面即工具全集（PUT 开关按注册名寻址的正本）。</p>
      *
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（不做映射）
      */

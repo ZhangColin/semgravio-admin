@@ -174,11 +174,13 @@ import cn.dev33.satoken.config.SaTokenConfig;
  * ——候选清单/增/改/删/留痕五端点（两读端点<strong>复用 model-config:read</strong> 零新读码
  * ＋candidate:create/update/delete 三写码——候选误操作面与配置本体分权、读写不串、三写码互不串；
  * 候选行七件〔队列序/通道/模型名/行级启停含停用行〕＋留痕三形北向形状＋四端点回执同形＝整队列；
- * 三写口操作者透传断言＋PRJ_092 最后候选不可删信封透传）+ #112
- * agent-configs 档位化与边缘点 B3——边缘调用点读/写/留痕三端点（**复用 agent-config
- * 两码零新码**——读面/留痕读面 read、写面 update，读写分权行为与三座一致；边缘读面
- * 8 件＋留痕档位列独动＋routingStrongModelId 字段对随三座读面/回执北向断言；写口
- * 操作者透传断言＋PRJ_064 未知边缘键/PRJ_075 档位键停用信封透传））
+ * 三写口操作者透传断言＋PRJ_092 最后候选不可删信封透传）+ 智能体配置域（#84 两座智能体
+ * 读/全量写/留痕三端点——#141 对接 aiplatform #660 第 2 节②后字段面重设：读 13／写 4／
+ * 留痕 12，北向字段名与声明序逐字段对齐 provider swagger、已删四族与旧名 modelId 不回潮）
+ * + #112 边缘调用点读/写/留痕三端点（**复用 agent-config
+ * 两码零新码**——读面/留痕读面 read、写面 update，读写分权行为与两座一致；边缘读面
+ * 8 件＋留痕配置列独动——refinement 新增点经真实过滤链接通；写口
+ * 操作者透传断言＋PRJ_064 未知边缘键〔含已退场的 precheck〕/PRJ_075 配置键停用信封透传））
  * ——真实 Sa-Token 过滤链，断言 {@code admin:aiplatform:account:read} / {@code admin:aiplatform:order:read} /
  * {@code admin:aiplatform:project:read} / {@code admin:aiplatform:workspace:read} /
  * {@code admin:aiplatform:cost:read} / {@code admin:aiplatform:price-entry:read} /
@@ -393,19 +395,12 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String AGENT_CONFIG_TRACES_ENDPOINT = AGENT_CONFIG_ENDPOINT + "/traces";
     private static final String AGENT_CONFIG_UPDATE_BODY =
             "{\"systemPrompt\":\"你是英语学习助手的主智能体：先判意图，再编排执行体。\","
-                    + "\"modelId\":\"pro\",\"webSearchEnabled\":true,\"fetchUrlEnabled\":false,"
-                    + "\"routingStrongModelId\":\"doubao-flagship\","
-                    + "\"verificationPresenceGateEnabled\":true,\"proofOfOutputGateEnabled\":false,"
-                    + "\"finalVerificationGateEnabled\":true,\"singleSessionGenerationEnabled\":false,"
-                    + "\"parallelSliceMachineEnabled\":true,\"decisionHintsEnabled\":false,"
-                    + "\"decisionHintErrorStreak\":5,\"decisionHintStackCap\":2,"
-                    + "\"decisionHintDisabled\":[\"anti_mock\",\"parallel_tools\"],"
-                    + "\"verifySelfDecisionEnabled\":false}";
-    /** 边缘点稳定键（AgentEdgePoint 四把之一）：naming=项目取名——字符串路径参数透传不预校验。 */
-    private static final String EDGE_KEY = "naming";
+                    + "\"modelConfigKey\":\"pro\",\"webSearchEnabled\":true,\"fetchUrlEnabled\":false}";
+    /** 边缘点稳定键（AgentEdgePoint 四把之一）：refinement=候选经验提炼——字符串路径参数透传不预校验。 */
+    private static final String EDGE_KEY = "refinement";
     private static final String EDGE_MODEL_CONFIG_ENDPOINT = AGENT_CONFIGS_ENDPOINT + "/edge/" + EDGE_KEY;
     private static final String EDGE_MODEL_TRACES_ENDPOINT = EDGE_MODEL_CONFIG_ENDPOINT + "/traces";
-    private static final String EDGE_MODEL_UPDATE_BODY = "{\"modelId\":\"pro\"}";
+    private static final String EDGE_MODEL_UPDATE_BODY = "{\"modelConfigKey\":\"pro\"}";
     private static final String AGENT_TOOL_READ_PERMISSION = "admin:aiplatform:agent-tool:read";
     private static final String AGENT_TOOL_TOGGLE_PERMISSION = "admin:aiplatform:agent-tool:toggle";
     /** 增强工具注册名之一（AgentTool 枚举实值）：web_search=联网搜索——开关代表面。 */
@@ -1685,11 +1680,11 @@ class AiplatformRbacEnforcementIntegrationTest {
                     String.valueOf(agentConfigUpdateUserId), agentConfigUpdateUserNickname,
                     LocalDateTime.of(2026, 9, 23, 10, 0, 0));
         }).when(aiplatformClient).updateAgentConfig(eq(AGENT_KEY), any(AiplatformAgentConfigUpdateWireRequest.class));
-        // 边缘调用点档位 mock（issue #112 B3，aiplatform #366 边缘四点收编）：读面＝naming
-        // 有覆盖行代表面（生效档位键 pro＝库覆盖、代码缺省预览 flash——AgentEdgePoint 定死
-        // 轻调用不烧重档）；PUT 抓取 RequestContext（操作者透传契约证据，provider 配置变更
-        // 必留痕、缺头必拦 PRJ_034，断言必带）；留痕读面＝裸 List 时间倒序——快照列与三座
-        // 同形（边缘行非档位快照件恒缺省态：prompt null、开关 true、强档 null）
+        // 边缘调用点配置 mock（issue #112 B3，aiplatform #366 边缘调用点收编）：读面＝refinement
+        // 有覆盖行代表面（生效配置键 pro＝库覆盖、代码缺省预览 flash——AgentEdgePoint 定死，
+        // 一次性轻调用不默认占用较重的配置）；PUT 抓取 RequestContext（操作者透传契约证据，
+        // provider 配置变更必留痕、缺头必拦 PRJ_034，断言必带）；留痕读面＝裸 List 时间倒序
+        // ——快照列与两座同形（边缘行非配置快照件恒缺省态：prompt null、开关 true）
         when(aiplatformClient.getEdgeModelConfig(eq(EDGE_KEY))).thenReturn(edgeModelConfigWire(
                 "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 1, 10, 15, 0)));
         doAnswer(inv -> {
@@ -1701,55 +1696,31 @@ class AiplatformRbacEnforcementIntegrationTest {
         when(aiplatformClient.listEdgeModelTraces(eq(EDGE_KEY))).thenReturn(List.of(
                 new AiplatformAgentConfigTraceWireResponse(
                         "3900000003333333",
-                        null, "flash", true, true, null,
-                        false, false,
-                        false, false, false, true, false, true,
-                        null, null, null, true,
-                        null, "pro", true, true, null,
-                        false, false,
-                        false, false, false, true, false, true,
-                        null, null, null, true,
+                        null, "flash", true, true,
+                        null, "pro", true, true,
                         "700210", "运营·智能体管理员",
                         LocalDateTime.of(2026, 11, 1, 10, 15, 0)),
                 new AiplatformAgentConfigTraceWireResponse(
                         "3900000003222222",
-                        null, null, true, true, null,
-                        false, false,
-                        false, false, false, true, false, true,
-                        null, null, null, true,
-                        null, "flash", true, true, null,
-                        false, false,
-                        false, false, false, true, false, true,
-                        null, null, null, true,
+                        null, null, true, true,
+                        null, "flash", true, true,
                         "700100", "运营·平台管理员",
                         LocalDateTime.of(2026, 10, 22, 16, 40, 0))));
         when(aiplatformClient.listAgentConfigTraces(eq(AGENT_KEY))).thenReturn(List.of(
                 new AiplatformAgentConfigTraceWireResponse(
                         "3900000002222222",
-                        "首次覆盖 prompt 全文", "pro", true, false, "doubao-flagship",
-                        true, true,
-                        true, true, false, false, true, false,
-                        5, 2, "anti_mock,parallel_tools", false,
-                        null, null, true, true, null,
-                        false, false,
-                        false, false, false, true, false, true,
-                        null, null, null, true,
+                        "首次覆盖 prompt 全文", "pro", true, false,
+                        null, null, true, true,
                         String.valueOf(agentConfigUpdateUserId), agentConfigUpdateUserNickname,
                         LocalDateTime.of(2026, 9, 22, 14, 30, 0)),
                 new AiplatformAgentConfigTraceWireResponse(
                         "3900000001111111",
-                        null, null, true, true, null,
-                        false, false,
-                        false, false, false, true, false, true,
-                        null, null, null, true,
-                        "首次覆盖 prompt 全文", "pro", true, false, "doubao-flagship",
-                        true, true,
-                        true, true, false, false, true, false,
-                        5, 2, "anti_mock,parallel_tools", false,
+                        null, null, true, true,
+                        "首次覆盖 prompt 全文", "pro", true, false,
                         "700100", "运营·平台管理员",
                         LocalDateTime.of(2026, 9, 10, 9, 5, 0))));
-        // 工具面域 mock（issue #85，aiplatform #252 技能线 T6）：清单＝三槽位代表面（main 槽
-        // 骨架两件＋增强两件一开一关、executor 槽骨架＋harness 内建、subagent 槽声明面）；
+        // 工具面域 mock（issue #85，aiplatform #252 技能线 T6）：清单＝现行单槽位代表面
+        // （main 槽骨架两件＋增强两件一开一关——当前实行集只有 main，subagent 槽已拆）；
         // PUT 开关抓取 RequestContext（操作者透传契约证据，provider 开关写必留痕、缺头必拦
         // PRJ_034，断言必带），回执＝开关后工具行（web_search 关——与清单嵌套行同形）
         when(aiplatformClient.listAgentTools()).thenReturn(List.of(
@@ -1761,15 +1732,7 @@ class AiplatformRbacEnforcementIntegrationTest {
                         new AiplatformAgentToolWireResponse("fetch_url", "ENHANCEMENT", false,
                                 "读用户贴的 http/https 地址内容（外部资料，取数口安全底线兜底——增强可关）"),
                         new AiplatformAgentToolWireResponse("web_search", "ENHANCEMENT", true,
-                                "自主搜索调研补缺口（增强可关——成本与滥用可控）"))),
-                new AiplatformAgentToolSlotWireResponse("executor", "run 执行体", List.of(
-                        new AiplatformAgentToolWireResponse("finish_edit", "SKELETON", true,
-                                "更新收口结束工具（「要不要动系统」的判定面——编排链路）"),
-                        new AiplatformAgentToolWireResponse("read_file", "HARNESS_BUILTIN", true,
-                                "读取沙箱内文件内容"))),
-                new AiplatformAgentToolSlotWireResponse("subagent", "子智能体", List.of(
-                        new AiplatformAgentToolWireResponse("execute", "HARNESS_BUILTIN", true,
-                                "self-test 子智能体声明工具面（哨兵 allowlist 结构性收窄，只读交付代码＋跑测试＋报告写隔离根）")))));
+                                "自主搜索调研补缺口（增强可关——成本与滥用可控）")))));
         doAnswer(inv -> {
             capture.run();
             return new AiplatformAgentToolWireResponse(TOOL_NAME, "ENHANCEMENT", false,
@@ -1976,27 +1939,20 @@ class AiplatformRbacEnforcementIntegrationTest {
                 AGENT_KEY, "主智能体",
                 "你是英语学习助手的主智能体：先判意图，再编排执行体。", "pro",
                 true, true,
-                "你是主智能体。（枚举默认全文）", "flash",
+                "你是平台的主智能体……（枚举默认全文）", "flash",
                 true, false,
-                "doubao-flagship", true, "pro",
-                true, false,
-                true, false, true, false, true, false,
-                5, true, 3,
-                2, true, 3,
-                List.of("anti_mock", "parallel_tools"), true,
-                false,
                 operatorId, operatorName, updatedAt);
     }
 
     /**
-     * 边缘调用点档位读面/写回执共用的 wire 载荷工厂（issue #112 B3，naming 有覆盖行代表面）：
-     * 生效档位键＝库覆盖 pro（覆盖标记 true、生效值≠代码缺省 flash）；操作者两肢＋写入时刻
+     * 边缘调用点配置读面/写回执共用的 wire 载荷工厂（issue #112 B3，refinement 有覆盖行代表面）：
+     * 生效配置键＝库覆盖 pro（覆盖标记 true、生效值≠代码缺省 flash）；操作者两肢＋写入时刻
      * 参数化（读面＝既有写者、写回执＝本次写者——provider 落痕口径：值面有动必落痕）。
      */
     private static AiplatformEdgeModelConfigWireResponse edgeModelConfigWire(
             String operatorId, String operatorName, LocalDateTime updatedAt) {
         return new AiplatformEdgeModelConfigWireResponse(
-                EDGE_KEY, "项目取名",
+                EDGE_KEY, "候选经验提炼",
                 "pro", true, "flash",
                 operatorId, operatorName, updatedAt);
     }
@@ -4118,47 +4074,34 @@ class AiplatformRbacEnforcementIntegrationTest {
     // ========== 智能体配置（agent-config:read 读面+留痕读面 / agent-config:update 写面，技能线 T5）· 权限三态 + 回执形状 + 操作者透传 ==========
 
     @Test
-    @DisplayName("非超管且拥有 agent-config:read → 配置读面 200，生效值/覆盖标记/默认预览/工具开关/最近写者镜像 provider")
+    @DisplayName("非超管且拥有 agent-config:read → 配置读面 200，13 件字段名与顺序逐字段对齐 provider，生效值/覆盖标记/默认预览/工具开关/最近写者镜像")
     void given_nonSuperAdminWithAgentConfigRead_when_getConfig_then_200ConfigShapeMirrorsProvider() throws Exception {
         String token = login(usernameWithReadPermission);
         ResponseEntity<String> response = getWithToken(AGENT_CONFIG_ENDPOINT, token);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode data = objectMapper.readTree(response.getBody()).path("data");
+        // 北向响应字段名与顺序＝provider swagger 的 BackofficeAgentConfigResponse 13 件精确
+        // 相等——多一件少一件换序都红：模型路由/验证/生成形态/决策提示四族已删不得回潮，
+        // 旧名 modelId 一族不得残留
+        assertThat(data.fieldNames()).toIterable().containsExactly(
+                "agentKey", "agentName", "systemPrompt", "modelConfigKey",
+                "systemPromptOverridden", "modelConfigKeyOverridden",
+                "defaultSystemPrompt", "defaultModelConfigKey",
+                "webSearchEnabled", "fetchUrlEnabled",
+                "operatorId", "operatorName", "updatedAt");
         // 键两肢（稳定键 + 展示名 provider 自带 *Name）
         assertThat(data.path("agentKey").asText()).isEqualTo(AGENT_KEY);
         assertThat(data.path("agentName").asText()).isEqualTo("主智能体");
-        // 生效值＝库覆盖（装配实取值）＋覆盖标记 true×2——「现在跑的是覆盖」；modelId 语义＝
-        // 档位键（ADR-0031 语义键——V44 存量已刷档）
+        // 生效值＝库覆盖（装配实取值）＋覆盖标记 true×2——「现在跑的是覆盖」；modelConfigKey
+        // 语义＝模型配置语义键（ADR-0031）
         assertThat(data.path("systemPrompt").asText()).startsWith("你是英语学习助手的主智能体");
-        assertThat(data.path("modelId").asText()).isEqualTo("pro");
+        assertThat(data.path("modelConfigKey").asText()).isEqualTo("pro");
         assertThat(data.path("systemPromptOverridden").asBoolean()).isTrue();
-        assertThat(data.path("modelIdOverridden").asBoolean()).isTrue();
+        assertThat(data.path("modelConfigKeyOverridden").asBoolean()).isTrue();
         // 枚举默认预览（清空覆盖即落此值——恢复默认前可先看落点）
         assertThat(data.path("defaultSystemPrompt").asText()).contains("枚举默认全文");
-        assertThat(data.path("defaultModelId").asText()).isEqualTo("flash");
-        // 路由强档三件（B3 忠实跟随——主档/强档同范式）：生效值＝库覆盖 doubao-flagship、
-        // 覆盖标记 true、代码缺省预览 pro
-        assertThat(data.path("routingStrongModelId").asText()).isEqualTo("doubao-flagship");
-        assertThat(data.path("routingStrongModelIdOverridden").asBoolean()).isTrue();
-        assertThat(data.path("defaultRoutingStrongModelId").asText()).isEqualTo("pro");
-        // #432 提速批次十五件（issue #122——读面含十件生效值＋决策注入三件的 Overridden 标志
-        // 与 defaultDecisionHint* 代码缺省预览 3）
-        assertThat(data.path("verificationPresenceGateEnabled").asBoolean()).isTrue();
-        assertThat(data.path("proofOfOutputGateEnabled").asBoolean()).isFalse();
-        assertThat(data.path("finalVerificationGateEnabled").asBoolean()).isTrue();
-        assertThat(data.path("singleSessionGenerationEnabled").asBoolean()).isFalse();
-        assertThat(data.path("parallelSliceMachineEnabled").asBoolean()).isTrue();
-        assertThat(data.path("decisionHintsEnabled").asBoolean()).isFalse();
-        assertThat(data.path("decisionHintErrorStreak").asInt()).isEqualTo(5);
-        assertThat(data.path("decisionHintErrorStreakOverridden").asBoolean()).isTrue();
-        assertThat(data.path("defaultDecisionHintErrorStreak").asInt()).isEqualTo(3);
-        assertThat(data.path("decisionHintStackCap").asInt()).isEqualTo(2);
-        assertThat(data.path("decisionHintStackCapOverridden").asBoolean()).isTrue();
-        assertThat(data.path("defaultDecisionHintStackCap").asInt()).isEqualTo(3);
-        assertThat(data.path("decisionHintDisabled").get(0).asText()).isEqualTo("anti_mock");
-        assertThat(data.path("decisionHintDisabledOverridden").asBoolean()).isTrue();
-        assertThat(data.path("verifySelfDecisionEnabled").asBoolean()).isFalse();
+        assertThat(data.path("defaultModelConfigKey").asText()).isEqualTo("flash");
         // 增强工具开关存储态（一开一关代表面）
         assertThat(data.path("webSearchEnabled").asBoolean()).isTrue();
         assertThat(data.path("fetchUrlEnabled").asBoolean()).isFalse();
@@ -4169,7 +4112,7 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("非超管且拥有 agent-config:read → 留痕读面 200，裸 List 时间倒序 + old*/new* 四件对（null 两侧）")
+    @DisplayName("非超管且拥有 agent-config:read → 留痕读面 200，裸 List 时间倒序 + 每痕 12 件字段名与顺序对齐 provider（null 两侧）")
     void given_nonSuperAdminWithAgentConfigRead_when_traces_then_200TraceListMirrorsProvider() throws Exception {
         String token = login(usernameWithReadPermission);
         ResponseEntity<String> response = getWithToken(AGENT_CONFIG_TRACES_ENDPOINT, token);
@@ -4180,51 +4123,37 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(data.isArray()).isTrue();
         assertThat(data.size()).isEqualTo(2);
 
-        // 首条最近（清空覆盖变更）：new prompt/档位/强档 null＝本次清空回落枚举/代码默认
-        // （如实出 JSON null——全局 Jackson 含 null）；old 快照＝回滚写回依据（含强档）
+        // 每痕字段名与顺序＝provider swagger 的 BackofficeAgentConfigTraceResponse 12 件精确
+        // 相等——模型路由/验证/生成形态/决策提示四族的留痕面已删不得回潮
+        assertThat(data.get(0).fieldNames()).toIterable().containsExactly(
+                "id", "oldSystemPrompt", "oldModelConfigKey", "oldWebSearchEnabled", "oldFetchUrlEnabled",
+                "newSystemPrompt", "newModelConfigKey", "newWebSearchEnabled", "newFetchUrlEnabled",
+                "operatorId", "operatorName", "operatedAt");
+
+        // 首条最近（清空覆盖变更）：new prompt/配置 null＝本次清空回落枚举默认（如实出 JSON
+        // null——全局 Jackson 含 null）；old 快照＝回滚写回依据
         JsonNode latest = data.get(0);
         assertThat(latest.path("id").asText()).isEqualTo("3900000002222222");
         assertThat(latest.path("oldSystemPrompt").asText()).isEqualTo("首次覆盖 prompt 全文");
-        assertThat(latest.path("oldModelId").asText()).isEqualTo("pro");
+        assertThat(latest.path("oldModelConfigKey").asText()).isEqualTo("pro");
         assertThat(latest.path("oldWebSearchEnabled").asBoolean()).isTrue();
         assertThat(latest.path("oldFetchUrlEnabled").asBoolean()).isFalse();
-        assertThat(latest.path("oldRoutingStrongModelId").asText()).isEqualTo("doubao-flagship");
         assertThat(latest.path("newSystemPrompt").isNull()).isTrue();
-        assertThat(latest.path("newModelId").isNull()).isTrue();
+        assertThat(latest.path("newModelConfigKey").isNull()).isTrue();
         assertThat(latest.path("newWebSearchEnabled").asBoolean()).isTrue();
         assertThat(latest.path("newFetchUrlEnabled").asBoolean()).isTrue();
-        assertThat(latest.path("newRoutingStrongModelId").isNull()).isTrue();
-        // 提速批次二十件（issue #122）：首条＝清空提速批次变更——old 快照呈覆盖态（回滚写回
-        // 依据），new 回落缺省态（七开关恒有值、两阈值/禁用集 null）
-        assertThat(latest.path("oldVerificationPresenceGateEnabled").asBoolean()).isTrue();
-        assertThat(latest.path("oldSingleSessionGenerationEnabled").asBoolean()).isFalse();
-        assertThat(latest.path("oldParallelSliceMachineEnabled").asBoolean()).isTrue();
-        assertThat(latest.path("oldDecisionHintsEnabled").asBoolean()).isFalse();
-        assertThat(latest.path("oldDecisionHintErrorStreak").asInt()).isEqualTo(5);
-        assertThat(latest.path("oldDecisionHintStackCap").asInt()).isEqualTo(2);
-        assertThat(latest.path("oldDecisionHintDisabled").asText()).isEqualTo("anti_mock,parallel_tools");
-        assertThat(latest.path("oldVerifySelfDecisionEnabled").asBoolean()).isFalse();
-        assertThat(latest.path("newVerificationPresenceGateEnabled").asBoolean()).isFalse();
-        assertThat(latest.path("newSingleSessionGenerationEnabled").asBoolean()).isTrue();
-        assertThat(latest.path("newParallelSliceMachineEnabled").asBoolean()).isFalse();
-        assertThat(latest.path("newDecisionHintsEnabled").asBoolean()).isTrue();
-        assertThat(latest.path("newDecisionHintErrorStreak").isNull()).isTrue();
-        assertThat(latest.path("newDecisionHintStackCap").isNull()).isTrue();
-        assertThat(latest.path("newDecisionHintDisabled").isNull()).isTrue();
-        assertThat(latest.path("newVerifySelfDecisionEnabled").asBoolean()).isTrue();
         assertThat(latest.path("operatorId").asText()).isEqualTo(String.valueOf(agentConfigUpdateUserId));
         assertThat(latest.path("operatedAt").asText()).isEqualTo("2026-09-22T14:30:00");
 
-        // 次条更早（首次配置）：old prompt/档位/强档 null＝此前即缺省回落（回滚即把 null
-        // 写回）——留痕链衔接：次条 new＝首条 old（append-only 时间线诚实可查，强档同链）
+        // 次条更早（首次配置）：old prompt/配置 null＝此前即缺省回落（回滚即把 null 写回）
+        // ——留痕链衔接：次条 new 四件＝首条 old 四件（append-only 时间线诚实可查）
         JsonNode earlier = data.get(1);
         assertThat(earlier.path("oldSystemPrompt").isNull()).isTrue();
-        assertThat(earlier.path("oldModelId").isNull()).isTrue();
-        assertThat(earlier.path("oldRoutingStrongModelId").isNull()).isTrue();
-        assertThat(earlier.path("newSystemPrompt").asText()).isEqualTo(latest.path("oldSystemPrompt").asText());
-        assertThat(earlier.path("newModelId").asText()).isEqualTo(latest.path("oldModelId").asText());
-        assertThat(earlier.path("newRoutingStrongModelId").asText())
-                .isEqualTo(latest.path("oldRoutingStrongModelId").asText());
+        assertThat(earlier.path("oldModelConfigKey").isNull()).isTrue();
+        assertThat(earlier.path("newSystemPrompt").asText()).isEqualTo("首次覆盖 prompt 全文");
+        assertThat(earlier.path("newModelConfigKey").asText()).isEqualTo("pro");
+        assertThat(earlier.path("newWebSearchEnabled").asBoolean()).isTrue();
+        assertThat(earlier.path("newFetchUrlEnabled").asBoolean()).isFalse();
     }
 
     @Test
@@ -4239,19 +4168,18 @@ class AiplatformRbacEnforcementIntegrationTest {
         JsonNode data = objectMapper.readTree(response.getBody()).path("data");
         // 回执＝写入后读面（与 GET 同形——provider 落库后重读同一视图）：覆盖行代表面，
         // 最近写者＝登录智能体配置运营（provider 落痕口径：值面有动必落痕）
+        assertThat(data.fieldNames()).toIterable().containsExactly(
+                "agentKey", "agentName", "systemPrompt", "modelConfigKey",
+                "systemPromptOverridden", "modelConfigKeyOverridden",
+                "defaultSystemPrompt", "defaultModelConfigKey",
+                "webSearchEnabled", "fetchUrlEnabled",
+                "operatorId", "operatorName", "updatedAt");
         assertThat(data.path("agentKey").asText()).isEqualTo(AGENT_KEY);
         assertThat(data.path("systemPromptOverridden").asBoolean()).isTrue();
-        assertThat(data.path("modelId").asText()).isEqualTo("pro");
-        assertThat(data.path("defaultModelId").asText()).isEqualTo("flash");
-        assertThat(data.path("routingStrongModelId").asText()).isEqualTo("doubao-flagship");
-        assertThat(data.path("routingStrongModelIdOverridden").asBoolean()).isTrue();
-        assertThat(data.path("defaultRoutingStrongModelId").asText()).isEqualTo("pro");
+        assertThat(data.path("modelConfigKey").asText()).isEqualTo("pro");
+        assertThat(data.path("modelConfigKeyOverridden").asBoolean()).isTrue();
+        assertThat(data.path("defaultModelConfigKey").asText()).isEqualTo("flash");
         assertThat(data.path("fetchUrlEnabled").asBoolean()).isFalse();
-        // 提速批次十五件（issue #122）随行回执
-        assertThat(data.path("decisionHintErrorStreak").asInt()).isEqualTo(5);
-        assertThat(data.path("decisionHintStackCap").asInt()).isEqualTo(2);
-        assertThat(data.path("decisionHintDisabled").get(0).asText()).isEqualTo("anti_mock");
-        assertThat(data.path("verifySelfDecisionEnabled").asBoolean()).isFalse();
         assertThat(data.path("operatorId").asText()).isEqualTo(String.valueOf(agentConfigUpdateUserId));
         assertThat(data.path("operatorName").asText()).isEqualTo(agentConfigUpdateUserNickname);
 
@@ -4301,23 +4229,24 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("读面下游 PRJ_033（未知智能体键——classify/naming 等一次性判定不属本面）→ 北向 HTTP 404 + 信封 code=4033 + message 原文（不映射）")
+    @DisplayName("读面下游 PRJ_033（两座以外智能体键——已退役的 designer / 边缘键均不属本面）→ 北向 HTTP 404 + 信封 code=4033 + message 原文（不映射）")
     void given_prj033FromDownstream_when_getConfig_then_errorEnvelopePassedThrough() throws Exception {
-        // 未知键由 provider 裁决（admin 不预检 agentKey 字符串路径参数）
-        when(aiplatformClient.getAgentConfig(eq("classify"))).thenThrow(
+        // 两座以外 agentKey 由 provider 裁决（admin 不预检 agentKey 字符串路径参数——与平台
+        // 行为一致：designer 随设计线退役，走两座端点即 404）
+        when(aiplatformClient.getAgentConfig(eq("designer"))).thenThrow(
                 AiplatformUpstreamException.from(new OpenApiClientException(404,
-                        "{\"code\":4033,\"message\":\"智能体不存在（运营配置面只有 main/executor/designer 三座智能体）\","
+                        "{\"code\":4033,\"message\":\"智能体不存在（运营配置面只有 main/executor 两座智能体）\","
                                 + "\"data\":null}")));
 
         String token = login(usernameWithReadPermission);
-        ResponseEntity<String> response = getWithToken(AGENT_CONFIGS_ENDPOINT + "/classify", token);
+        ResponseEntity<String> response = getWithToken(AGENT_CONFIGS_ENDPOINT + "/designer", token);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         JsonNode root = objectMapper.readTree(response.getBody());
         // 信封 code＝数字业务码 4033（PRJ_033＝域码 4×1000＋33），而非映射后的 404——前端比对业务码的分支活
         assertThat(root.path("code").asInt()).isEqualTo(4033);
         assertThat(root.path("message").asText())
-                .isEqualTo("智能体不存在（运营配置面只有 main/executor/designer 三座智能体）");
+                .isEqualTo("智能体不存在（运营配置面只有 main/executor 两座智能体）");
         assertThat(root.path("data").isNull()).isTrue();
     }
 
@@ -4339,60 +4268,65 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(root.path("data").isNull()).isTrue();
     }
 
-    // ========== 边缘调用点档位（#112 B3：edge 三端点复用 agent-config 两码——读面/留痕读面 read、写面 update，零新码）· 权限三态 + 回执形状 + 操作者透传 ==========
+    // ========== 边缘调用点配置（edge 三端点复用 agent-config 两码——读面/留痕读面 read、写面 update，零新码）· 权限三态 + 回执形状 + 操作者透传 ==========
 
     @Test
-    @DisplayName("非超管且拥有 agent-config:read → 边缘档位读面 200，档位键生效值/覆盖标记/缺省预览/最近写者镜像 provider（值面仅档位 8 件）")
+    @DisplayName("非超管且拥有 agent-config:read → 边缘配置读面 200，8 件字段名与顺序逐字段对齐 provider，配置键生效值/覆盖标记/缺省预览/最近写者镜像（refinement 新增点接通）")
     void given_nonSuperAdminWithAgentConfigRead_when_getEdgeModelConfig_then_200EdgeShapeMirrorsProvider() throws Exception {
         String token = login(usernameWithReadPermission);
         ResponseEntity<String> response = getWithToken(EDGE_MODEL_CONFIG_ENDPOINT, token);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode data = objectMapper.readTree(response.getBody()).path("data");
-        // 值面仅档位键一件（#366 同表收编——无 prompt/工具开关/路由件）：键两肢＋生效档位键＝
+        // 北向响应字段名与顺序＝provider swagger 的 BackofficeEdgeModelConfigResponse 8 件
+        // 精确相等——旧名 modelId 一族不得残留
+        assertThat(data.fieldNames()).toIterable().containsExactly(
+                "agentKey", "agentName", "modelConfigKey", "modelConfigKeyOverridden",
+                "defaultModelConfigKey", "operatorId", "operatorName", "updatedAt");
+        // 值面仅配置键一件（#366 同表收编——无 prompt/工具开关）：键两肢＋生效配置键＝
         // 库覆盖 pro（覆盖标记 true）＋代码缺省预览 flash（AgentEdgePoint 定死）＋写者两肢＋时刻
         assertThat(data.path("agentKey").asText()).isEqualTo(EDGE_KEY);
-        assertThat(data.path("agentName").asText()).isEqualTo("项目取名");
-        assertThat(data.path("modelId").asText()).isEqualTo("pro");
-        assertThat(data.path("modelIdOverridden").asBoolean()).isTrue();
-        assertThat(data.path("defaultModelId").asText()).isEqualTo("flash");
+        assertThat(data.path("agentName").asText()).isEqualTo("候选经验提炼");
+        assertThat(data.path("modelConfigKey").asText()).isEqualTo("pro");
+        assertThat(data.path("modelConfigKeyOverridden").asBoolean()).isTrue();
+        assertThat(data.path("defaultModelConfigKey").asText()).isEqualTo("flash");
         assertThat(data.path("operatorId").asText()).isEqualTo("700210");
         assertThat(data.path("operatorName").asText()).isEqualTo("运营·智能体管理员");
         assertThat(data.path("updatedAt").asText()).isEqualTo("2026-11-01T10:15:00");
     }
 
     @Test
-    @DisplayName("非超管且拥有 agent-config:read → 边缘档位留痕读面 200，快照列与三座同形（档位列之外恒缺省态）")
+    @DisplayName("非超管且拥有 agent-config:read → 边缘配置留痕读面 200，快照列与两座同形（配置列之外恒缺省态）")
     void given_nonSuperAdminWithAgentConfigRead_when_edgeTraces_then_200TraceListMirrorsProvider() throws Exception {
         String token = login(usernameWithReadPermission);
         ResponseEntity<String> response = getWithToken(EDGE_MODEL_TRACES_ENDPOINT, token);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode data = objectMapper.readTree(response.getBody()).path("data");
-        // data 为裸 List（append-only 时间倒序——最近先）；只有档位列在动（首条升档
-        // flash→pro），prompt/强档 null＝边缘行结构性缺省态、开关恒 true
+        // data 为裸 List（append-only 时间倒序——最近先）；只有配置列在动（首条 flash→pro），
+        // prompt null、两开关恒 true＝边缘行结构性缺省态
         assertThat(data.isArray()).isTrue();
         assertThat(data.size()).isEqualTo(2);
 
         JsonNode latest = data.get(0);
         assertThat(latest.path("id").asText()).isEqualTo("3900000003333333");
-        assertThat(latest.path("oldModelId").asText()).isEqualTo("flash");
-        assertThat(latest.path("newModelId").asText()).isEqualTo("pro");
+        assertThat(latest.path("oldModelConfigKey").asText()).isEqualTo("flash");
+        assertThat(latest.path("newModelConfigKey").asText()).isEqualTo("pro");
         assertThat(latest.path("oldSystemPrompt").isNull()).isTrue();
-        assertThat(latest.path("newRoutingStrongModelId").isNull()).isTrue();
+        assertThat(latest.path("newSystemPrompt").isNull()).isTrue();
         assertThat(latest.path("oldWebSearchEnabled").asBoolean()).isTrue();
         assertThat(latest.path("newFetchUrlEnabled").asBoolean()).isTrue();
         assertThat(latest.path("operatorId").asText()).isEqualTo("700210");
 
-        // 次条更早（首次配置）：old 档位 null＝此前即代码缺省 flash——留痕链衔接（次条
+        // 次条更早（首次配置）：old 配置 null＝此前即代码缺省 flash——留痕链衔接（次条
         // new flash＝首条 old）
         JsonNode earlier = data.get(1);
-        assertThat(earlier.path("oldModelId").isNull()).isTrue();
-        assertThat(earlier.path("newModelId").asText()).isEqualTo(latest.path("oldModelId").asText());
+        assertThat(earlier.path("oldModelConfigKey").isNull()).isTrue();
+        assertThat(earlier.path("newModelConfigKey").asText()).isEqualTo("flash");
     }
 
     @Test
-    @DisplayName("非超管且拥有 agent-config:update → 边缘档位写 200，回执与 GET 同形且 RequestContext 透传登录 operator（复用写码零新码）")
+    @DisplayName("非超管且拥有 agent-config:update → 边缘配置写 200，回执与 GET 同形且 RequestContext 透传登录 operator（复用写码零新码）")
     void given_nonSuperAdminWithAgentConfigUpdate_when_updateEdgeModel_then_200ReceiptSameShapeAndOperatorCarried()
             throws Exception {
         String token = login(usernameWithAgentConfigUpdate);
@@ -4403,9 +4337,12 @@ class AiplatformRbacEnforcementIntegrationTest {
         JsonNode data = objectMapper.readTree(response.getBody()).path("data");
         // 回执＝写入后读面（与 GET 同形）：最近写者＝登录智能体配置运营（provider 落痕口径：
         // 值面有动必落痕）——edge 写口复用 agent-config:update 码（issue #112 验收：零新码）
+        assertThat(data.fieldNames()).toIterable().containsExactly(
+                "agentKey", "agentName", "modelConfigKey", "modelConfigKeyOverridden",
+                "defaultModelConfigKey", "operatorId", "operatorName", "updatedAt");
         assertThat(data.path("agentKey").asText()).isEqualTo(EDGE_KEY);
-        assertThat(data.path("modelId").asText()).isEqualTo("pro");
-        assertThat(data.path("modelIdOverridden").asBoolean()).isTrue();
+        assertThat(data.path("modelConfigKey").asText()).isEqualTo("pro");
+        assertThat(data.path("modelConfigKeyOverridden").asBoolean()).isTrue();
         assertThat(data.path("operatorId").asText()).isEqualTo(String.valueOf(agentConfigUpdateUserId));
         assertThat(data.path("operatorName").asText()).isEqualTo(agentConfigUpdateUserNickname);
 
@@ -4418,7 +4355,7 @@ class AiplatformRbacEnforcementIntegrationTest {
     @Test
     @DisplayName("仅有 agent-config:read（无 update）→ 边缘写 403；仅有 agent-config:update（无 read）→ 边缘读面/留痕读面 403（edge 复用两码读写不串）")
     void given_readOrUpdateOnly_when_edgeEndpoints_then_403OnTheOtherSide() {
-        // edge 三端点复用 agent-config 两码（issue #112 验收：零新码）——读写分权行为与三座一致
+        // edge 三端点复用 agent-config 两码（issue #112 验收：零新码）——读写分权行为与两座一致
         String reader = login(usernameWithReadPermission);
         assertThat(putWithToken(EDGE_MODEL_CONFIG_ENDPOINT, EDGE_MODEL_UPDATE_BODY, reader).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
@@ -4442,7 +4379,7 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("未登录访问边缘调用点三端点返回 401（含 PUT 档位写）")
+    @DisplayName("未登录访问边缘调用点三端点返回 401（含 PUT 配置写）")
     void given_unauthenticated_when_edgeEndpoints_then_401() {
         assertThat(getWithToken(EDGE_MODEL_CONFIG_ENDPOINT, null).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
@@ -4453,72 +4390,76 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("边缘读面下游 PRJ_064（未知边缘键——档位配置面只有四点）→ 北向 HTTP 404 + 信封 code=4064 + message 原文（不映射）")
+    @DisplayName("边缘读面下游 PRJ_064（未知边缘键——含已退场的 precheck，配置面只有四点）→ 北向 HTTP 404 + 信封 code=4064 + message 原文（不映射）")
     void given_prj064FromDownstream_when_getEdgeModelConfig_then_errorEnvelopePassedThrough() throws Exception {
-        // 未知键由 provider 裁决（admin 不预检 edgeKey 字符串路径参数）
-        when(aiplatformClient.getEdgeModelConfig(eq("summarize"))).thenThrow(
+        // 已退场的 precheck 等未知键由 provider 裁决（admin 不预检 edgeKey 字符串路径参数、
+        // 不内置键域清单——预检边缘点退役后自然 404，与平台行为一致）
+        when(aiplatformClient.getEdgeModelConfig(eq("precheck"))).thenThrow(
                 AiplatformUpstreamException.from(new OpenApiClientException(404,
-                        "{\"code\":4064,\"message\":\"边缘调用点不存在（档位配置面只有 naming/compaction/classification/precheck 四点）\","
+                        "{\"code\":4064,\"message\":\"边缘调用点不存在（配置面只有 naming/compaction/classification/refinement 四点）\","
                                 + "\"data\":null}")));
 
         String token = login(usernameWithReadPermission);
-        ResponseEntity<String> response = getWithToken(AGENT_CONFIGS_ENDPOINT + "/edge/summarize", token);
+        ResponseEntity<String> response = getWithToken(AGENT_CONFIGS_ENDPOINT + "/edge/precheck", token);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         JsonNode root = objectMapper.readTree(response.getBody());
         // 信封 code＝数字业务码 4064（PRJ_064＝域码 4×1000＋64），而非映射后的 404——前端比对业务码的分支活
         assertThat(root.path("code").asInt()).isEqualTo(4064);
-        assertThat(root.path("message").asText())
-                .isEqualTo("边缘调用点不存在（档位配置面只有 naming/compaction/classification/precheck 四点）");
+        assertThat(root.path("message").asText()).isEqualTo(
+                "边缘调用点不存在（配置面只有 naming/compaction/classification/refinement 四点）");
         assertThat(root.path("data").isNull()).isTrue();
     }
 
     @Test
-    @DisplayName("边缘写下游 PRJ_075（档位键停用——即时校验负例）→ 北向 HTTP 400 + 信封 code=4075 + message 原文（不映射）")
+    @DisplayName("边缘写下游 PRJ_075（配置键停用——即时校验负例）→ 北向 HTTP 400 + 信封 code=4075 + message 原文（不映射）")
     void given_prj075FromDownstream_when_updateEdgeModel_then_errorEnvelopePassedThrough() throws Exception {
         when(aiplatformClient.updateEdgeModel(eq(EDGE_KEY), any(AiplatformEdgeModelUpdateWireRequest.class)))
                 .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
-                        "{\"code\":4075,\"message\":\"绑定的模型档位已停用：doubao-flagship（启用该档位或改绑其他档位）\","
+                        "{\"code\":4075,\"message\":\"绑定的模型配置已停用：doubao-flagship（启用该配置或改绑其他配置）\","
                                 + "\"data\":null}")));
 
         String token = login(usernameWithAgentConfigUpdate);
         ResponseEntity<String> response = putWithToken(EDGE_MODEL_CONFIG_ENDPOINT,
-                "{\"modelId\":\"doubao-flagship\"}", token);
+                "{\"modelConfigKey\":\"doubao-flagship\"}", token);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         JsonNode root = objectMapper.readTree(response.getBody());
-        // 信封 code＝数字业务码 4075（PRJ_075＝域码 4×1000＋75）——错值档位键写不进去
+        // 信封 code＝数字业务码 4075（PRJ_075＝域码 4×1000＋75）——错值配置键写不进去
         // （#367 即时校验：不再靠留痕回滚兜底）
         assertThat(root.path("code").asInt()).isEqualTo(4075);
         assertThat(root.path("message").asText())
-                .isEqualTo("绑定的模型档位已停用：doubao-flagship（启用该档位或改绑其他档位）");
+                .isEqualTo("绑定的模型配置已停用：doubao-flagship（启用该配置或改绑其他配置）");
         assertThat(root.path("data").isNull()).isTrue();
     }
 
     // ========== 工具面（agent-tool:read 清单读面 / agent-tool:toggle 开关写面，技能线 T6）· 权限三态 + 回执形状 + 操作者透传 ==========
 
     @Test
-    @DisplayName("非超管且拥有 agent-tool:read → 工具面清单 200，三槽位×kind×挂载态镜像 provider（裸 List 不分页）")
+    @DisplayName("非超管且拥有 agent-tool:read → 工具面清单 200，现行单槽位 main × kind × 挂载态镜像 provider（裸 List 不分页，subagent 槽不回潮）")
     void given_nonSuperAdminWithAgentToolRead_when_listToolSlots_then_200InventoryMirrorsProvider() throws Exception {
         String token = login(usernameWithReadPermission);
         ResponseEntity<String> response = getWithToken(AGENT_TOOLS_ENDPOINT, token);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        // data 为裸 List（三槽位有界——无 PageResponse 信封，不造分页）
+        // data 为裸 List（有界——无 PageResponse 信封，不造分页）；槽位行字段三件按 provider
+        // swagger 声明序
         JsonNode data = objectMapper.readTree(response.getBody()).path("data");
         assertThat(data.isArray()).isTrue();
-        assertThat(data.size()).isEqualTo(3);
+        assertThat(data.size()).isEqualTo(1);
+        assertThat(data.get(0).fieldNames()).toIterable().containsExactly("slot", "slotName", "tools");
 
-        // 三槽位键序 provider 定死（与技能槽位同键）＋展示名
+        // 当前实行集只有 main 一行（槽位取值集两座 main/executor——生成执行体不挂工具不进
+        // 清单，已拆的 subagent 槽不回潮）＋展示名
         assertThat(data.get(0).path("slot").asText()).isEqualTo("main");
         assertThat(data.get(0).path("slotName").asText()).isEqualTo("主智能体");
-        assertThat(data.get(1).path("slot").asText()).isEqualTo("executor");
-        assertThat(data.get(2).path("slot").asText()).isEqualTo("subagent");
 
         // main 槽：骨架恒挂载（enabled true）＋增强两件一开一关（关＝在册但退出装配面——
-        // fetch_url false 代表面；kind 类别名原样透传不映射）
+        // fetch_url false 代表面；kind 类别名原样透传不映射）；工具行字段四件
         JsonNode mainTools = data.get(0).path("tools");
         assertThat(mainTools.size()).isEqualTo(4);
+        assertThat(mainTools.get(0).fieldNames()).toIterable()
+                .containsExactly("name", "kind", "enabled", "description");
         assertThat(mainTools.get(0).path("name").asText()).isEqualTo("ask_user");
         assertThat(mainTools.get(0).path("kind").asText()).isEqualTo("SKELETON");
         assertThat(mainTools.get(0).path("enabled").asBoolean()).isTrue();
@@ -4527,16 +4468,6 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(fetchUrl.path("enabled").asBoolean()).isFalse();
         assertThat(mainTools.get(3).path("name").asText()).isEqualTo(TOOL_NAME);
         assertThat(mainTools.get(3).path("enabled").asBoolean()).isTrue();
-
-        // executor 槽：骨架＋harness 内建呈现口径（不可开关——恒 true）
-        JsonNode executorTools = data.get(1).path("tools");
-        assertThat(executorTools.get(1).path("name").asText()).isEqualTo("read_file");
-        assertThat(executorTools.get(1).path("kind").asText()).isEqualTo("HARNESS_BUILTIN");
-        assertThat(executorTools.get(1).path("enabled").asBoolean()).isTrue();
-
-        // subagent 槽：声明工具面（同一句声明描述）
-        JsonNode subagentTools = data.get(2).path("tools");
-        assertThat(subagentTools.get(0).path("description").asText()).contains("self-test 子智能体声明工具面");
     }
 
     @Test

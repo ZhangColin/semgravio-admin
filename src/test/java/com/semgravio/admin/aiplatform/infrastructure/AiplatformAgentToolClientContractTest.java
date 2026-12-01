@@ -21,16 +21,17 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * 源码 {@code BackofficeAgentToolController} / {@code BackofficeAgentToolAppService} /
  * {@code BackofficeAgentToolResponse} / {@code BackofficeAgentToolSlotResponse} /
  * {@code AgentToolToggleCommand} / {@code AgentTool} / {@code AgentToolKind} /
- * {@code HarnessBuiltinTools} / {@code ProfileSubagentSupplier} / {@code ProjectMessage} /
- * {@code ErrorCodePrefix} 核实）：</p>
+ * {@code ProjectMessage} 核实；清单槽位取值集 2026-12-01 对照运行实例复核——#604 拆 run
+ * 尝试体旧机制后 executor/subagent 槽退役、#610 设计线退役后 designer 槽拆除，现存槽位
+ * 只有 main 一行）：</p>
  * <ul>
  *   <li>两端点均包 {@code ApiResponse<T>} 信封，按信封反序列化取 {@code .data()}：GET
- *       {@code /agent-tools} data 为<strong>裸 List</strong>（三槽位 main/executor/subagent
- *       有界——List 直出同形，不造分页）；PUT {@code /agent-tools/{toolName}} 回执为单工具行
+ *       {@code /agent-tools} data 为<strong>裸 List</strong>（当前只有 main 一行，有界——
+ *       List 直出同形，不造分页）；PUT {@code /agent-tools/{toolName}} 回执为单工具行
  *       （与清单嵌套行同形——provider 回执即该工具行）。</li>
- *   <li>槽位行（3 件）：{@code slot}（与技能槽位同键：main=主智能体／executor=run 执行体／
- *       subagent=子智能体）＋{@code slotName}＋{@code tools[]}。呈现序 provider 定死＝平台
- *       资产在前（骨架后增强，AgentTool 枚举声明序）、harness 内建在后——admin 原样保序。</li>
+ *   <li>槽位行（3 件）：{@code slot}（与技能槽位同键，取值集两座 main/executor——当前实行集
+ *       只有 main）＋{@code slotName}＋{@code tools[]}。呈现序 provider 定死＝平台资产
+ *       （{@code AgentTool} 枚举声明序：骨架后增强）——admin 原样保序。</li>
  *   <li>工具行（4 件）：{@code name}（注册名＝按名寻址键）＋{@code kind}（类别名<strong>字符串</strong>
  *       SKELETON／ENHANCEMENT／HARNESS_BUILTIN——开关判定正本，admin 不映射枚举）＋
  *       {@code enabled}（provider 原生 boolean <strong>恒在场</strong>：骨架/harness 内建恒
@@ -57,11 +58,10 @@ class AiplatformAgentToolClientContractTest {
     private static final String TOOL_NAME = "web_search";
 
     /**
-     * aiplatform GET /api/backoffice/agent-tools 的真实成功响应形状（三槽位代表面）：
-     * main 槽平台资产全八件（六骨架＋两增强——fetch_url 关态代表：在册但退出装配面）、
-     * executor 槽两骨架＋harness 内建呈现（main 只读面结构性无内建）、subagent 槽声明工具面
-     * （HARNESS_BUILTIN 恒 true、同一句声明描述）。行值全取 provider 源码实值（AgentTool
-     * 枚举名/描述、HarnessBuiltinTools 名单、SELF_TEST_TOOLS 哨兵 allowlist）。
+     * aiplatform GET /api/backoffice/agent-tools 的真实成功响应形状（现行单槽位代表面）：
+     * main 槽平台资产七件——五骨架（问答 ask_user、需求文档落盘 savePrd、列/读工作区文件、
+     * 查项目事实）恒挂载＋两增强（fetch_url 关态代表：在册但退出装配面、web_search 开）。
+     * 行值全取 provider 源码实值（AgentTool 枚举声明序/名/描述）。
      */
     private static final String INVENTORY_ENVELOPE = """
             {
@@ -76,8 +76,6 @@ class AiplatformAgentToolClientContractTest {
                      "description": "每轮一问的澄清工具（问答挂起的唯一起源——编排链路）"},
                     {"name": "savePrd", "kind": "SKELETON", "enabled": true,
                      "description": "PRD 产出/修订落盘＋业务登记（需求侧判定的观测面——编排链路）"},
-                    {"name": "saveBuildPlan", "kind": "SKELETON", "enabled": true,
-                     "description": "切片计划事实登记（生成编排的切片输入——编排链路）"},
                     {"name": "list_workspace_files", "kind": "SKELETON", "enabled": true,
                      "description": "工作区文件清单（答询查证只读件）"},
                     {"name": "read_workspace_file", "kind": "SKELETON", "enabled": true,
@@ -88,30 +86,6 @@ class AiplatformAgentToolClientContractTest {
                      "description": "读用户贴的 http/https 地址内容（外部资料，取数口安全底线兜底——增强可关）"},
                     {"name": "web_search", "kind": "ENHANCEMENT", "enabled": true,
                      "description": "自主搜索调研补缺口（增强可关——成本与滥用可控）"}
-                  ]
-                },
-                {
-                  "slot": "executor",
-                  "slotName": "run 执行体",
-                  "tools": [
-                    {"name": "finish_edit", "kind": "SKELETON", "enabled": true,
-                     "description": "更新收口结束工具（「要不要动系统」的判定面——编排链路）"},
-                    {"name": "update_plan", "kind": "SKELETON", "enabled": true,
-                     "description": "run 级步骤清单的全量快照（呈现面在部件映射表——编排链路）"},
-                    {"name": "read_file", "kind": "HARNESS_BUILTIN", "enabled": true,
-                     "description": "读取沙箱内文件内容"},
-                    {"name": "write_file", "kind": "HARNESS_BUILTIN", "enabled": true,
-                     "description": "向沙箱内写入文件"}
-                  ]
-                },
-                {
-                  "slot": "subagent",
-                  "slotName": "子智能体",
-                  "tools": [
-                    {"name": "read_file", "kind": "HARNESS_BUILTIN", "enabled": true,
-                     "description": "self-test 子智能体声明工具面（哨兵 allowlist 结构性收窄，只读交付代码＋跑测试＋报告写隔离根）"},
-                    {"name": "execute", "kind": "HARNESS_BUILTIN", "enabled": true,
-                     "description": "self-test 子智能体声明工具面（哨兵 allowlist 结构性收窄，只读交付代码＋跑测试＋报告写隔离根）"}
                   ]
                 }
               ],
@@ -183,7 +157,7 @@ class AiplatformAgentToolClientContractTest {
             }
             """;
 
-    // ========== 工具面清单（GET /agent-tools：三槽位裸 List + 嵌套工具行全绑定）==========
+    // ========== 工具面清单（GET /agent-tools：现行单槽位裸 List + 嵌套工具行全绑定）==========
 
     @Test
     void given_noParams_when_listToolSlots_then_wireUrlMirrorsProviderContract() {
@@ -193,59 +167,37 @@ class AiplatformAgentToolClientContractTest {
 
         appService.listToolSlots();
 
-        // 清单无路径参数无查询参数——根路径直出（三槽位有界 List，admin 不造分页不过滤）
+        // 清单无路径参数无查询参数——根路径直出（有界 List，admin 不造分页不过滤）
         assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/agent-tools");
     }
 
     @Test
-    void given_inventoryEnvelope_when_listToolSlots_then_threeSlotsWithKindsAndToggleStatesBound() {
+    void given_inventoryEnvelope_when_listToolSlots_then_mainSlotOnlyWithKindsAndToggleStatesBound() {
         var appService = AiplatformWireTestSupport.agentToolAppServiceWithStubTransport(
                 INVENTORY_ENVELOPE, new String[1], new String[1]);
 
         List<AiplatformAgentToolSlotResponse> slots = appService.listToolSlots();
 
-        // 信封正确拆开——data 为裸 List（三槽位有界，List 直出同形）；保序透传（呈现序
-        // provider 定死＝平台资产在前、harness 内建在后）
-        assertThat(slots).hasSize(3);
-        assertThat(slots.stream().map(AiplatformAgentToolSlotResponse::slot))
-                .containsExactly("main", "executor", "subagent");
+        // 信封正确拆开——data 为裸 List，保序透传（呈现序 provider 定死＝平台资产）。
+        // 槽位取值集两座 main/executor、当前实行集只有 main 一行：生成执行体不挂工具不进
+        // 清单，已拆的 subagent 槽不得回潮
+        assertThat(slots).hasSize(1);
+        assertThat(slots.get(0).slot()).isEqualTo("main");
         assertThat(slots.get(0).slotName()).isEqualTo("主智能体");
-        assertThat(slots.get(1).slotName()).isEqualTo("run 执行体");
-        assertThat(slots.get(2).slotName()).isEqualTo("子智能体");
 
-        // main 槽平台资产全八件（呈现序＝骨架后增强——AgentTool 枚举声明序原样保序）：
-        // 六骨架恒挂载＋两增强按运营配置生效态——fetch_url 关态代表（false＝在册但退出装配面）
-        List<AiplatformAgentToolResponse> mainTools = slots.get(0).tools();
-        assertThat(mainTools).hasSize(8);
-        assertThat(mainTools.stream().map(AiplatformAgentToolResponse::name)).containsExactly(
-                "ask_user", "savePrd", "saveBuildPlan", "list_workspace_files",
-                "read_workspace_file", "query_project_facts", "fetch_url", "web_search");
-        assertThat(mainTools.stream().map(AiplatformAgentToolResponse::kind))
-                .containsOnly("SKELETON", "ENHANCEMENT");
-        assertThat(mainTools.get(0).enabled()).isTrue();
-        assertThat(mainTools.get(0).description()).contains("澄清工具");
-        AiplatformAgentToolResponse fetchUrl = mainTools.get(6);
-        assertThat(fetchUrl.kind()).isEqualTo("ENHANCEMENT");
-        assertThat(fetchUrl.enabled()).isFalse();
-        assertThat(fetchUrl.description()).contains("增强可关");
-        AiplatformAgentToolResponse webSearch = mainTools.get(7);
-        assertThat(webSearch.enabled()).isTrue();
-
-        // executor 槽：两骨架＋harness 内建呈现口径（框架自带、不可开关——恒 true）；
-        // kind 为类别名字符串原样透传（admin 不映射枚举）
-        List<AiplatformAgentToolResponse> executorTools = slots.get(1).tools();
-        assertThat(executorTools).hasSize(4);
-        assertThat(executorTools.get(2).name()).isEqualTo("read_file");
-        assertThat(executorTools.get(2).kind()).isEqualTo("HARNESS_BUILTIN");
-        assertThat(executorTools.get(2).enabled()).isTrue();
-
-        // subagent 槽：声明工具面（self-test 哨兵 allowlist 同源引用——同一句声明描述）
-        List<AiplatformAgentToolResponse> subagentTools = slots.get(2).tools();
-        assertThat(subagentTools).hasSize(2);
-        assertThat(subagentTools.get(0).name()).isEqualTo("read_file");
-        assertThat(subagentTools.get(0).kind()).isEqualTo("HARNESS_BUILTIN");
-        assertThat(subagentTools.get(0).description()).contains("self-test 子智能体声明工具面");
-        assertThat(subagentTools.get(1).name()).isEqualTo("execute");
+        // main 槽平台资产七件（呈现序＝AgentTool 枚举声明序：骨架后增强）：五骨架恒挂载＋
+        // 两增强按运营配置生效态——fetch_url 关态代表（false＝在册但退出装配面）
+        List<AiplatformAgentToolResponse> tools = slots.get(0).tools();
+        assertThat(tools.stream().map(AiplatformAgentToolResponse::name)).containsExactly(
+                "ask_user", "savePrd", "list_workspace_files", "read_workspace_file",
+                "query_project_facts", "fetch_url", "web_search");
+        assertThat(tools.stream().map(AiplatformAgentToolResponse::kind)).containsExactly(
+                "SKELETON", "SKELETON", "SKELETON", "SKELETON", "SKELETON", "ENHANCEMENT", "ENHANCEMENT");
+        assertThat(tools.get(0).enabled()).isTrue();
+        assertThat(tools.get(0).description()).contains("澄清工具");
+        assertThat(tools.get(5).enabled()).isFalse();
+        assertThat(tools.get(5).description()).contains("增强可关");
+        assertThat(tools.get(6).enabled()).isTrue();
     }
 
     // ========== 增强工具开关（PUT /agent-tools/{toolName}：单字段命令体 + 回执同形清单行）==========

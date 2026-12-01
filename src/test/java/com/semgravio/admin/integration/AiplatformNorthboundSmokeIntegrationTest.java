@@ -66,7 +66,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * 103/70 不变——改名不改数）、#112 agent-configs 档位化与边缘点 B3——边缘
  * 调用点读/写/留痕三端点（87→90，58 码不变——edge 复用 agent-config:read/update 两码
  * 零新码；同票 routingStrongModelId 字段对与 modelId 档位键语义为纯字段/纯文档，计数只
- * 动三端点）、#124 沉淀草稿「数据标注」域——标注队列/详情/激活/拒绝/改标签五端点
+ * 动三端点——#141 对接 aiplatform #660 第 2 节②后字段面重设：读 13／写 4／留痕 12、
+ * 旧名 modelId 改 modelConfigKey，端点/码数仍不变）、#124 沉淀草稿「数据标注」域——标注队列/详情/激活/拒绝/改标签五端点
  * （90→95，58→62 码——aiplatform #464 采集层人审口，知识域第二面；队列/详情两读端点
  * 复用 read、三键各一码）、#61 冒烟四项之「域内全端点」就绪态）。
  *

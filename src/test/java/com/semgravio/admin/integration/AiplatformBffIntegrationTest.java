@@ -165,8 +165,8 @@ import com.cartisan.web.response.PageResponse;
  * 文件树/文件内容/文件包 + #104 合同域清单/详情/创建重建 + #105 合同域六态推进写口
  * advance/fail/withdraw/void/sign/record + #106 付款核验域计划详情/节点录入/核验/打回/
  * 凭证二进制 + #107 生产承接域详情/整组更新/推进/需用户补充 + #110 模型供应商域通道
- * CRUD/远端清单拉取/留痕 + #112 agent-configs 档位化与边缘点——routingStrongModelId
- * 字段对映射＋边缘调用点读/写/留痕）——mock {@link AiplatformClient}，
+ * CRUD/远端清单拉取/留痕 + 智能体配置域——读面 13 件/全量写 4 件/变更留痕 12 件
+ * wire→北向逐字段映射＋边缘调用点读/写/留痕）——mock {@link AiplatformClient}，
  * 验证 AppService 在 Spring 上下文
  * 中的完整接线（DI、query→wire 映射、wire→response DTO 映射、分页 1-based 透传、二进制载体
  * 保全、下游错误透传不映射）。
@@ -1695,163 +1695,121 @@ class AiplatformBffIntegrationTest {
                 });
     }
 
-    // ========== 智能体配置域＋边缘调用点（#112 B3）· routingStrongModelId 字段对映射 + edge 读/写/留痕映射 + 错误信封透传 ==========
+    // ========== 智能体配置域＋边缘调用点 · 读/写/留痕 wire→北向逐字段映射 + 错误信封透传 ==========
 
-    /** 智能体配置 wire 工厂：读面/回执共形——含路由强档三件（库覆盖 doubao-flagship、代码缺省 pro）＋#454 信号开关两枚（issue #123：文件面开/规模标签关）＋提速批次十五件（issue #122 覆盖行代表面）。 */
+    /**
+     * 智能体配置 wire 工厂：读面/回执共形——配置键有覆盖行、prompt 走枚举默认的代表面（未覆盖
+     * 即回落：生效 prompt＝默认预览，二者同值是 provider 语义使然）；布尔四件 false/true/false/
+     * true 交替（两枚覆盖标记、两枚工具开关任意两件互换即红）。
+     */
     private static AiplatformAgentConfigWireResponse agentConfigWire() {
         return new AiplatformAgentConfigWireResponse(
                 "main", "主智能体",
-                "你是英语学习助手的主智能体：先判意图，再编排执行体。", "pro",
-                true, true,
-                "你是主智能体。（枚举默认全文）", "flash",
-                true, false,
-                "doubao-flagship", true, "pro",
-                true, false,
-                true, false, true, false, true, false,
-                5, true, 3,
-                2, true, 3,
-                List.of("anti_mock", "parallel_tools"), true,
-                false,
+                "你是平台的主智能体……（枚举默认全文）", "pro",
+                false, true,
+                "你是平台的主智能体……（枚举默认全文）", "flash",
+                false, true,
                 "700200", "运营·技能管理员", LocalDateTime.of(2026, 11, 3, 9, 0, 0));
     }
 
-    /** 边缘调用点档位 wire 工厂（naming 有覆盖行代表面）：生效档位键＝库覆盖 pro、代码缺省 flash。 */
+    /** 边缘调用点配置 wire 工厂（refinement 有覆盖行代表面）：生效配置键＝库覆盖 pro、代码缺省 flash。 */
     private static AiplatformEdgeModelConfigWireResponse edgeModelConfigWire(
             String operatorId, String operatorName, LocalDateTime updatedAt) {
         return new AiplatformEdgeModelConfigWireResponse(
-                "naming", "项目取名",
+                "refinement", "候选经验提炼",
                 "pro", true, "flash",
                 operatorId, operatorName, updatedAt);
     }
 
     @Test
-    void given_agentConfigWireWithStrongTier_when_getConfig_then_thirtyThreeFacetsMirrored() {
+    void given_agentConfigWire_when_getConfig_then_thirteenFacetsMirrored() {
         when(aiplatformClient.getAgentConfig("main")).thenReturn(agentConfigWire());
 
         var config = agentConfigAppService.getConfig("main");
 
-        // wire → 北向逐字段（33 件）：路由强档三件（B3 忠实跟随）与 modelId 同范式——
-        // 生效值＝库覆盖 doubao-flagship、覆盖标记 true、代码缺省预览 pro（对照知来源）；
-        // #454 信号开关两枚（issue #123）——文件面开/规模标签关生效值镜像；
-        // 提速批次十五件（issue #122）——三闸生效值＋单会话/并行/注入/自决＋决策注入三键
-        // 生效值＋Overridden 标志＋defaultDecisionHint* 预览 3 全镜像
+        // wire → 北向逐字段（13 件）：字符串件两两互异——唯生效 prompt＝默认预览（未覆盖即
+        // 回落，provider 语义使然）；布尔四件 false/true/false/true 交替，任意两件互换即红
         assertThat(config.agentKey()).isEqualTo("main");
-        assertThat(config.modelId()).isEqualTo("pro");
-        assertThat(config.defaultModelId()).isEqualTo("flash");
-        assertThat(config.routingStrongModelId()).isEqualTo("doubao-flagship");
-        assertThat(config.routingStrongModelIdOverridden()).isTrue();
-        assertThat(config.defaultRoutingStrongModelId()).isEqualTo("pro");
-        assertThat(config.routingFileCountSignalEnabled()).isTrue();
-        assertThat(config.routingSizeLabelSignalEnabled()).isFalse();
-        assertThat(config.verificationPresenceGateEnabled()).isTrue();
-        assertThat(config.proofOfOutputGateEnabled()).isFalse();
-        assertThat(config.finalVerificationGateEnabled()).isTrue();
-        assertThat(config.singleSessionGenerationEnabled()).isFalse();
-        assertThat(config.parallelSliceMachineEnabled()).isTrue();
-        assertThat(config.decisionHintsEnabled()).isFalse();
-        assertThat(config.decisionHintErrorStreak()).isEqualTo(5);
-        assertThat(config.decisionHintErrorStreakOverridden()).isTrue();
-        assertThat(config.defaultDecisionHintErrorStreak()).isEqualTo(3);
-        assertThat(config.decisionHintStackCap()).isEqualTo(2);
-        assertThat(config.decisionHintStackCapOverridden()).isTrue();
-        assertThat(config.defaultDecisionHintStackCap()).isEqualTo(3);
-        assertThat(config.decisionHintDisabled()).containsExactly("anti_mock", "parallel_tools");
-        assertThat(config.decisionHintDisabledOverridden()).isTrue();
-        assertThat(config.verifySelfDecisionEnabled()).isFalse();
-        assertThat(config.fetchUrlEnabled()).isFalse();
+        assertThat(config.agentName()).isEqualTo("主智能体");
+        assertThat(config.systemPrompt()).isEqualTo("你是平台的主智能体……（枚举默认全文）");
+        assertThat(config.modelConfigKey()).isEqualTo("pro");
+        assertThat(config.systemPromptOverridden()).isFalse();
+        assertThat(config.modelConfigKeyOverridden()).isTrue();
+        assertThat(config.defaultSystemPrompt()).isEqualTo("你是平台的主智能体……（枚举默认全文）");
+        assertThat(config.defaultModelConfigKey()).isEqualTo("flash");
+        assertThat(config.webSearchEnabled()).isFalse();
+        assertThat(config.fetchUrlEnabled()).isTrue();
+        assertThat(config.operatorId()).isEqualTo("700200");
         assertThat(config.operatorName()).isEqualTo("运营·技能管理员");
+        assertThat(config.updatedAt()).isEqualTo(LocalDateTime.of(2026, 11, 3, 9, 0, 0));
     }
 
     @Test
-    void given_updateCommandWithStrongTier_when_updateConfig_then_wireCommandMirroredSeventeenFields() {
+    void given_updateCommand_when_updateConfig_then_wireCommandMirroredFourFields() {
         when(aiplatformClient.updateAgentConfig(eq("main"), any(AiplatformAgentConfigUpdateWireRequest.class)))
                 .thenReturn(agentConfigWire());
 
-        // 北向 17 字段（含路由强档、#454 信号开关两枚与提速批次十件）→ wire 17 字段逐字段
-        // 映射；缺省肢 null 透传（清空回落语义），档位键合法性（PRJ_074/075）与提速批次越界值
-        // （PRJ_081/082/083）归 provider 即时校验
+        // 北向 4 字段 → wire 4 字段逐字段映射；缺省肢 null 透传（开关缺省＝开、覆盖缺省＝
+        // 清空回落），配置键合法性（PRJ_074/075）归 provider 即时校验
         var receipt = agentConfigAppService.updateConfig("main",
-                new AiplatformAgentConfigUpdateCommand("新 prompt", "pro", true, false, "doubao-flagship",
-                        true, false,
-                        true, false, true, false, true, false, 5, 2,
-                        List.of("anti_mock", "parallel_tools"), false));
+                new AiplatformAgentConfigUpdateCommand("新 prompt", "pro", true, null));
 
         ArgumentCaptor<AiplatformAgentConfigUpdateWireRequest> captor =
                 ArgumentCaptor.forClass(AiplatformAgentConfigUpdateWireRequest.class);
         verify(aiplatformClient).updateAgentConfig(eq("main"), captor.capture());
         assertThat(captor.getValue()).isEqualTo(new AiplatformAgentConfigUpdateWireRequest(
-                "新 prompt", "pro", true, false, "doubao-flagship",
-                true, false,
-                true, false, true, false, true, false, 5, 2,
-                List.of("anti_mock", "parallel_tools"), false));
+                "新 prompt", "pro", true, null));
 
-        // 回执映射（与 GET 同形——强档三件、信号开关两枚与提速批次十五件随行）
-        assertThat(receipt.routingStrongModelId()).isEqualTo("doubao-flagship");
-        assertThat(receipt.defaultRoutingStrongModelId()).isEqualTo("pro");
-        assertThat(receipt.routingFileCountSignalEnabled()).isTrue();
-        assertThat(receipt.routingSizeLabelSignalEnabled()).isFalse();
-        assertThat(receipt.decisionHintErrorStreak()).isEqualTo(5);
-        assertThat(receipt.decisionHintStackCap()).isEqualTo(2);
-        assertThat(receipt.decisionHintDisabled()).containsExactly("anti_mock", "parallel_tools");
-        assertThat(receipt.verifySelfDecisionEnabled()).isFalse();
+        // 回执映射（与 GET 同形）
+        assertThat(receipt.modelConfigKey()).isEqualTo("pro");
+        assertThat(receipt.modelConfigKeyOverridden()).isTrue();
+        assertThat(receipt.defaultModelConfigKey()).isEqualTo("flash");
+        assertThat(receipt.fetchUrlEnabled()).isTrue();
     }
 
     @Test
-    void given_traceWireWithStrongTierPair_when_listTraces_then_oldNewStrongPairMirrored() {
+    void given_traceWires_when_listTraces_then_twelveFacetsMirrored() {
         when(aiplatformClient.listAgentConfigTraces("main")).thenReturn(List.of(
                 new AiplatformAgentConfigTraceWireResponse(
                         "3900000002222222",
-                        "首次覆盖 prompt 全文", "pro", true, false, "doubao-flagship",
-                        true, true,
-                        true, true, false, false, true, false,
-                        5, 2, "anti_mock,parallel_tools", false,
-                        null, null, true, true, null,
-                        false, false,
-                        false, false, false, true, false, true,
-                        null, null, null, true,
+                        "首次覆盖 prompt 全文", "pro", true, false,
+                        null, null, true, true,
                         "700200", "运营·技能管理员", LocalDateTime.of(2026, 11, 3, 9, 0, 0))));
 
         var traces = agentConfigAppService.listTraces("main");
 
-        // 留痕行映射（含强档、#454 信号开关四枚与提速批次二十件——issue #122/#123：读面
-        // 可改就必须可回滚）：old 快照＝回滚写回依据；首条＝清空提速批次变更（new 七开关
-        // 回落缺省态、两阈值/禁用集 null）＋清空信号开关（new false×2）
+        // 留痕行 wire → 北向逐字段（12 件）：old 快照＝回滚写回依据，new prompt/配置 null＝
+        // 本次清空回落（如实在场）
         assertThat(traces).hasSize(1);
-        assertThat(traces.get(0).oldModelId()).isEqualTo("pro");
-        assertThat(traces.get(0).oldRoutingStrongModelId()).isEqualTo("doubao-flagship");
-        assertThat(traces.get(0).oldRoutingFileCountSignalEnabled()).isTrue();
-        assertThat(traces.get(0).oldRoutingSizeLabelSignalEnabled()).isTrue();
-        assertThat(traces.get(0).newModelId()).isNull();
-        assertThat(traces.get(0).newRoutingStrongModelId()).isNull();
-        assertThat(traces.get(0).newRoutingFileCountSignalEnabled()).isFalse();
-        assertThat(traces.get(0).newRoutingSizeLabelSignalEnabled()).isFalse();
-        assertThat(traces.get(0).oldDecisionHintsEnabled()).isFalse();
-        assertThat(traces.get(0).oldDecisionHintErrorStreak()).isEqualTo(5);
-        assertThat(traces.get(0).oldDecisionHintStackCap()).isEqualTo(2);
-        assertThat(traces.get(0).oldDecisionHintDisabled()).isEqualTo("anti_mock,parallel_tools");
-        assertThat(traces.get(0).newVerificationPresenceGateEnabled()).isFalse();
-        assertThat(traces.get(0).newSingleSessionGenerationEnabled()).isTrue();
-        assertThat(traces.get(0).newParallelSliceMachineEnabled()).isFalse();
-        assertThat(traces.get(0).newDecisionHintsEnabled()).isTrue();
-        assertThat(traces.get(0).newDecisionHintErrorStreak()).isNull();
-        assertThat(traces.get(0).newDecisionHintStackCap()).isNull();
-        assertThat(traces.get(0).newDecisionHintDisabled()).isNull();
-        assertThat(traces.get(0).newVerifySelfDecisionEnabled()).isTrue();
+        var trace = traces.get(0);
+        assertThat(trace.id()).isEqualTo("3900000002222222");
+        assertThat(trace.oldSystemPrompt()).isEqualTo("首次覆盖 prompt 全文");
+        assertThat(trace.oldModelConfigKey()).isEqualTo("pro");
+        assertThat(trace.oldWebSearchEnabled()).isTrue();
+        assertThat(trace.oldFetchUrlEnabled()).isFalse();
+        assertThat(trace.newSystemPrompt()).isNull();
+        assertThat(trace.newModelConfigKey()).isNull();
+        assertThat(trace.newWebSearchEnabled()).isTrue();
+        assertThat(trace.newFetchUrlEnabled()).isTrue();
+        assertThat(trace.operatorId()).isEqualTo("700200");
+        assertThat(trace.operatorName()).isEqualTo("运营·技能管理员");
+        assertThat(trace.operatedAt()).isEqualTo(LocalDateTime.of(2026, 11, 3, 9, 0, 0));
     }
 
     @Test
     void given_edgeWires_when_getEdgeModelConfig_then_eightFacetsMirrored() {
-        when(aiplatformClient.getEdgeModelConfig("naming")).thenReturn(edgeModelConfigWire(
+        when(aiplatformClient.getEdgeModelConfig("refinement")).thenReturn(edgeModelConfigWire(
                 "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 1, 10, 15, 0)));
 
-        var config = agentConfigAppService.getEdgeModelConfig("naming");
+        var config = agentConfigAppService.getEdgeModelConfig("refinement");
 
-        // wire → 北向逐字段（8 件，值面仅档位键——字段名对齐三座面）；缺省档 flash＝AgentEdgePoint 定死
-        assertThat(config.agentKey()).isEqualTo("naming");
-        assertThat(config.agentName()).isEqualTo("项目取名");
-        assertThat(config.modelId()).isEqualTo("pro");
-        assertThat(config.modelIdOverridden()).isTrue();
-        assertThat(config.defaultModelId()).isEqualTo("flash");
+        // wire → 北向逐字段（8 件，值面仅配置键——字段名对齐两座面）；缺省配置 flash＝
+        // AgentEdgePoint 定死
+        assertThat(config.agentKey()).isEqualTo("refinement");
+        assertThat(config.agentName()).isEqualTo("候选经验提炼");
+        assertThat(config.modelConfigKey()).isEqualTo("pro");
+        assertThat(config.modelConfigKeyOverridden()).isTrue();
+        assertThat(config.defaultModelConfigKey()).isEqualTo("flash");
         assertThat(config.operatorId()).isEqualTo("700210");
         assertThat(config.operatorName()).isEqualTo("运营·智能体管理员");
         assertThat(config.updatedAt()).isEqualTo(LocalDateTime.of(2026, 11, 1, 10, 15, 0));
@@ -1859,80 +1817,68 @@ class AiplatformBffIntegrationTest {
 
     @Test
     void given_edgeUpdateCommand_when_updateEdgeModel_then_singleFieldWireCommandMirrored() {
-        when(aiplatformClient.updateEdgeModel(eq("naming"), any(AiplatformEdgeModelUpdateWireRequest.class)))
+        when(aiplatformClient.updateEdgeModel(eq("refinement"), any(AiplatformEdgeModelUpdateWireRequest.class)))
                 .thenReturn(edgeModelConfigWire(
                         "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 3, 9, 40, 0)));
 
-        // 北向单字段命令 → wire {modelId} 单字段（窄形拒绝误带——边缘点无 prompt/开关/路由
-        // 语义）；档位键即时校验（PRJ_074/075）归 provider 写用例
-        var receipt = agentConfigAppService.updateEdgeModel("naming",
+        // 北向单字段命令 → wire {modelConfigKey} 单字段（窄形拒绝误带——边缘点无 prompt/开关
+        // 语义）；配置键即时校验（PRJ_074/075）归 provider 写用例
+        var receipt = agentConfigAppService.updateEdgeModel("refinement",
                 new AiplatformEdgeModelUpdateCommand("pro"));
 
         ArgumentCaptor<AiplatformEdgeModelUpdateWireRequest> captor =
                 ArgumentCaptor.forClass(AiplatformEdgeModelUpdateWireRequest.class);
-        verify(aiplatformClient).updateEdgeModel(eq("naming"), captor.capture());
+        verify(aiplatformClient).updateEdgeModel(eq("refinement"), captor.capture());
         assertThat(captor.getValue()).isEqualTo(new AiplatformEdgeModelUpdateWireRequest("pro"));
 
         // 回执映射（与 GET 同形）
-        assertThat(receipt.modelId()).isEqualTo("pro");
-        assertThat(receipt.defaultModelId()).isEqualTo("flash");
+        assertThat(receipt.modelConfigKey()).isEqualTo("pro");
+        assertThat(receipt.modelConfigKeyOverridden()).isTrue();
+        assertThat(receipt.defaultModelConfigKey()).isEqualTo("flash");
     }
 
     @Test
-    void given_edgeTraceWires_when_listEdgeModelTraces_then_tierColumnChangesMirrored() {
-        when(aiplatformClient.listEdgeModelTraces("naming")).thenReturn(List.of(
+    void given_edgeTraceWires_when_listEdgeModelTraces_then_configColumnChangesMirrored() {
+        when(aiplatformClient.listEdgeModelTraces("refinement")).thenReturn(List.of(
                 new AiplatformAgentConfigTraceWireResponse(
                         "3900000003333333",
-                        null, "flash", true, true, null,
-                        false, false,
-                        false, false, false, true, false, true,
-                        null, null, null, true,
-                        null, "pro", true, true, null,
-                        false, false,
-                        false, false, false, true, false, true,
-                        null, null, null, true,
+                        null, "flash", true, true,
+                        null, "pro", true, true,
                         "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 1, 10, 15, 0))));
 
-        var traces = agentConfigAppService.listEdgeModelTraces("naming");
+        var traces = agentConfigAppService.listEdgeModelTraces("refinement");
 
-        // 边缘留痕与三座同形映射：只有档位列在动（升档 flash→pro），prompt/强档 null＝
-        // 边缘行结构性缺省态、开关恒 true；#454 信号开关四枚恒 false（issue #123——边缘写
-        // 把非档位覆盖列结构性归缺省）；提速批次二十件恒代码缺省态（issue #122）
+        // 边缘留痕与两座同形映射：只有配置列在动（flash→pro），prompt null、两开关恒 true＝
+        // 边缘行结构性缺省态（provider 边缘写把非配置覆盖列归缺省）
         assertThat(traces).hasSize(1);
-        assertThat(traces.get(0).oldModelId()).isEqualTo("flash");
-        assertThat(traces.get(0).newModelId()).isEqualTo("pro");
+        assertThat(traces.get(0).oldModelConfigKey()).isEqualTo("flash");
+        assertThat(traces.get(0).newModelConfigKey()).isEqualTo("pro");
         assertThat(traces.get(0).oldSystemPrompt()).isNull();
-        assertThat(traces.get(0).newRoutingStrongModelId()).isNull();
-        assertThat(traces.get(0).oldRoutingFileCountSignalEnabled()).isFalse();
-        assertThat(traces.get(0).oldRoutingSizeLabelSignalEnabled()).isFalse();
-        assertThat(traces.get(0).newRoutingFileCountSignalEnabled()).isFalse();
-        assertThat(traces.get(0).newRoutingSizeLabelSignalEnabled()).isFalse();
+        assertThat(traces.get(0).newSystemPrompt()).isNull();
         assertThat(traces.get(0).oldWebSearchEnabled()).isTrue();
-        assertThat(traces.get(0).oldVerificationPresenceGateEnabled()).isFalse();
-        assertThat(traces.get(0).oldSingleSessionGenerationEnabled()).isTrue();
-        assertThat(traces.get(0).oldDecisionHintsEnabled()).isTrue();
-        assertThat(traces.get(0).oldDecisionHintErrorStreak()).isNull();
-        assertThat(traces.get(0).oldDecisionHintDisabled()).isNull();
-        assertThat(traces.get(0).oldVerifySelfDecisionEnabled()).isTrue();
+        assertThat(traces.get(0).newWebSearchEnabled()).isTrue();
+        assertThat(traces.get(0).oldFetchUrlEnabled()).isTrue();
+        assertThat(traces.get(0).newFetchUrlEnabled()).isTrue();
+        assertThat(traces.get(0).operatorName()).isEqualTo("运营·智能体管理员");
     }
 
     @Test
     void given_prj064FromDownstream_when_getEdgeModelConfig_then_errorEnvelopePropagatedWithoutMapping() {
-        when(aiplatformClient.getEdgeModelConfig("summarize")).thenThrow(
+        when(aiplatformClient.getEdgeModelConfig("precheck")).thenThrow(
                 AiplatformUpstreamException.from(new OpenApiClientException(404,
-                        "{\"code\":4064,\"message\":\"边缘调用点不存在（档位配置面只有 naming/compaction/classification/precheck 四点）\","
+                        "{\"code\":4064,\"message\":\"边缘调用点不存在（配置面只有 naming/compaction/classification/refinement 四点）\","
                                 + "\"data\":null}")));
 
-        assertThatThrownBy(() -> agentConfigAppService.getEdgeModelConfig("summarize"))
+        assertThatThrownBy(() -> agentConfigAppService.getEdgeModelConfig("precheck"))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
                     var upstream = (AiplatformUpstreamException) e;
-                    // PRJ_064 → HTTP 404 + 数字业务码 4064（边缘面只有四点——edgeKey 透传
-                    // 不预校验，未知键归 provider 裁决）
+                    // PRJ_064 → HTTP 404 + 数字业务码 4064（边缘面只有四点——已退场的 precheck
+                    // 等未知键透传不预校验，归 provider 裁决）
                     assertThat(upstream.httpStatus()).isEqualTo(404);
                     assertThat(upstream.envelopeCode()).isEqualTo(4064);
-                    assertThat(upstream.getMessage())
-                            .isEqualTo("边缘调用点不存在（档位配置面只有 naming/compaction/classification/precheck 四点）");
+                    assertThat(upstream.getMessage()).isEqualTo(
+                            "边缘调用点不存在（配置面只有 naming/compaction/classification/refinement 四点）");
                 });
     }
 
