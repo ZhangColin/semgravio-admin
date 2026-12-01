@@ -834,109 +834,9 @@ final class AiplatformWireTestSupport {
     }
 
     /**
-     * 技能管理域<strong>指派双头预检</strong>版（#255，技能域第 16 端点，issue #90）——预检
-     * 走 {@code post}（带命令体 {@code {skillIds}}——复用指派整包替换命令，与 PUT 同形），
-     * 按真实 {@code TypeReference} 反序列化；post 把命令体序列化进 wireBodySink（出站 JSON
-     * 形状断言——skillIds 为 List&lt;String&gt; 无特殊口径，boot 默认 mapper 即生产口径）。
-     * 仅 {@code post} 一口触达（预检无读面副作用）。
-     */
-    static AiplatformSkillAppService skillPrecheckAppServiceWithStubTransport(
-            String envelopeBody, String[] wireUrlSink, String[] wireBodySink) {
-        ObjectMapper mapper = bootDefaultMapper();
-        OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, mapper) {
-            @Override
-            public <T> T post(String url, Object body, TypeReference<T> typeReference) {
-                wireUrlSink[0] = url;
-                try {
-                    wireBodySink[0] = body == null ? null : mapper.writeValueAsString(body);
-                    return mapper.readValue(envelopeBody, typeReference);
-                } catch (Exception e) {
-                    throw new RuntimeException(e);
-                }
-            }
-        };
-        return new AiplatformSkillAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
-    }
-
-    /**
-     * 技能管理域指派双头预检版 {@link #skillAppServiceWithErrorTransport}——{@code post}
-     * 始终抛 {@link OpenApiClientException}（框架对 ≥400 的行为复刻：预检错误族
-     * SKL_001/010/011 与读口错误信封同形）。
-     */
-    static AiplatformSkillAppService skillPrecheckAppServiceWithErrorTransport(
-            int statusCode, String errorBody, String[] wireUrlSink) {
-        OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, bootDefaultMapper()) {
-            @Override
-            public <T> T post(String url, Object body, TypeReference<T> typeReference) {
-                wireUrlSink[0] = url;
-                throw new OpenApiClientException(statusCode, errorBody);
-            }
-        };
-        return new AiplatformSkillAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
-    }
-
-    /**
-     * 技能管理域<strong>草稿审核面</strong>版（#258 自产线，issue #92）——在途清单/详情两读口
-     * 走 {@code get}、晋升走 {@code post}（<strong>无命令体</strong>——null body 发空 body，
-     * 同启停先例）、拒绝走 {@code post}（带命令体 {@code {reason}}），均按真实
-     * {@code TypeReference} 反序列化；post 把命令体序列化进 wireBodySink（null body 原样记
-     * null——钉死晋升无请求体契约；reason 为 String 无特殊口径，boot 默认 mapper 即生产口径）。
-     */
-    static AiplatformSkillAppService skillDraftAppServiceWithStubTransport(
-            String envelopeBody, String[] wireUrlSink, String[] wireBodySink) {
-        ObjectMapper mapper = bootDefaultMapper();
-        OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, mapper) {
-            @Override
-            public <T> T get(String url, TypeReference<T> typeReference) {
-                wireUrlSink[0] = url;
-                try {
-                    return mapper.readValue(envelopeBody, typeReference);
-                } catch (Exception e) {
-                    throw new RuntimeException(e);
-                }
-            }
-
-            @Override
-            public <T> T post(String url, Object body, TypeReference<T> typeReference) {
-                wireUrlSink[0] = url;
-                try {
-                    wireBodySink[0] = body == null ? null : mapper.writeValueAsString(body);
-                    return mapper.readValue(envelopeBody, typeReference);
-                } catch (Exception e) {
-                    throw new RuntimeException(e);
-                }
-            }
-        };
-        return new AiplatformSkillAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
-    }
-
-    /**
-     * 技能管理域草稿审核面版 {@link #skillAppServiceWithErrorTransport}——{@code get} 与
-     * {@code post} 都始终抛 {@code OpenApiClientException}（框架对 ≥400 的行为复刻：草稿
-     * 错误族 SKL_009/015/016/017/018 与读口错误信封同形）。
-     */
-    static AiplatformSkillAppService skillDraftAppServiceWithErrorTransport(
-            int statusCode, String errorBody, String[] wireUrlSink) {
-        OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, bootDefaultMapper()) {
-            @Override
-            public <T> T get(String url, TypeReference<T> typeReference) {
-                wireUrlSink[0] = url;
-                throw new OpenApiClientException(statusCode, errorBody);
-            }
-
-            @Override
-            public <T> T post(String url, Object body, TypeReference<T> typeReference) {
-                wireUrlSink[0] = url;
-                throw new OpenApiClientException(statusCode, errorBody);
-            }
-        };
-        return new AiplatformSkillAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
-    }
-
-    /**
-     * 沉淀草稿「数据标注」域版 {@link #skillDraftAppServiceWithStubTransport}（issue #124，
-     * aiplatform #464）——标注队列/详情两读口走 {@code get}、激活走 {@code post}
-     * （<strong>无命令体</strong>——null body 发空 body，同晋升先例）、拒绝/改标签走
+     * 沉淀草稿「数据标注」域版的 get＋post 双口 stub 传输（issue #124，aiplatform #464；形制
+     * 同技能域各版——原技能草稿面版随 #140 退役删除）——标注队列/详情两读口走 {@code get}、激活走
+     * {@code post}（<strong>无命令体</strong>——null body 发空 body，同启停先例）、拒绝/改标签走
      * {@code post}（带单字段命令体 {@code {reason}}／{@code {kind}}），均按真实
      * {@code TypeReference} 反序列化；post 把命令体序列化进 wireBodySink（null body
      * 原样记 null——钉死激活无请求体契约）。
@@ -970,7 +870,7 @@ final class AiplatformWireTestSupport {
     }
 
     /**
-     * 沉淀草稿「数据标注」域版 {@link #skillDraftAppServiceWithErrorTransport}（issue #124）
+     * 沉淀草稿「数据标注」域版的 get＋post 双口错误传输（issue #124）
      * ——{@code get} 与 {@code post} 都始终抛 {@code OpenApiClientException}（框架对 ≥400
      * 的行为复刻：KNW_006/008/009/010/011/012 错误族与读口错误信封同形）。
      */

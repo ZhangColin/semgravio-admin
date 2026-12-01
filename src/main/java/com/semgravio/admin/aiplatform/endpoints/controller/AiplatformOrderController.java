@@ -8,7 +8,6 @@ import com.semgravio.admin.aiplatform.application.dto.command.AiplatformOrderCan
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformOrderQuoteCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformOrderScopeCommand;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformOrderQuery;
-import com.semgravio.admin.aiplatform.application.dto.response.AiplatformDesignPackageResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformOrderDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformOrderResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformOrderSummaryResponse;
@@ -35,9 +34,9 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * AI 平台订单控制器——BFF 读路径（清单/详情/源码包，issue #64）＋写路径四操作
  * （报价/改价、范围录入、运营取消、重试归档——前三者 issue #70、scope issue #108）＋
- * 设计面增量（交付物类型字段对＋设计资产包取件端点，issue #96 镜像 provider #297/#298，
- * #95 设计能力线 T1）＋V37 双版本引用/范围文本三段字段镜像与四态语义重对位
- * （issue #108，spec #102 A 批 A5——provider #335/#336/#338）。
+ * 交付物类型字段对（issue #96 镜像 provider #297/#298，#95 设计能力线 T1——设计资产包取件
+ * 端点已随设计线整条退役拆除，#140 对接 aiplatform #611）＋V37 双版本引用/范围文本三段字段
+ * 镜像与四态语义重对位（issue #108，spec #102 A 批 A5——provider #335/#336/#338）。
  *
  * <p>北向 {@code /api/admin/aiplatform/orders/**} 逐字镜像 aiplatform
  * {@code /api/backoffice/orders/**}（#155/#156/#29/#157/#158 已冻结）——查询参数名、缺省值、
@@ -102,9 +101,9 @@ public class AiplatformOrderController {
                     + "数值但未知的 code 由 provider 裁决 400 ORD_010（数字业务码 5010）透传。"
                     + "行带 ownerDisplayName（下单账号缺档为 null）＋交付物类型字段对"
                     + " deliverableType/deliverableTypeName（#96：1=设计 2=系统 3=系统＋设计，"
-                    + "下单冻结自项目终点类型此后不随项目变更——清单加类型列、下载按钮按类型"
-                    + "二选一：设计面走 /{id}/design-package、系统单走 /{id}/source-package；"
-                    + "无类型筛选维度（设计单量小，裁决已备案））。")
+                    + "下单冻结自项目终点类型此后不随项目变更——清单加类型列、交付物取件走"
+                    + " /{id}/source-package（设计资产包取件端点已随设计线退役，#140）；"
+                    + "无类型筛选维度（裁决已备案））。")
     public ApiResponse<PageResponse<AiplatformOrderSummaryResponse>> orders(
             @RequestParam(required = false) List<Integer> status,
             @RequestParam(required = false)
@@ -132,8 +131,9 @@ public class AiplatformOrderController {
                     + "节点全部到账双门禁判定落定，paidAt 即落定刻〕、<strong>4=已归档即后台人工终局"
                     + "</strong>〔交付完成、尾款核验后不再自动——归档触发只剩 retry-archive 后台口〕）、"
                     + "交付物类型（deliverableType/deliverableTypeName，"
-                    + "#96：1=设计 2=系统 3=系统＋设计——下单冻结自项目终点类型，设计单 PRD 快照"
-                    + "即含设计物清单章）、双版本引用（prdVersionNo/demoVersionNo——#335 随单冻结"
+                    + "#96：1=设计 2=系统 3=系统＋设计——下单冻结自项目终点类型；设计资产包"
+                    + "取件端点已随设计线退役 #140，交付物取件走 /{id}/source-package）、"
+                    + "双版本引用（prdVersionNo/demoVersionNo——#335 随单冻结"
                     + "的已确认 PRD/Demo 版本号，遗留单 null；#120 详情读面增补对接 aiplatform #391，"
                     + "provider 发版前窗口 null 如实呈现）、金额+最新备注、范围文本三段（scopeDeliverables/"
                     + "scopeAcceptance/scopeTimeline——#108：scope 工作副本现值，范围录入端点的"
@@ -158,34 +158,6 @@ public class AiplatformOrderController {
                     + "订单不存在 404 ORD_001（数字业务码 5001）；打包失败 500 WSP_002。")
     public ResponseEntity<byte[]> sourcePackage(@PathVariable String id) {
         AiplatformSourcePackageResponse pkg = orderAppService.getSourcePackage(id);
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_TYPE, pkg.contentType())
-                .header(HttpHeaders.CONTENT_DISPOSITION, pkg.contentDisposition())
-                .body(pkg.content());
-    }
-
-    // 不挂 @ErrorCodes 同上：ORD_016/PRJ_051 等码以 description 文档化（忠实透传、零加戏）
-    @GetMapping("/{id}/design-package")
-    @RequireAuth
-    @RequirePermission(
-            value = "admin:aiplatform:order:read",
-            name = "AI 平台 / 订单查看",
-            scope = AdminScopes.ADMIN
-    )
-    @Operation(summary = "订单设计资产包（tar.gz 二进制流，下单冻结件直取，无 ApiResponse 信封）——透传 aiplatform",
-            description = "设计面交付取件（#96 镜像 provider #298，对偶源码包端点）：直取该单下单冻结时"
-                    + "物化的设计资产包（选件式 tar：选定稿自包含形态＋DESIGN.md 设计规范＋帧衍生资产，"
-                    + "落选稿不入；系统＋设计单＝统一部件容器）。交付物包按单定格——交付时拿到冻结时的"
-                    + "样子，此后改稿/再定稿不漂移（区别于源码包的实时打包）。<strong>不按支付态门控</strong>："
-                    + "后台是交付与排障面，用户支付门只盖用户面（未支付/已取消照取；取消残留不清理＝"
-                    + "本端点正本）。Content-Type=application/gzip + Content-Disposition 文件名均取"
-                    + " provider 原值透传。守卫序＝订单存在 → 交付物类型 → 冻结件读取：订单不存在"
-                    + "（含畸形 id）404 ORD_001（数字业务码 5001）；系统单交付物不含设计资产包 404"
-                    + " ORD_016（5016，如实——交付物是源码包）；冻结件缺失 404 <strong>PRJ_051</strong>"
-                    + "（4051，跨域码原样透传——不以空产物顶替）；读取失败 500 WSP_002（1002）。"
-                    + "权限复用 order:read（对偶 source-package 同码）。")
-    public ResponseEntity<byte[]> designPackage(@PathVariable String id) {
-        AiplatformDesignPackageResponse pkg = orderAppService.getDesignPackage(id);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_TYPE, pkg.contentType())
                 .header(HttpHeaders.CONTENT_DISPOSITION, pkg.contentDisposition())

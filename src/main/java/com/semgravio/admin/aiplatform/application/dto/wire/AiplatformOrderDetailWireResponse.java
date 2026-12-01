@@ -40,8 +40,8 @@ public record AiplatformOrderDetailWireResponse(
 
         /**
          * 交付物类型（1=设计 2=系统 3=系统＋设计；#297 下单冻结自项目终点类型，此后不随项目
-         * 变更——设计单快照即含设计物清单章、取件走 /{id}/design-package）。Integer code 直通
-         * 不建 typed enum（provider 枚举非本应用领域枚举，对齐 tokenKind 先例）。
+         * 变更——交付物取件走 /{id}/source-package；设计资产包取件端点已随设计线退役 #140）。
+         * Integer code 直通不建 typed enum（provider 枚举非本应用领域枚举，对齐 tokenKind 先例）。
          */
         Integer deliverableType,
 

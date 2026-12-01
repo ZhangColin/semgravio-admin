@@ -95,11 +95,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPriceEntryW
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPrdWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillAssignWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillDetailWireResponse;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillDraftDetailWireResponse;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillDraftRejectWireRequest;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillDraftSummaryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillInstallWireRequest;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillPrecheckWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillSummaryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillUpdateTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillUpdateWireRequest;
@@ -193,14 +189,11 @@ import cn.dev33.satoken.config.SaTokenConfig;
  * （{@code price-entry:reprice|deactivate}）+ 知识素材三独立写码
  * （{@code material:disable|enable|delete}）+ 技能六独立写码
  * （{@code skill:install|disable|enable|uninstall|assign|update}——指派读面/更新留痕读面复用 read、
- * 写面独立 assign/update；指派双头预检<strong>复用 assign</strong>（#90：预检触发模型调用有成本，
- * 只读角色不得调用——read≠assign 两码不串；超管 bypass 与其他技能域端点一致，框架级测试钉住））
+ * 写面独立 assign/update；原指派双头预检复用 assign（#90）——随预检端点退役拆除（#140），assign 码留指派 PUT 专用）
  * + 智能体配置独立写码
  * （{@code agent-config:update}——读面/留痕读面复用 read，高敏感独立授权面；#112 B3
  * 边缘调用点三端点复用两码零新码——edge 读面/留痕读面同 read、edge 写面同 update）+ 工具面两码
- * （{@code agent-tool:read|toggle}——清单读面与开关写面分权）+ 草稿审核面三码
- * （{@code skill-draft:read|promote|reject}——issue #92：两读端点复用 read、promote/reject
- * 各一码，读写不串、两写码互不串——晋升权与拒绝权独立授受）+ 模型供应商域四码
+ * （{@code agent-tool:read|toggle}——清单读面与开关写面分权）+ 模型供应商域四码
  * （{@code model-provider:read|create|update|delete}——#110 B1：清单/单行/远端清单拉取/
  * 留痕四读端点复用 read〔remote-models 只读探测不动库、traces 留痕读面〕、三写口各一码，
  * 读写不串、三写码互不串）+ 模型配置域四码
@@ -266,7 +259,6 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String ORDERS_ENDPOINT = "/api/admin/aiplatform/orders";
     private static final String ORDER_DETAIL_ENDPOINT = ORDERS_ENDPOINT + "/" + ORDER_ID;
     private static final String SOURCE_PACKAGE_ENDPOINT = ORDER_DETAIL_ENDPOINT + "/source-package";
-    private static final String DESIGN_PACKAGE_ENDPOINT = ORDER_DETAIL_ENDPOINT + "/design-package";
     private static final String ORDER_QUOTE_PERMISSION = "admin:aiplatform:order:quote";
     private static final String ORDER_CANCEL_PERMISSION = "admin:aiplatform:order:cancel";
     private static final String ORDER_RETRY_ARCHIVE_PERMISSION = "admin:aiplatform:order:retry-archive";
@@ -387,7 +379,6 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String SLOT_ASSIGNMENTS_ENDPOINT = SKILLS_ENDPOINT + "/assignments/" + SLOT_KEY;
     private static final String SLOT_ASSIGN_BODY =
             "{\"skillIds\":[\"3852300001111111\",\"3852300003333333\"]}";
-    private static final String SLOT_PRECHECK_ENDPOINT = SLOT_ASSIGNMENTS_ENDPOINT + "/precheck";
     private static final String SKILL_UPDATE_PERMISSION = "admin:aiplatform:skill:update";
     private static final String SKILL_UPDATE_ENDPOINT = SKILLS_ENDPOINT + "/update";
     private static final String SKILL_UPDATE_TRACES_ENDPOINT = SKILLS_ENDPOINT + "/update-traces";
@@ -422,17 +413,6 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String AGENT_TOOLS_ENDPOINT = "/api/admin/aiplatform/agent-tools";
     private static final String AGENT_TOOL_TOGGLE_ENDPOINT = AGENT_TOOLS_ENDPOINT + "/" + TOOL_NAME;
     private static final String AGENT_TOOL_TOGGLE_BODY = "{\"enabled\":false}";
-    private static final String SKILL_DRAFT_READ_PERMISSION = "admin:aiplatform:skill-draft:read";
-    private static final String SKILL_DRAFT_PROMOTE_PERMISSION = "admin:aiplatform:skill-draft:promote";
-    private static final String SKILL_DRAFT_REJECT_PERMISSION = "admin:aiplatform:skill-draft:reject";
-    /** 草稿 TSID 十进制串柄（透传不解析不预校验——畸形/未寻址由 provider 判 404 SKL_015）。 */
-    private static final String DRAFT_ID = "3852400001111111";
-    private static final String SKILL_DRAFTS_ENDPOINT = SKILLS_ENDPOINT + "/drafts";
-    private static final String SKILL_DRAFT_DETAIL_ENDPOINT = SKILL_DRAFTS_ENDPOINT + "/" + DRAFT_ID;
-    private static final String SKILL_DRAFT_PROMOTE_ENDPOINT = SKILL_DRAFT_DETAIL_ENDPOINT + "/promote";
-    private static final String SKILL_DRAFT_REJECT_ENDPOINT = SKILL_DRAFT_DETAIL_ENDPOINT + "/reject";
-    private static final String SKILL_DRAFT_REJECT_BODY =
-            "{\"reason\":\"正文与现有技能 prd-writing 方法论重叠，解消方向不明\"}";
     // 付款核验域（#106 A3——aiplatform 付款计划承接，与既有支付服务 BFF 上下文无关勿混读）
     private static final String PAYMENT_READ_PERMISSION = "admin:aiplatform:payment:read";
     private static final String PAYMENT_UPDATE_PLAN_PERMISSION = "admin:aiplatform:payment:update-plan";
@@ -582,8 +562,6 @@ class AiplatformRbacEnforcementIntegrationTest {
     private String usernameWithSkillUpdate;
     private String usernameWithAgentConfigUpdate;
     private String usernameWithAgentToolToggle;
-    private String usernameWithSkillDraftWrite;
-    private String usernameWithDraftPromoteOnly;
     private String usernameWithContractCreate;
     private String usernameWithContractWrite;
     private String usernameWithAdvanceOnly;
@@ -624,8 +602,6 @@ class AiplatformRbacEnforcementIntegrationTest {
     private String agentConfigUpdateUserNickname;
     private Long agentToolToggleUserId;
     private String agentToolToggleUserNickname;
-    private Long skillDraftWriteUserId;
-    private String skillDraftWriteUserNickname;
     private Long contractCreateUserId;
     private String contractCreateUserNickname;
     private Long contractWriteUserId;
@@ -686,8 +662,6 @@ class AiplatformRbacEnforcementIntegrationTest {
         usernameWithSkillUpdate = "aiplasupn" + suffix;
         usernameWithAgentConfigUpdate = "aiplaacup" + suffix;
         usernameWithAgentToolToggle = "aiplaatog" + suffix;
-        usernameWithSkillDraftWrite = "aiplasdwpr" + suffix;
-        usernameWithDraftPromoteOnly = "aiplasdpo" + suffix;
         usernameWithContractCreate = "aiplaccpr" + suffix;
         usernameWithContractWrite = "aiplacwpr" + suffix;
         usernameWithAdvanceOnly = "aiplaadvo" + suffix;
@@ -714,7 +688,7 @@ class AiplatformRbacEnforcementIntegrationTest {
                         PROJECT_READ_PERMISSION, WORKSPACE_READ_PERMISSION, COST_READ_PERMISSION,
                         PRICE_ENTRY_READ_PERMISSION, MATERIAL_READ_PERMISSION, SKILL_READ_PERMISSION,
                         AGENT_CONFIG_READ_PERMISSION, AGENT_TOOL_READ_PERMISSION,
-                        SKILL_DRAFT_READ_PERMISSION, CONTRACT_READ_PERMISSION,
+                        CONTRACT_READ_PERMISSION,
                         PAYMENT_READ_PERMISSION, PRODUCTION_READ_PERMISSION,
                         MODEL_PROVIDER_READ_PERMISSION, MODEL_CONFIG_READ_PERMISSION,
                         SEDIMENT_DRAFT_READ_PERMISSION, RESOURCE_READ_PERMISSION,
@@ -908,31 +882,6 @@ class AiplatformRbacEnforcementIntegrationTest {
                 new CreateAdminUserCommand(usernameWithAgentToolToggle, PASSWORD,
                         agentToolToggleUserNickname, null, null, null));
         userAppService.assignRoles(agentToolToggleUserId, new AssignRolesCommand(List.of(agentToolToggleRoleId)));
-
-        // 草稿两写码专用运营（promote+reject，无读码）——钉死 skill-draft 读写不串（issue #92）；
-        // 操作者透传断言用其 id/昵称（provider 晋升/拒绝必留痕、缺头必拦 SKL_009）
-        Long skillDraftWriteRoleId = roleAppService.create(
-                new CreateRoleCommand("AI平台草稿审核写操作_" + suffix, "AIPLASDWR_" + suffix,
-                        "AI 平台技能草稿晋升 + 拒绝权限", 106, null));
-        roleAppService.assignPermissions(skillDraftWriteRoleId, new AssignPermissionsCommand(List.of(
-                SKILL_DRAFT_PROMOTE_PERMISSION, SKILL_DRAFT_REJECT_PERMISSION)));
-        skillDraftWriteUserNickname = "技能审核员_" + suffix;
-        skillDraftWriteUserId = userAppService.create(
-                new CreateAdminUserCommand(usernameWithSkillDraftWrite, PASSWORD,
-                        skillDraftWriteUserNickname, null, null, null));
-        userAppService.assignRoles(skillDraftWriteUserId, new AssignRolesCommand(List.of(skillDraftWriteRoleId)));
-
-        // 仅 promote 单写码——钉死两写码彼此独立（spec #91：晋升权与拒绝权独立授受——
-        // 有采纳权而无否决权，反之亦然）
-        Long draftPromoteOnlyRoleId = roleAppService.create(
-                new CreateRoleCommand("AI平台草稿晋升_" + suffix, "AIPLASDPO_" + suffix,
-                        "AI 平台技能草稿仅晋升权限", 107, null));
-        roleAppService.assignPermissions(draftPromoteOnlyRoleId,
-                new AssignPermissionsCommand(List.of(SKILL_DRAFT_PROMOTE_PERMISSION)));
-        Long draftPromoteOnlyUserId = userAppService.create(
-                new CreateAdminUserCommand(usernameWithDraftPromoteOnly, PASSWORD,
-                        "草稿晋升专员_" + suffix, null, null, null));
-        userAppService.assignRoles(draftPromoteOnlyUserId, new AssignRolesCommand(List.of(draftPromoteOnlyRoleId)));
 
         // 合同创建重建专用运营（contract:create 单写码，无读码——读写分权，spec #102 A 批）
         // ——操作者透传断言用其 id/昵称（provider 合同动作操作者必填、缺头 ORD_035 拒）
@@ -1199,13 +1148,6 @@ class AiplatformRbacEnforcementIntegrationTest {
                         "Content-Disposition", List.of("attachment; filename=\"" + ORDER_ID + "-source.tar.gz\"")),
                         (a, b) -> true),
                 new byte[] {(byte) 0x1f, (byte) 0x8b, 0x08, 0x00, (byte) 0xff, 0x41, 0x00}));
-        // 设计资产包 mock（#96 T1）：对偶源码包——design 后缀冻结件（不按支付态门控，交付裁决归 provider）
-        when(aiplatformClient.downloadDesignPackage(eq(ORDER_ID))).thenReturn(new BinaryResponse(200,
-                java.net.http.HttpHeaders.of(Map.of(
-                        "Content-Type", List.of("application/gzip"),
-                        "Content-Disposition", List.of("attachment; filename=\"" + ORDER_ID + "-design.tar.gz\"")),
-                        (a, b) -> true),
-                new byte[] {(byte) 0x1f, (byte) 0x8b, 0x08, 0x00, (byte) 0xff, 0x41, 0x00}));
         // 合同域 mock（#104 A1）：清单行（签署进行中——六态代表位）+ 详情三段（全字段/PRD 全文/
         // 留痕一行）——读口两 stub
         when(aiplatformClient.listContracts(any(), anyInt(), anyInt())).thenReturn(new PageResponse<>(
@@ -1236,18 +1178,16 @@ class AiplatformRbacEnforcementIntegrationTest {
                 new AiplatformProjectDetailWireResponse.CostSummary(Map.of("CNY", new BigDecimal("12.3456")), true)));
         when(aiplatformClient.getConversation(eq(PROJECT_ID))).thenReturn(List.of(
                 new AiplatformConversationEntryWireResponse(
-                        90001L, 1, "用户发言", null, null, null, "首页加一个轮播图",
-                        null, null, null, null, false, LocalDateTime.of(2026, 9, 12, 10, 0, 0)),
+                        90001L, 1, "用户发言", null, "首页加一个轮播图",
+                        null, null, null, null, null, false, LocalDateTime.of(2026, 9, 12, 10, 0, 0)),
                 new AiplatformConversationEntryWireResponse(
-                        90003L, 5, "收尾卡", null, null, "run-abc123", null,
-                        null, Map.of("runId", "run-abc123", "commitHash", VERSION_HASH), null, null, false,
-                        LocalDateTime.of(2026, 9, 12, 11, 30, 0)),
+                        90002L, 3, "问答卡", null, null,
+                        Map.of("questionId", "q-77"), 1, null, null, null, false,
+                        LocalDateTime.of(2026, 9, 12, 10, 1, 0)),
                 new AiplatformConversationEntryWireResponse(
-                        90005L, 5, "收尾卡", 2, "设计会话", "run-d1", null,
-                        null, Map.of("summary", "完成设计物：活动海报", "drafts",
-                                List.of(Map.of("item", "活动海报", "media", "image", "path", "/design/poster.png"))),
-                        null, null, false,
-                        LocalDateTime.of(2026, 9, 12, 12, 30, 0))));
+                        90003L, 5, "收尾卡", "run-abc123", null,
+                        null, null, Map.of("runId", "run-abc123", "commitHash", VERSION_HASH), null, null, false,
+                        LocalDateTime.of(2026, 9, 12, 11, 30, 0))));
         when(aiplatformClient.getPrd(eq(PROJECT_ID))).thenReturn(new AiplatformPrdWireResponse(
                 PROJECT_ID, "# PRD\n\n做一个英语学习助手……", Instant.parse("2026-09-12T08:30:00Z")));
         when(aiplatformClient.listVersions(eq(PROJECT_ID))).thenReturn(List.of(new AiplatformVersionWireResponse(
@@ -1696,15 +1636,6 @@ class AiplatformRbacEnforcementIntegrationTest {
         }).when(aiplatformClient).assignSlot(eq(SLOT_KEY), any(AiplatformSkillAssignWireRequest.class));
         // 指派双头预检 mock（issue #90，aiplatform #255 技能域第 16 端点）：回执＝两态纪律载体
         // （executed=true＋hints 非空＝发现重叠代表面——首条四字段俱全、次条 null 容差）；预检
-        // 只读不留痕（无操作者头要求——不抓 RequestContext，区别于 PUT 指派）
-        when(aiplatformClient.precheckSlot(eq(SLOT_KEY), any(AiplatformSkillAssignWireRequest.class)))
-                .thenReturn(new AiplatformSkillPrecheckWireResponse(true, List.of(
-                        new AiplatformSkillPrecheckWireResponse.PrecheckHint(
-                                List.of("报告生成"), "工作协议",
-                                "都在 PRD 产出环节做结构化写作，方法论高度重叠",
-                                "二选一或收窄 description"),
-                        new AiplatformSkillPrecheckWireResponse.PrecheckHint(
-                                List.of("web-research", "site-fetch"), null, null, "可不指派其一"))));
         // 显式更新＋留痕读面 mock（issue #83，aiplatform #250 技能线 T4）：更新回执＝
         // from/to 版本＋被移除技能名＋终态行集（远端已前进代表面）；POST 抓取 RequestContext
         // （操作者透传契约证据，provider 显式动作必留痕、缺头必拦 SKL_009，断言必带）
@@ -1831,52 +1762,6 @@ class AiplatformRbacEnforcementIntegrationTest {
             return new AiplatformAgentToolWireResponse(TOOL_NAME, "ENHANCEMENT", false,
                     "自主搜索调研补缺口（增强可关——成本与滥用可控）");
         }).when(aiplatformClient).toggleAgentTool(eq(TOOL_NAME), any(AiplatformAgentToolToggleWireRequest.class));
-        // 草稿审核面 mock（issue #92，aiplatform #258 自产线）：在途清单两行（跨项目血统三件
-        // ＋扫描判定，时间倒序）/ 详情＝在途态（findings untyped map 代表面＋终态留痕四 null）；
-        // promote/reject 抓取 RequestContext（操作者透传契约证据，provider 两写口必留痕、缺头
-        // 必拦 SKL_009，断言必带）——promote 回执＝技能库清单行（自产 self/self）、reject 回执＝
-        // 终态草稿详情（留痕直读）
-        when(aiplatformClient.listSkillDrafts()).thenReturn(List.of(
-                new AiplatformSkillDraftSummaryWireResponse(
-                        "3852400002222222", "seo-checklist", "发布前 SEO 检查时使用",
-                        "executor", PROJECT_ID, "run-9f22e1", "CAUTION",
-                        1, "在途", LocalDateTime.of(2026, 9, 28, 16, 40, 0)),
-                new AiplatformSkillDraftSummaryWireResponse(
-                        DRAFT_ID, "report-outline", "生成结构化报告大纲时使用",
-                        "main", "3829492001234567", "run-3a77bc", "SAFE",
-                        1, "在途", LocalDateTime.of(2026, 9, 27, 9, 15, 0))));
-        when(aiplatformClient.getSkillDraft(eq(DRAFT_ID))).thenReturn(new AiplatformSkillDraftDetailWireResponse(
-                DRAFT_ID, "report-outline", "生成结构化报告大纲时使用",
-                "main", "3829492001234567", "run-3a77bc", "SAFE",
-                1, "在途", LocalDateTime.of(2026, 9, 27, 9, 15, 0),
-                "# Report Outline\n\n先定读者与决策点，再列章节……",
-                List.of(Map.of(
-                        "patternId", "secret-like-token", "severity", "CAUTION",
-                        "category", "security", "file", "SKILL.md",
-                        "line", 42, "matchText", "sk-abc123",
-                        "description", "疑似密钥字面量，人审确认是否脱敏")),
-                null, null, null, null));
-        doAnswer(inv -> {
-            capture.run();
-            return new AiplatformSkillSummaryWireResponse(
-                    "3852300005555555", "report-outline", "生成结构化报告大纲时使用",
-                    3, "自产", "self", "self",
-                    1, "启用",
-                    String.valueOf(skillDraftWriteUserId), skillDraftWriteUserNickname, null,
-                    0L, null);
-        }).when(aiplatformClient).promoteSkillDraft(eq(DRAFT_ID));
-        doAnswer(inv -> {
-            capture.run();
-            return new AiplatformSkillDraftDetailWireResponse(
-                    DRAFT_ID, "report-outline", "生成结构化报告大纲时使用",
-                    "main", "3829492001234567", "run-3a77bc", "SAFE",
-                    3, "已拒绝", LocalDateTime.of(2026, 9, 27, 9, 15, 0),
-                    "# Report Outline\n\n先定读者与决策点，再列章节……",
-                    List.of(),
-                    String.valueOf(skillDraftWriteUserId), skillDraftWriteUserNickname,
-                    LocalDateTime.of(2026, 9, 29, 11, 20, 0),
-                    "正文与现有技能 prd-writing 方法论重叠，解消方向不明");
-        }).when(aiplatformClient).rejectSkillDraft(eq(DRAFT_ID), any(AiplatformSkillDraftRejectWireRequest.class));
         // 「数据标注」域 mock（issue #124，aiplatform #464 采集层人审口）：标注队列两行（在途
         // SAFE＋已激活终态——队列缺省含终态行、自荐时间倒序）/ 详情＝在途态（payload 一期恒
         // 空面＋findings untyped map 代表面＋终态留痕四 null）；三键抓取 RequestContext（操作者
@@ -2592,37 +2477,19 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("非超管且拥有 order:read → 设计资产包 200，gzip 字节 + provider 响应头透传（无信封，#96）")
-    void given_nonSuperAdminWithOrderRead_when_downloadDesignPackage_then_200BinaryWithProviderHeaders() {
-        String token = login(usernameWithReadPermission);
-        ResponseEntity<byte[]> response = getBinaryWithToken(DESIGN_PACKAGE_ENDPOINT, token);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        // 无 ApiResponse 信封：body 即 tar.gz 字节流（含非法 UTF-8 字节，逐位透传——下单冻结件直取）
-        assertThat(response.getBody())
-                .containsExactly((byte) 0x1f, (byte) 0x8b, 0x08, 0x00, (byte) 0xff, 0x41, 0x00);
-        // Content-Type / Content-Disposition 取 provider 原值（design 后缀区别于 source）
-        assertThat(response.getHeaders().getFirst(HttpHeaders.CONTENT_TYPE)).isEqualTo("application/gzip");
-        assertThat(response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION))
-                .isEqualTo("attachment; filename=\"" + ORDER_ID + "-design.tar.gz\"");
-    }
-
-    @Test
-    @DisplayName("非超管且缺少权限 → 订单四端点 403（独立权限码 order:read——design-package 复用同码）")
+    @DisplayName("非超管且缺少权限 → 订单三端点 403（独立权限码 order:read）")
     void given_nonSuperAdminWithoutPermission_when_orderEndpoints_then_403() {
         String token = login(usernameWithoutPermission);
         assertThat(getWithToken(ORDERS_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(getWithToken(ORDER_DETAIL_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(getWithToken(SOURCE_PACKAGE_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(getWithToken(DESIGN_PACKAGE_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test
-    @DisplayName("未登录访问订单清单/源码包/设计资产包返回 401")
+    @DisplayName("未登录访问订单清单/源码包返回 401")
     void given_unauthenticated_when_orderEndpoints_then_401() {
         assertThat(getWithToken(ORDERS_ENDPOINT, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(getWithToken(SOURCE_PACKAGE_ENDPOINT, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(getWithToken(DESIGN_PACKAGE_ENDPOINT, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
     @Test
@@ -2901,16 +2768,17 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(entries.size()).isEqualTo(3);
         assertThat(entries.get(0).path("kind").asInt()).isEqualTo(1);
         assertThat(entries.get(0).path("kindName").asText()).isEqualTo("用户发言");
-        assertThat(entries.get(1).path("closing").path("commitHash").asText()).isEqualTo(VERSION_HASH);
-        // 会话来源对北向形状（#298）：主会话条目 sessionSource/sessionSourceName 出 JSON null
-        // （全局 Jackson 含 null——断言 isNull 而非缺省，不臆造 0/默认值）；设计会话收尾卡
-        // （closing 携 drafts）2=设计会话 + 中文名随行
-        assertThat(entries.get(0).path("sessionSource").isNull()).isTrue();
-        assertThat(entries.get(0).path("sessionSourceName").isNull()).isTrue();
-        assertThat(entries.get(1).path("sessionSource").isNull()).isTrue();
-        assertThat(entries.get(1).path("sessionSourceName").isNull()).isTrue();
-        assertThat(entries.get(2).path("sessionSource").asInt()).isEqualTo(2);
-        assertThat(entries.get(2).path("sessionSourceName").asText()).isEqualTo("设计会话");
+        assertThat(entries.get(2).path("closing").path("commitHash").asText()).isEqualTo(VERSION_HASH);
+        // questionOrdinal 北向形状（#140 对接 aiplatform #660 第 2 节①）：问答卡实值序号随行、
+        // 其余 kind 出 JSON null（全局 Jackson 含 null——断言 isNull 而非缺省，不臆造 0/默认值）；
+        // sessionSource/sessionSourceName 会话来源对随设计线退役已删——字段不在场（非 null 值位）
+        assertThat(entries.get(0).path("questionOrdinal").isNull()).isTrue();
+        assertThat(entries.get(1).path("questionOrdinal").asInt()).isEqualTo(1);
+        assertThat(entries.get(2).path("questionOrdinal").isNull()).isTrue();
+        assertThat(entries.get(0).path("sessionSource").isMissingNode()).isTrue();
+        assertThat(entries.get(0).path("sessionSourceName").isMissingNode()).isTrue();
+        assertThat(entries.get(1).path("sessionSource").isMissingNode()).isTrue();
+        assertThat(entries.get(2).path("sessionSource").isMissingNode()).isTrue();
 
         // PRD：markdown 正文 + updatedAt（Instant，ISO-8601 UTC 带 Z）
         ResponseEntity<String> prd = getWithToken(PRD_ENDPOINT, token);
@@ -4043,60 +3911,6 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(root.path("data").isNull()).isTrue();
     }
 
-    // ========== 指派双头预检（复用 skill:assign，技能域第 16 端点，issue #90）· 权限三态 + 两态纪律回执形状 ==========
-
-    @Test
-    @DisplayName("非超管且拥有 skill:assign → 指派双头预检 200，回执 executed=true＋hints 逐条四字段（两态纪律载体，null 如实在场）")
-    void given_nonSuperAdminWithSkillAssign_when_precheckSlot_then_200ThreeStateReceiptMirrorsProvider()
-            throws Exception {
-        String token = login(usernameWithSkillAssign);
-
-        ResponseEntity<String> response = postWithToken(SLOT_PRECHECK_ENDPOINT, SLOT_ASSIGN_BODY, token);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        JsonNode data = objectMapper.readTree(response.getBody()).path("data");
-        // 两态纪律回执：executed=true＋hints 非空＝发现方法论重叠（提示是输入不是门——判定权
-        // 留管理员，非阻断不拦 PUT 指派）
-        assertThat(data.path("executed").asBoolean()).isTrue();
-        assertThat(data.path("hints").size()).isEqualTo(2);
-
-        // 首条四字段俱全：skills（候选侧技能名）/counterpart（「工作协议」——双头对照侧）/
-        // overlap（重叠内容）/resolution（消解方向）
-        JsonNode full = data.path("hints").get(0);
-        assertThat(full.path("skills").get(0).asText()).isEqualTo("报告生成");
-        assertThat(full.path("counterpart").asText()).isEqualTo("工作协议");
-        assertThat(full.path("overlap").asText()).isEqualTo("都在 PRD 产出环节做结构化写作，方法论高度重叠");
-        assertThat(full.path("resolution").asText()).isEqualTo("二选一或收窄 description");
-
-        // 次条 null 容差：hint 三 String 字段可 null（模型输出解析态）——出 JSON null 如实在场
-        // （全局 Jackson 含 null），前端按 null 分支呈现、BFF 不臆造兜底文案
-        JsonNode partial = data.path("hints").get(1);
-        assertThat(partial.path("skills").size()).isEqualTo(2);
-        assertThat(partial.path("counterpart").isNull()).isTrue();
-        assertThat(partial.path("overlap").isNull()).isTrue();
-        assertThat(partial.path("resolution").asText()).isEqualTo("可不指派其一");
-    }
-
-    @Test
-    @DisplayName("仅有 skill:read（无 assign）→ 预检 403；无任何技能权限 → 预检 403（复用 assign，只读角色不得烧模型 token）")
-    void given_readOnlyOrNoSkillPermission_when_precheckSlot_then_403() {
-        // 预检复用 skill:assign（issue #90）：预检触发模型调用有真实成本（flash 档 skillcheck
-        // 计量），read≠assign——读写两码不串，只读角色被拒
-        String reader = login(usernameWithReadPermission);
-        assertThat(postWithToken(SLOT_PRECHECK_ENDPOINT, SLOT_ASSIGN_BODY, reader).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        String noPermission = login(usernameWithoutPermission);
-        assertThat(postWithToken(SLOT_PRECHECK_ENDPOINT, SLOT_ASSIGN_BODY, noPermission).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-    }
-
-    @Test
-    @DisplayName("未登录访问指派双头预检返回 401")
-    void given_unauthenticated_when_precheckSlot_then_401() {
-        assertThat(postWithToken(SLOT_PRECHECK_ENDPOINT, SLOT_ASSIGN_BODY, null).getStatusCode())
-                .isEqualTo(HttpStatus.UNAUTHORIZED);
-    }
-
     // ========== 显式更新＋留痕读面（skill:update 写面 / skill:read 读面，技能线 T4）· 权限三态 + 回执形状 + 操作者透传 ==========
 
     @Test
@@ -4787,199 +4601,6 @@ class AiplatformRbacEnforcementIntegrationTest {
         // 信封 code＝数字业务码 4034（PRJ_034＝域码 4×1000＋34），而非映射后的 400——前端比对业务码的分支活
         assertThat(root.path("code").asInt()).isEqualTo(4034);
         assertThat(root.path("message").asText()).isEqualTo("操作者不能为空");
-        assertThat(root.path("data").isNull()).isTrue();
-    }
-
-    // ========== 草稿审核面（skill-draft:read 读面 / skill-draft:promote、skill-draft:reject 写面，issue #92）· 权限三态 + 回执形状 + 操作者透传 ==========
-
-    @Test
-    @DisplayName("非超管且拥有 skill-draft:read → 在途清单 200，裸 List（不分页）＋血统三件＋扫描判定镜像 provider")
-    void given_nonSuperAdminWithSkillDraftRead_when_listDrafts_then_200BareListMirrorsProvider() throws Exception {
-        String token = login(usernameWithReadPermission);
-        ResponseEntity<String> response = getWithToken(SKILL_DRAFTS_ENDPOINT, token);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        // data 为裸 List（在途活跃面不分页——人审天然瓶颈；终态不列、恒 status=1）
-        JsonNode data = objectMapper.readTree(response.getBody()).path("data");
-        assertThat(data.isArray()).isTrue();
-        assertThat(data.size()).isEqualTo(2);
-
-        // 首行（最近自荐）：跨项目血统三件＋CAUTION 判定（字符串透传不映射枚举）＋status Integer
-        // code＋statusName 中文名随行
-        JsonNode latest = data.get(0);
-        assertThat(latest.path("id").asText()).isEqualTo("3852400002222222");
-        assertThat(latest.path("name").asText()).isEqualTo("seo-checklist");
-        assertThat(latest.path("slot").asText()).isEqualTo("executor");
-        assertThat(latest.path("projectId").asText()).isEqualTo(PROJECT_ID);
-        assertThat(latest.path("runId").asText()).isEqualTo("run-9f22e1");
-        assertThat(latest.path("scanVerdict").asText()).isEqualTo("CAUTION");
-        assertThat(latest.path("status").asInt()).isEqualTo(1);
-        assertThat(latest.path("statusName").asText()).isEqualTo("在途");
-        assertThat(latest.path("createdAt").asText()).isEqualTo("2026-09-28T16:40:00");
-
-        // 次行（更早自荐）：SAFE 判定代表面
-        JsonNode earlier = data.get(1);
-        assertThat(earlier.path("id").asText()).isEqualTo(DRAFT_ID);
-        assertThat(earlier.path("scanVerdict").asText()).isEqualTo("SAFE");
-    }
-
-    @Test
-    @DisplayName("非超管且拥有 skill-draft:read → 草稿详情 200，正文全文＋findings untyped＋终态留痕四 null")
-    void given_nonSuperAdminWithSkillDraftRead_when_getDraftDetail_then_200FindingsAndNullTraceMirrored()
-            throws Exception {
-        String token = login(usernameWithReadPermission);
-        ResponseEntity<String> response = getWithToken(SKILL_DRAFT_DETAIL_ENDPOINT, token);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        JsonNode data = objectMapper.readTree(response.getBody()).path("data");
-        assertThat(data.path("id").asText()).isEqualTo(DRAFT_ID);
-        assertThat(data.path("status").asInt()).isEqualTo(1);
-        assertThat(data.path("statusName").asText()).isEqualTo("在途");
-        // 正文全文（a-only 无 scripts）原样到达——判读主体
-        assertThat(data.path("content").asText()).startsWith("# Report Outline");
-        // findings untyped map 逐条留档：line 为数字（Object 绑定混合类型在场）
-        JsonNode finding = data.path("scanFindings").get(0);
-        assertThat(finding.path("patternId").asText()).isEqualTo("secret-like-token");
-        assertThat(finding.path("line").asInt()).isEqualTo(42);
-        // 终态留痕四字段在途恒 null（如实出 JSON null——全局 Jackson 含 null）
-        assertThat(data.path("operatorId").isNull()).isTrue();
-        assertThat(data.path("operatorName").isNull()).isTrue();
-        assertThat(data.path("reviewedAt").isNull()).isTrue();
-        assertThat(data.path("rejectReason").isNull()).isTrue();
-    }
-
-    @Test
-    @DisplayName("非超管且拥有两写码 → 晋升/拒绝 200，回执＝库行/终态详情且 RequestContext 透传登录 operator")
-    void given_nonSuperAdminWithDraftWriteCodes_when_promoteAndReject_then_200_andRequestContextCarriesOperator()
-            throws Exception {
-        String token = login(usernameWithSkillDraftWrite);
-
-        // 晋升（无请求体）：回执＝技能库清单行——来源 3 自产、来源包/版本＝固定虚拟值 self、
-        // 启用态（入池即同权）、操作者＝晋升者；updateAvailable null＝自产无远端不适用
-        ResponseEntity<String> promote = postWithToken(SKILL_DRAFT_PROMOTE_ENDPOINT, token);
-        assertThat(promote.getStatusCode()).isEqualTo(HttpStatus.OK);
-        JsonNode promoted = objectMapper.readTree(promote.getBody()).path("data");
-        assertThat(promoted.path("id").asText()).isEqualTo("3852300005555555");
-        assertThat(promoted.path("source").asInt()).isEqualTo(3);
-        assertThat(promoted.path("sourceName").asText()).isEqualTo("自产");
-        assertThat(promoted.path("sourcePackage").asText()).isEqualTo("self");
-        assertThat(promoted.path("version").asText()).isEqualTo("self");
-        assertThat(promoted.path("status").asInt()).isEqualTo(1);
-        assertThat(promoted.path("statusName").asText()).isEqualTo("启用");
-        assertThat(promoted.path("operatorId").asText()).isEqualTo(String.valueOf(skillDraftWriteUserId));
-        assertThat(promoted.path("operatorName").asText()).isEqualTo(skillDraftWriteUserNickname);
-        assertThat(promoted.path("updateAvailable").isNull()).isTrue();
-
-        // 拒绝（带 reason 命令体）：回执＝终态草稿详情——status=3 已拒绝、留痕四字段回填直读、
-        // findings 空列表＝无发现
-        ResponseEntity<String> reject = postWithToken(SKILL_DRAFT_REJECT_ENDPOINT, SKILL_DRAFT_REJECT_BODY, token);
-        assertThat(reject.getStatusCode()).isEqualTo(HttpStatus.OK);
-        JsonNode rejected = objectMapper.readTree(reject.getBody()).path("data");
-        assertThat(rejected.path("id").asText()).isEqualTo(DRAFT_ID);
-        assertThat(rejected.path("status").asInt()).isEqualTo(3);
-        assertThat(rejected.path("statusName").asText()).isEqualTo("已拒绝");
-        assertThat(rejected.path("operatorId").asText()).isEqualTo(String.valueOf(skillDraftWriteUserId));
-        assertThat(rejected.path("reviewedAt").asText()).isEqualTo("2026-09-29T11:20:00");
-        assertThat(rejected.path("rejectReason").asText())
-                .isEqualTo("正文与现有技能 prd-writing 方法论重叠，解消方向不明");
-        assertThat(rejected.path("scanFindings").isArray()).isTrue();
-        assertThat(rejected.path("scanFindings").size()).isZero();
-
-        // 操作者身份不经 body——经 RequestContext 抵达出站调用点（OpenApiClient 据此带
-        // X-User-Id/X-User-Name 出站头，provider 晋升/拒绝必留痕、缺头必拦 SKL_009
-        // ——issue #92 断言必带）：== 登录技能审核员的 id/昵称
-        assertThat(capturedOperatorId.get()).isEqualTo(skillDraftWriteUserId);
-        assertThat(capturedOperatorName.get()).isEqualTo(skillDraftWriteUserNickname);
-    }
-
-    @Test
-    @DisplayName("读写两码不串：无 skill-draft:read → 两读口 403；仅有 skill-draft:read（无写码）→ 两写口 403")
-    void given_readCodesOnly_when_draftEndpoints_then_403OnTheOtherSide() {
-        // 写码专用运营（promote+reject，无 skill-draft:read）→ 两读口 403：skill-draft 独立
-        // 成码（连技能域既有读码也不放行——spec #91 三码分权）
-        String draftWriter = login(usernameWithSkillDraftWrite);
-        assertThat(getWithToken(SKILL_DRAFTS_ENDPOINT, draftWriter).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(getWithToken(SKILL_DRAFT_DETAIL_ENDPOINT, draftWriter).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        // skill-draft:read（无写码）→ 两写口 403：审阅只读角色不得晋升/拒绝
-        String reader = login(usernameWithReadPermission);
-        assertThat(postWithToken(SKILL_DRAFT_PROMOTE_ENDPOINT, reader).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(postWithToken(SKILL_DRAFT_REJECT_ENDPOINT, SKILL_DRAFT_REJECT_BODY, reader).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-    }
-
-    @Test
-    @DisplayName("仅有 skill-draft:promote 单写码 → 晋升 200、拒绝 403（两写码彼此独立，晋升权与拒绝权分权）")
-    void given_nonSuperAdminWithPromoteOnly_when_draftActions_then_promote200Reject403() {
-        String token = login(usernameWithDraftPromoteOnly);
-        assertThat(postWithToken(SKILL_DRAFT_PROMOTE_ENDPOINT, token).getStatusCode())
-                .isEqualTo(HttpStatus.OK);
-        assertThat(postWithToken(SKILL_DRAFT_REJECT_ENDPOINT, SKILL_DRAFT_REJECT_BODY, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-    }
-
-    @Test
-    @DisplayName("非超管且缺少权限 → 草稿四端点 403")
-    void given_nonSuperAdminWithoutPermission_when_draftEndpoints_then_403() {
-        String token = login(usernameWithoutPermission);
-        assertThat(getWithToken(SKILL_DRAFTS_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(getWithToken(SKILL_DRAFT_DETAIL_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(postWithToken(SKILL_DRAFT_PROMOTE_ENDPOINT, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(postWithToken(SKILL_DRAFT_REJECT_ENDPOINT, SKILL_DRAFT_REJECT_BODY, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-    }
-
-    @Test
-    @DisplayName("未登录访问草稿四端点返回 401（含 POST 晋升/拒绝）")
-    void given_unauthenticated_when_draftEndpoints_then_401() {
-        assertThat(getWithToken(SKILL_DRAFTS_ENDPOINT, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(getWithToken(SKILL_DRAFT_DETAIL_ENDPOINT, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(postWithToken(SKILL_DRAFT_PROMOTE_ENDPOINT, null).getStatusCode())
-                .isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(postWithToken(SKILL_DRAFT_REJECT_ENDPOINT, SKILL_DRAFT_REJECT_BODY, null).getStatusCode())
-                .isEqualTo(HttpStatus.UNAUTHORIZED);
-    }
-
-    @Test
-    @DisplayName("晋升下游 SKL_016（撞名拒晋升）→ 北向 HTTP 409 + 信封 code=7016 + message 原文（不映射）")
-    void given_skl016FromDownstream_when_promoteDraft_then_errorEnvelopePassedThrough() throws Exception {
-        when(aiplatformClient.promoteSkillDraft(eq(DRAFT_ID))).thenThrow(
-                AiplatformUpstreamException.from(new OpenApiClientException(409,
-                        "{\"code\":7016,\"message\":\"技能库已有同名技能，晋升被拒（审核期间同名入库——先处置同名再晋升）\","
-                                + "\"data\":null}")));
-
-        String token = login(usernameWithSkillDraftWrite);
-        ResponseEntity<String> response = postWithToken(SKILL_DRAFT_PROMOTE_ENDPOINT, token);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        JsonNode root = objectMapper.readTree(response.getBody());
-        // 信封 code＝数字业务码 7016（SKL_016＝域码 7×1000＋16），而非映射后的 409——前端比对业务码的分支活
-        assertThat(root.path("code").asInt()).isEqualTo(7016);
-        assertThat(root.path("message").asText())
-                .isEqualTo("技能库已有同名技能，晋升被拒（审核期间同名入库——先处置同名再晋升）");
-        assertThat(root.path("data").isNull()).isTrue();
-    }
-
-    @Test
-    @DisplayName("拒绝下游 SKL_018（理由空白，可选绑定不前置拦截）→ 北向 HTTP 400 + 信封 code=7018 + message 原文（不映射）")
-    void given_skl018FromDownstream_when_rejectDraftWithoutReason_then_errorEnvelopePassedThrough() throws Exception {
-        // reason 空白/缺失由 provider 手工校验出 400 SKL_018 原样透传（admin 不在绑定层前置拦截）
-        when(aiplatformClient.rejectSkillDraft(eq(DRAFT_ID), any(AiplatformSkillDraftRejectWireRequest.class)))
-                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
-                        "{\"code\":7018,\"message\":\"拒绝理由不能为空（终态留档，拒绝须有据）\",\"data\":null}")));
-
-        String token = login(usernameWithSkillDraftWrite);
-        ResponseEntity<String> response = postWithToken(SKILL_DRAFT_REJECT_ENDPOINT,
-                "{\"reason\":\"  \"}", token);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        JsonNode root = objectMapper.readTree(response.getBody());
-        // 信封 code＝数字业务码 7018（SKL_018＝域码 7×1000＋18），而非映射后的 400——前端比对业务码的分支活
-        assertThat(root.path("code").asInt()).isEqualTo(7018);
-        assertThat(root.path("message").asText()).isEqualTo("拒绝理由不能为空（终态留档，拒绝须有据）");
         assertThat(root.path("data").isNull()).isTrue();
     }
 

@@ -122,18 +122,18 @@ public class AiplatformProjectController {
             name = "AI 平台 / 项目查看",
             scope = AdminScopes.ADMIN
     )
-    @Operation(summary = "项目对话史（全量同序，含设计会话）——透传 aiplatform",
+    @Operation(summary = "项目对话史（全量同序）——透传 aiplatform",
             description = "还原用户与系统的交互过程：用户发言/智能体回复/问答卡/问答作答/收尾卡/"
                     + "平台轻引导，按写入序（id 升序＝对话序）全量返回；过程明细（解说段/动作卡流水）"
                     + "不在其中。kind Integer code（1=用户发言 2=智能体回复 3=问答卡 4=问答作答 "
-                    + "5=收尾卡 6=平台轻引导）+ kindName 中文名随行（aiplatform#186 已落——provider "
-                    + "出口提供，BFF 透传）。sessionSource 会话来源标识（#298）：2=设计会话"
-                    + "（每设计物一个——判据＝收尾卡携 drafts 稿清单：首产/改稿/定稿收尾卡）、"
-                    + "null=主会话缺省——对话史 tab 按来源分组或标注；作用域改稿发言无结构标记"
-                    + "不标注、设计会话完整稿本在智能体会话存储（存储不同构降级口径）、用户面"
-                    + "前端可忽略此字段。question＝question-raised 事件载荷原样（answered=false "
-                    + "即挂起待答）；closing＝run-finish 收口扩载同载荷（版本详情锚定的权威事实）；"
-                    + "attachments＝圈注附件数组——载荷 JSON 原样透传。归档项目照读（对话区只读终态）。"
+                    + "5=收尾卡 6=平台轻引导 7=报价卡）+ kindName 中文名随行（aiplatform#186 已落"
+                    + "——provider 出口提供，BFF 透传）。question＝question-raised 事件载荷原样"
+                    + "（answered=false 即挂起待答），同条携 questionOrdinal「第 N 问」序号"
+                    + "（#140：kind=3 携带、其余 kind 为 null——provider 读口按对话史重算服务端单源，"
+                    + "前端仅试用访谈期渲染序号徽标）；closing＝run-finish 收口扩载同载荷（版本详情"
+                    + "锚定的权威事实）；attachments＝圈注附件数组；quote＝报价卡载荷——载荷 JSON 原样"
+                    + "透传。sessionSource/sessionSourceName 会话来源对随设计线退役<strong>已删</strong>"
+                    + "（#140 镜像 aiplatform #611）。归档项目照读（对话区只读终态）。"
                     + "项目不存在 404 PRJ_001（数字业务码 4001）。")
     public ApiResponse<List<AiplatformConversationEntryResponse>> conversation(@PathVariable String id) {
         return ApiResponse.ok(projectAppService.getConversation(id));

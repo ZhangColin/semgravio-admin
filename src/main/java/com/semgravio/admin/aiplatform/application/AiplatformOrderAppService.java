@@ -6,7 +6,6 @@ import com.semgravio.admin.aiplatform.application.dto.command.AiplatformOrderCan
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformOrderQuoteCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformOrderScopeCommand;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformOrderQuery;
-import com.semgravio.admin.aiplatform.application.dto.response.AiplatformDesignPackageResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformOrderDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformOrderResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformOrderSummaryResponse;
@@ -28,10 +27,10 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 
 /**
- * aiplatform 订单域 BFF 应用服务——订单读路径聚合（清单四维检索 / 详情含价目历史 / 源码包
- * ＋设计资产包，issue #96 设计能力线 T1）＋写路径四操作（报价/改价、运营取消、重试归档，
- * issue #70；范围录入 scope，issue #108）＋V37 双版本引用/范围文本三段字段镜像（issue #108，
- * provider #335/#336）。
+ * aiplatform 订单域 BFF 应用服务——订单读路径聚合（清单四维检索 / 详情含价目历史 / 源码包；
+ * 设计资产包取件已随设计线退役拆除——#140 对接 aiplatform #611）＋写路径四操作（报价/改价、
+ * 运营取消、重试归档，issue #70；范围录入 scope，issue #108）＋V37 双版本引用/范围文本三段
+ * 字段镜像（issue #108，provider #335/#336）。
  *
  * <p>admin 作为 BFF：调接口 + DTO 转换，不持业务逻辑、不持订单数据、不记业务审计（审计归
  * aiplatform）。下游错误已由 {@link AiplatformClient} 统一翻译为 {@link AiplatformUpstreamException}
@@ -91,22 +90,6 @@ public class AiplatformOrderAppService {
         String contentDisposition = binary.headers().firstValue(HttpHeaders.CONTENT_DISPOSITION)
                 .orElse("attachment");
         return new AiplatformSourcePackageResponse(binary.body(), contentType, contentDisposition);
-    }
-
-    /**
-     * 下载订单设计资产包（透传 aiplatform，issue #96 镜像 #298——对偶源码包端点）——tar.gz
-     * 二进制流 + provider 响应头 raw 值；直取下单冻结时物化的冻结件（区别于源码包的实时
-     * 打包——交付物按单定格），不按支付态门控。
-     */
-    public AiplatformDesignPackageResponse getDesignPackage(String id) {
-        BinaryResponse binary = aiplatformClient.downloadDesignPackage(id);
-        // 同源码包：HttpHeaders 大小写不敏感取值；provider 契约恒带两头——缺头兜底为通用
-        // 二进制附件（HTTP 合法性，非契约发明）
-        String contentType = binary.headers().firstValue(HttpHeaders.CONTENT_TYPE)
-                .orElse(MediaType.APPLICATION_OCTET_STREAM_VALUE);
-        String contentDisposition = binary.headers().firstValue(HttpHeaders.CONTENT_DISPOSITION)
-                .orElse("attachment");
-        return new AiplatformDesignPackageResponse(binary.body(), contentType, contentDisposition);
     }
 
     /**

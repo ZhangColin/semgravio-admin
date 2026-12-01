@@ -40,10 +40,10 @@ public record AiplatformOrderDetailResponse(
         /** 状态中文名（provider 出口提供） */
         String statusName,
 
-        /** 交付物类型（1=设计 2=系统 3=系统＋设计；下单冻结自项目终点类型，此后不随项目变更——设计单 PRD 快照即含设计物清单章、取件走 /{id}/design-package） */
+        /** 交付物类型（1=设计 2=系统 3=系统＋设计；下单冻结自项目终点类型，此后不随项目变更——交付物取件走 /{id}/source-package，设计资产包取件端点已随设计线退役） */
         @Schema(description = "交付物类型 code（1=设计 2=系统 3=系统＋设计；下单冻结自项目终点类型，"
-                + "此后不随项目变更——设计单 PRD 快照即含设计物清单章、设计资产包取件走 "
-                + "/{id}/design-package、系统单走 /{id}/source-package）", example = "1")
+                + "此后不随项目变更——交付物取件走 /{id}/source-package；设计资产包取件端点"
+                + "已随设计线退役）", example = "1")
         Integer deliverableType,
 
         /** 交付物类型中文名（前端直读展示，基本信息 tag） */

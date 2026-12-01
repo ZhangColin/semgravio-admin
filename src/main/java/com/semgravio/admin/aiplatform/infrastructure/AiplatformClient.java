@@ -59,11 +59,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPriceEntryR
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPrdWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillAssignWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillDetailWireResponse;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillDraftDetailWireResponse;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillDraftRejectWireRequest;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillDraftSummaryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillInstallWireRequest;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillPrecheckWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillSummaryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillUpdateTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillUpdateWireRequest;
@@ -288,11 +284,6 @@ public class AiplatformClient {
     private static final TypeReference<ApiResponse<AiplatformSlotAssignmentWireResponse>> SLOT_ASSIGNMENT_TYPEREF =
             new TypeReference<>() {};
 
-    // 指派双头预检（#255，技能域第 16 端点）：POST 回执为单对象 {executed, hints[]}——两态
-    // 纪律回执（executed=false＝未执行，非无重叠），hints 恒至少空表（provider 构造器归一）
-    private static final TypeReference<ApiResponse<AiplatformSkillPrecheckWireResponse>> SKILL_PRECHECK_TYPEREF =
-            new TypeReference<>() {};
-
     // 显式更新＋版本留痕（#250 技能线 T4）：POST /update 回执为单对象（from/to＋removedSkillNames
     // ＋终态行集——skills 与清单行共形）；GET /update-traces data 为裸 List（append-only 时间倒序，
     // 有界——同技能清单 List 直出同形）
@@ -300,16 +291,6 @@ public class AiplatformClient {
             new TypeReference<>() {};
 
     private static final TypeReference<ApiResponse<List<AiplatformSkillUpdateTraceWireResponse>>> SKILL_UPDATE_TRACE_LIST_TYPEREF =
-            new TypeReference<>() {};
-
-    // 草稿审核面（#258 自产线，ADR-0022 库制草稿）：GET 清单 data 为裸 List（在途活跃面，不分页
-    // ——人审天然瓶颈，同技能清单 List 直出同形）；GET 详情任意状态可查（终态留档）；晋升回执＝
-    // 技能库清单行（SKILL_SUMMARY_TYPEREF 复用——新库行与清单行同形）；拒绝回执＝终态草稿详情
-    // （与 GET 详情同形——DRAFT_DETAIL_TYPEREF 复用）
-    private static final TypeReference<ApiResponse<List<AiplatformSkillDraftSummaryWireResponse>>> SKILL_DRAFT_LIST_TYPEREF =
-            new TypeReference<>() {};
-
-    private static final TypeReference<ApiResponse<AiplatformSkillDraftDetailWireResponse>> SKILL_DRAFT_DETAIL_TYPEREF =
             new TypeReference<>() {};
 
     // 沉淀草稿「数据标注」域（#464 数据飞轮采集层人审口，issue #124）：队列 data 为 PageResponse
@@ -528,37 +509,6 @@ public class AiplatformClient {
     public BinaryResponse downloadSourcePackage(String id) {
         String url = baseUrl + "/api/backoffice/orders/" + encode(id) + "/source-package";
         log.debug("AiplatformClient.downloadSourcePackage: {}", url);
-        try {
-            return openApiClient.download(url);
-        } catch (OpenApiClientException e) {
-            throw AiplatformUpstreamException.from(e);
-        }
-    }
-
-    /**
-     * 下载订单设计资产包（透传 aiplatform，issue #96 镜像 #298——对偶源码包端点）——tar.gz
-     * 二进制流，<strong>直取下单冻结时物化的设计资产包</strong>（选件式 tar：选定稿自包含
-     * 形态＋DESIGN.md 设计规范＋帧衍生资产，落选稿不入；系统＋设计单＝统一部件容器）——
-     * 交付物包按单定格，此后改稿/再定稿不漂移。
-     *
-     * <p>对接 aiplatform {@code GET /api/backoffice/orders/{id}/design-package}：<strong>无
-     * ApiResponse 信封</strong>（{@code application/gzip} + Content-Disposition 文件名
-     * {@code {orderId}-design.tar.gz}），经 cartisan-openapi {@link OpenApiClient#download}
-     * 取回原始字节 + 响应头——ofByteArray 保全 gzip 字节。内存中转、不落盘。
-     * <strong>不按支付态门控</strong>：后台是交付与排障面，用户支付门只盖用户面（未支付/
-     * 已取消照取）。守卫序＝订单存在 → 交付物类型 → 冻结件读取：订单不存在（含畸形 id）
-     * 404 ORD_001（数字业务码 5001）；系统单交付物不含设计资产包 404 ORD_016（5016，
-     * 如实——交付物是源码包）；冻结件缺失 404 <strong>PRJ_051</strong>（4051，跨域码
-     * 4×1000＋51——不以空产物顶替）；读取失败 500 WSP_002（1002）——错误信封在 body 里，
-     * {@code download} 内部抛 {@link OpenApiClientException}，此处同款翻译透传。</p>
-     *
-     * @param id 订单标识（TSID 十进制字符串，provider 侧 lenient 解析：非数值同 404 ORD_001）
-     * @return 二进制响应载体（HTTP 状态 + 响应头 raw 值 + 原始字节）
-     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 ORD_001/ORD_016/PRJ_051、500 WSP_002 等，不做映射）
-     */
-    public BinaryResponse downloadDesignPackage(String id) {
-        String url = baseUrl + "/api/backoffice/orders/" + encode(id) + "/design-package";
-        log.debug("AiplatformClient.downloadDesignPackage: {}", url);
         try {
             return openApiClient.download(url);
         } catch (OpenApiClientException e) {
@@ -2192,10 +2142,11 @@ public class AiplatformClient {
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/skills/assignments/{slot}}（#249）：返回
      * {@code ApiResponse<BackofficeSlotAssignmentResponse>}（{@code {slot, skills[]}}）。{@code slot}
-     * 为字符串路径参数（main/executor/subagent 三把稳定键）原样出站——admin 透传不预校验，
-     * 未知槽位由 provider 判 404 SKL_010（数字业务码 7010）原样透传。</p>
+     * 为字符串路径参数（#140：取值集收为 main/executor 两把稳定键——#638 技能清场后 subagent 槽
+     * 已拆；admin 透传不预校验）原样出站，未知槽位由 provider 判 404 SKL_010（数字业务码 7010）
+     * 原样透传。</p>
      *
-     * @param slot 职能槽位键（main/executor/subagent，admin 不预检）
+     * @param slot 职能槽位键（main/executor，admin 不预检）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 SKL_010 等，不做映射）
      */
     public AiplatformSlotAssignmentWireResponse getSlotAssignments(String slot) {
@@ -2221,11 +2172,11 @@ public class AiplatformClient {
      * <p>对接 aiplatform {@code PUT /api/backoffice/skills/assignments/{slot}}（#249）：请求体
      * {@code {skillIds}} 逐字镜像，HTTP <strong>PUT</strong> 动词——经框架
      * {@link OpenApiClient#put}（与 {@code post} 同走 sendWithBody 序列化＋签名路径），返回
-     * {@code ApiResponse<BackofficeSlotAssignmentResponse>}。{@code slot} 寻址同 GET（未知
-     * 404 SKL_010＝7010）。生效语义＝动态查库：变更后智能体下一轮自然生效、进行中 run
-     * 不定格。</p>
+     * {@code ApiResponse<BackofficeSlotAssignmentResponse>}。{@code slot} 寻址同 GET（两把
+     * main/executor，未知 404 SKL_010＝7010）。生效语义＝动态查库：变更后智能体下一轮自然生效、
+     * 进行中 run 不定格。</p>
      *
-     * @param slot    职能槽位键（main/executor/subagent，admin 不预检）
+     * @param slot    职能槽位键（main/executor，admin 不预检）
      * @param command 指派命令体（由应用层从北向命令映射而来，柄合法性归 provider 指派用例）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（SKL_001/009/010/011 等，不做映射）
      */
@@ -2235,41 +2186,6 @@ public class AiplatformClient {
         try {
             ApiResponse<AiplatformSlotAssignmentWireResponse> resp =
                     openApiClient.put(url, command, SLOT_ASSIGNMENT_TYPEREF);
-            return resp.data();
-        } catch (OpenApiClientException e) {
-            throw AiplatformUpstreamException.from(e);
-        }
-    }
-
-    /**
-     * 指派双头预检（透传 aiplatform，技能域第 16 端点）——PUT 指派提交前的<strong>非阻断</strong>
-     * 方法论重叠检查（只读）：对照双头「该槽位生效工作协议（智能体运营配置生效值）∪ 该槽位
-     * 已指派启用技能 ∪ 候选集内其他技能」，由 provider 侧模型判定（flash 档专用配置键、15s
-     * 超时——BFF 出站默认 read 30s 不会先掐）。回执两件同读：{@code executed}=true 且 hints
-     * 空＝确认无重叠；executed=true 且 hints 非空＝发现重叠（逐条四字段，判定权留管理员）；
-     * executed=false＝<strong>未执行</strong>（判定失败/超时/输出不可解析，hints 恒空）——
-     * 不得当无重叠呈现。非阻断：预检结果不拦 PUT 指派、组件故障不阻塞指派照常提交。全程
-     * 只读不留痕（不落库、不改指派、无操作者头要求——区别于 PUT 指派的 SKL_009）。
-     *
-     * <p>对接 aiplatform {@code POST /api/backoffice/skills/assignments/{slot}/precheck}（#255）：
-     * 请求体复用指派整包替换命令 {@code {skillIds}}（候选终态清单，与 PUT 同形——provider 同款
-     * 复用 {@code SkillSlotAssignCommand}，不另造 Precheck 命令型），经框架 {@code OpenApiClient.post}
-     * （install/update 已立的 bodySink 序列化 seam），返回
-     * {@code ApiResponse<BackofficeSkillPrecheckResponse>}。{@code slot} 寻址同 GET/PUT
-     * （main/executor/subagent 字符串路径参数透传不预校验，未知 404 SKL_010＝7010）。错误族与
-     * PUT 指派同源同码：内置柄 400 SKL_011（7011）、未寻址/畸形 TSID 404 SKL_001（7001）——
-     * 均原样透传。</p>
-     *
-     * @param slot    职能槽位键（main/executor/subagent，admin 不预检）
-     * @param command 指派命令体（候选终态清单——与 PUT 同形复用，柄合法性归 provider 指派用例）
-     * @throws AiplatformUpstreamException aiplatform 错误信封透传（SKL_001/010/011 等，不做映射）
-     */
-    public AiplatformSkillPrecheckWireResponse precheckSlot(String slot, AiplatformSkillAssignWireRequest command) {
-        String url = baseUrl + "/api/backoffice/skills/assignments/" + encode(slot) + "/precheck";
-        log.debug("AiplatformClient.precheckSlot: {}", url);
-        try {
-            ApiResponse<AiplatformSkillPrecheckWireResponse> resp =
-                    openApiClient.post(url, command, SKILL_PRECHECK_TYPEREF);
             return resp.data();
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);
@@ -2327,126 +2243,6 @@ public class AiplatformClient {
         try {
             ApiResponse<List<AiplatformSkillUpdateTraceWireResponse>> resp =
                     openApiClient.get(url.toString(), SKILL_UPDATE_TRACE_LIST_TYPEREF);
-            return resp.data();
-        } catch (OpenApiClientException e) {
-            throw AiplatformUpstreamException.from(e);
-        }
-    }
-
-    /**
-     * 技能草稿在途清单（透传 aiplatform，草稿审核面读口）——智能体自荐技能草稿的
-     * <strong>活跃面</strong>（人审队列）：跨项目全部在途草稿按自荐时间倒序（最近先）——
-     * 终态（已晋升/已拒绝）不列活跃面、详情仍可按 id 查。草稿不参与任何装配（未审内容
-     * 不影响任何 run）。行含血统三件（来源项目 id/run 标识/槽位键）＋写入前静态扫描判定。
-     *
-     * <p>对接 aiplatform {@code GET /api/backoffice/skills/drafts}（#258 自产线）：
-     * <strong>零查询参数</strong>（不分页——provider 有界人审队列天然瓶颈，对齐技能清单
-     * 有界目录先例；ADR-0012 分页决议不适用于无分页端点），返回
-     * {@code ApiResponse<List<BackofficeSkillDraftSummaryResponse>>}——data 为裸 List
-     * （活跃面恒 status=1）。行 {@code id} 为 TSID 十进制串，admin 按字符串透传不解析
-     * 不预校验（spec #79）。</p>
-     *
-     * @throws AiplatformUpstreamException aiplatform 错误信封透传（不做映射）
-     */
-    public List<AiplatformSkillDraftSummaryWireResponse> listSkillDrafts() {
-        String url = baseUrl + "/api/backoffice/skills/drafts";
-        log.debug("AiplatformClient.listSkillDrafts: {}", url);
-        try {
-            ApiResponse<List<AiplatformSkillDraftSummaryWireResponse>> resp =
-                    openApiClient.get(url, SKILL_DRAFT_LIST_TYPEREF);
-            return resp.data();
-        } catch (OpenApiClientException e) {
-            throw AiplatformUpstreamException.from(e);
-        }
-    }
-
-    /**
-     * 查询技能草稿详情（透传 aiplatform，草稿审核面读口）——清单行同形字段＋正文全文
-     * （自荐只有正文——a-only 无 scripts）＋扫描 findings 逐条留档＋终态留痕四字段，
-     * 人审判读承载面（审核口径见 provider 侧 skill-audit-guide：真伪/重叠/description
-     * 三要素/血统可溯）。<strong>任意状态可查</strong>（终态留档——在途留痕四字段恒 null，
-     * 已晋升/已拒绝回填操作者/时刻/拒绝理由）。
-     *
-     * <p>对接 aiplatform {@code GET /api/backoffice/skills/drafts/{id}}（#258）：返回
-     * {@code ApiResponse<BackofficeSkillDraftDetailResponse>}；草稿不存在（含未寻址/畸形
-     * TSID）HTTP 404 + 数字业务码 7015（SKL_015）原样透传。{@code id} 取清单行原值原样
-     * 出站（TSID 十进制串透传不预检）。{@code scanFindings} 为
-     * {@code List<Map<String, Object>>}——provider 源即 untyped（字段名 patternId/
-     * severity/category/file/line/matchText/description 仅存在于描述层），admin 照
-     * untyped 镜像不造 typed record（空列表＝无发现）。</p>
-     *
-     * @param id 草稿柄（TSID 十进制串，admin 不预检）
-     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 SKL_015 等，不做映射）
-     */
-    public AiplatformSkillDraftDetailWireResponse getSkillDraft(String id) {
-        String url = baseUrl + "/api/backoffice/skills/drafts/" + encode(id);
-        log.debug("AiplatformClient.getSkillDraft: {}", url);
-        try {
-            ApiResponse<AiplatformSkillDraftDetailWireResponse> resp =
-                    openApiClient.get(url, SKILL_DRAFT_DETAIL_TYPEREF);
-            return resp.data();
-        } catch (OpenApiClientException e) {
-            throw AiplatformUpstreamException.from(e);
-        }
-    }
-
-    /**
-     * 晋升技能草稿（透传 aiplatform，草稿审核面写口）——人审采纳（ADR-0022 单级晋升）：
-     * 事务＝撞名复查（审核期间技能库新增同名即拒）＋插入启用库行（来源＝3 自产、来源包/
-     * 版本＝固定虚拟值 self、内容原样——审核者不改稿）＋草稿标已晋升＋操作者两处留痕
-     * （库行＝晋升者、草稿＝审结者），任一环失败整体回滚。晋升即入池同权：与安装技能
-     * 同列同套（启停/指派/预检/卸载），<strong>不自动指派</strong>——生效仍走人工指派＋
-     * 预检（入池与生效分离）。
-     *
-     * <p>对接 aiplatform {@code POST /api/backoffice/skills/drafts/{id}/promote}（#258）：
-     * <strong>无请求体</strong>（框架 {@code OpenApiClient.post} 对 null body 发空 body，
-     * provider 端只读路径参数——同启停先例），返回 {@code ApiResponse<
-     * BackofficeSkillSummaryResponse>}——回执＝<strong>技能库清单行</strong>（新库行含
-     * 技能 id＝后续指派寻址柄；SKILL_SUMMARY_TYPEREF 复用——与清单行同形）。操作者身份
-     * 经框架自动带 {@code X-User-Id/X-User-Name} 头（缺头 400 SKL_009＝7009）。错误族：
-     * 撞名 409 SKL_016（7016）、已审结 409 SKL_017（7017）、不存在 404 SKL_015（7015）
-     * ——均原样透传。</p>
-     *
-     * @param id 草稿柄（TSID 十进制串原样出站；在途判定归 provider 晋升用例）
-     * @throws AiplatformUpstreamException aiplatform 错误信封透传（SKL_009/015/016/017 等，不做映射）
-     */
-    public AiplatformSkillSummaryWireResponse promoteSkillDraft(String id) {
-        String url = baseUrl + "/api/backoffice/skills/drafts/" + encode(id) + "/promote";
-        log.debug("AiplatformClient.promoteSkillDraft: {}", url);
-        try {
-            // 回执＝技能库清单行（与技能清单行同形——SKILL_SUMMARY_TYPEREF 复用，同 TypeReference 同形）
-            ApiResponse<AiplatformSkillSummaryWireResponse> resp =
-                    openApiClient.post(url, null, SKILL_SUMMARY_TYPEREF);
-            return resp.data();
-        } catch (OpenApiClientException e) {
-            throw AiplatformUpstreamException.from(e);
-        }
-    }
-
-    /**
-     * 拒绝技能草稿（透传 aiplatform，草稿审核面写口）——人审不采纳：草稿标已拒绝＋操作者
-     * 留痕（操作者/时刻/理由随行留档）。拒绝即终态：不再列活跃面（在途清单）、详情仍可查
-     * （留档）；不改稿不复活——重提只能靠未来会话产生新草稿（已拒绝不占名）。
-     *
-     * <p>对接 aiplatform {@code POST /api/backoffice/skills/drafts/{id}/reject}（#258）：
-     * 请求体 {@code {reason}} 逐字镜像（单字段——BFF 不前置拦截，空白由 provider 手工
-     * 校验出 400 SKL_018＝7018 原样透传；缺 body 同语义），返回
-     * {@code ApiResponse<BackofficeSkillDraftDetailResponse>}——回执＝<strong>终态草稿
-     * 详情</strong>（留痕形状直读，与 GET 详情同形——DRAFT_DETAIL_TYPEREF 复用）。操作者
-     * 透传头口径同 promote（缺头 400 SKL_009＝7009）。草稿须在途（已审结 409 SKL_017
-     * ＝7017）；不存在 404 SKL_015（7015）——均原样透传。</p>
-     *
-     * @param id      草稿柄（TSID 十进制串原样出站；在途判定归 provider 拒绝用例）
-     * @param command 拒绝命令体（由应用层从北向命令映射而来，理由合法性归 provider 拒绝用例）
-     * @throws AiplatformUpstreamException aiplatform 错误信封透传（SKL_009/015/017/018 等，不做映射）
-     */
-    public AiplatformSkillDraftDetailWireResponse rejectSkillDraft(
-            String id, AiplatformSkillDraftRejectWireRequest command) {
-        String url = baseUrl + "/api/backoffice/skills/drafts/" + encode(id) + "/reject";
-        log.debug("AiplatformClient.rejectSkillDraft: {}", url);
-        try {
-            ApiResponse<AiplatformSkillDraftDetailWireResponse> resp =
-                    openApiClient.post(url, command, SKILL_DRAFT_DETAIL_TYPEREF);
             return resp.data();
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);

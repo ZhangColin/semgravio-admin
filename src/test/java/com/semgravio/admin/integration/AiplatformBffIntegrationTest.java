@@ -352,26 +352,6 @@ class AiplatformBffIntegrationTest {
         assertThat(pkg.contentDisposition()).isEqualTo("attachment; filename=\"3829492001234567-source.tar.gz\"");
     }
 
-    // ========== 设计资产包 · 二进制载体保全（#96，对偶源码包）==========
-
-    @Test
-    void given_tarGzFromDownstream_when_getDesignPackage_then_bytesAndRawHeadersPreserved() {
-        byte[] tarGz = {(byte) 0x1f, (byte) 0x8b, 0x08, 0x00, (byte) 0xff, 0x41, 0x00};
-        HttpHeaders providerHeaders = HttpHeaders.of(Map.of(
-                "Content-Type", List.of("application/gzip"),
-                "Content-Disposition", List.of("attachment; filename=\"3829492001234567-design.tar.gz\"")),
-                (a, b) -> true);
-        when(aiplatformClient.downloadDesignPackage("3829492001234567"))
-                .thenReturn(new BinaryResponse(200, providerHeaders, tarGz));
-
-        var pkg = orderAppService.getDesignPackage("3829492001234567");
-
-        // 字节逐位保全 + provider 响应头 raw 值透传（design 后缀区别于 source——下单冻结件直取）
-        assertThat(pkg.content()).containsExactly(tarGz);
-        assertThat(pkg.contentType()).isEqualTo("application/gzip");
-        assertThat(pkg.contentDisposition()).isEqualTo("attachment; filename=\"3829492001234567-design.tar.gz\"");
-    }
-
     // ========== 写路径三操作 · 命令映射 + 用户面同构回执映射 ==========
 
     @Test
@@ -970,7 +950,7 @@ class AiplatformBffIntegrationTest {
         var content = paymentAppService.getVoucherContent("3829497000000001");
 
         // 字节逐位保全（含 0xff/NUL——ofString 解码损坏的回归锚点）+ provider 响应头 raw 值透传
-        // （真实媒体类型＋attachment 文件名——照源码包/设计资产包范式）
+        // （真实媒体类型＋attachment 文件名——照源码包范式）
         assertThat(content.content()).containsExactly(pdf);
         assertThat(content.contentType()).isEqualTo("application/pdf");
         assertThat(content.contentDisposition()).isEqualTo("attachment; filename=\"receipt-1.pdf\"");
@@ -2007,23 +1987,21 @@ class AiplatformBffIntegrationTest {
     void given_conversationWire_when_getConversation_then_kindsAndPayloadsMapped() {
         when(aiplatformClient.getConversation("3829492007654321")).thenReturn(List.of(
                 new AiplatformConversationEntryWireResponse(
-                        90001L, 1, "用户发言", null, null, null, "首页加一个轮播图",
-                        null, null, List.of(Map.of("type", "circle")), null, false,
+                        90001L, 1, "用户发言", null, "首页加一个轮播图",
+                        null, null, null, List.of(Map.of("type", "circle")), null, false,
                         LocalDateTime.of(2026, 9, 12, 10, 0, 0)),
                 new AiplatformConversationEntryWireResponse(
-                        90003L, 5, "收尾卡", null, null, "run-abc123", null,
-                        null, Map.of("runId", "run-abc123", "commitHash", "abc"), null, null, false,
+                        90002L, 3, "问答卡", null, null,
+                        Map.of("questionId", "q-77"), 2, null, null, null, false,
+                        LocalDateTime.of(2026, 9, 12, 10, 1, 0)),
+                new AiplatformConversationEntryWireResponse(
+                        90003L, 5, "收尾卡", "run-abc123", null,
+                        null, null, Map.of("runId", "run-abc123", "commitHash", "abc"), null, null, false,
                         LocalDateTime.of(2026, 9, 12, 11, 30, 0)),
                 new AiplatformConversationEntryWireResponse(
-                        90004L, 7, "报价卡", null, null, null, null,
-                        null, null, null, Map.of("orderId", "3897654321098765432", "event", "quoted"), false,
-                        LocalDateTime.of(2026, 9, 12, 12, 0, 0)),
-                new AiplatformConversationEntryWireResponse(
-                        90005L, 5, "收尾卡", 2, "设计会话", "run-d1", null,
-                        null, Map.of("summary", "完成设计物：活动海报", "drafts",
-                                List.of(Map.of("item", "活动海报", "media", "image", "path", "/design/poster.png"))),
-                        null, null, false,
-                        LocalDateTime.of(2026, 9, 12, 12, 30, 0))));
+                        90004L, 7, "报价卡", null, null,
+                        null, null, null, null, Map.of("orderId", "3897654321098765432", "event", "quoted"), false,
+                        LocalDateTime.of(2026, 9, 12, 12, 0, 0))));
 
         var entries = projectAppService.getConversation("3829492007654321");
 
@@ -2033,25 +2011,23 @@ class AiplatformBffIntegrationTest {
         assertThat(user.kind()).isEqualTo(1);
         assertThat(user.kindName()).isEqualTo("用户发言");
         assertThat(user.attachments()).hasSize(1);
-        var closing = entries.get(1);
+        assertThat(user.questionOrdinal()).isNull();
+        var question = entries.get(1);
+        assertThat(question.kind()).isEqualTo(3);
+        // questionOrdinal「第 N 问」序号纯透传（#140：服务端单源，AppService 零复算——实值与 null 两态都如实）
+        assertThat(question.questionOrdinal()).isEqualTo(2);
+        var closing = entries.get(2);
         assertThat(closing.kind()).isEqualTo(5);
         assertThat(closing.closing()).containsEntry("commitHash", "abc");
+        assertThat(closing.questionOrdinal()).isNull();
         // 报价卡（kind=7，provider #203）：quote 载荷原样透传（仅事件＋订单引用，不含金额——视镜 ADR-0017）
-        var quote = entries.get(2);
+        var quote = entries.get(3);
         assertThat(quote.kind()).isEqualTo(7);
         assertThat(quote.kindName()).isEqualTo("报价卡");
         assertThat(quote.quote())
                 .containsEntry("orderId", "3897654321098765432")
                 .containsEntry("event", "quoted");
-        // 会话来源对映射（provider #298）：主会话条目 null/null 直通（含编码收尾卡）、设计会话
-        // 收尾卡（closing 携 drafts）2/"设计会话"——AppService 纯委托零推导
-        assertThat(user.sessionSource()).isNull();
-        assertThat(user.sessionSourceName()).isNull();
-        assertThat(closing.sessionSource()).isNull();
-        assertThat(closing.sessionSourceName()).isNull();
-        var designClosing = entries.get(3);
-        assertThat(designClosing.sessionSource()).isEqualTo(2);
-        assertThat(designClosing.sessionSourceName()).isEqualTo("设计会话");
+        assertThat(quote.questionOrdinal()).isNull();
     }
 
     @Test

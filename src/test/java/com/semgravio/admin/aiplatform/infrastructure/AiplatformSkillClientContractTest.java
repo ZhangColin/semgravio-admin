@@ -10,13 +10,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.semgravio.admin.aiplatform.application.AiplatformUpstreamException;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformSkillAssignCommand;
-import com.semgravio.admin.aiplatform.application.dto.command.AiplatformSkillDraftRejectCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformSkillInstallCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformSkillUpdateCommand;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformSkillDetailResponse;
-import com.semgravio.admin.aiplatform.application.dto.response.AiplatformSkillDraftDetailResponse;
-import com.semgravio.admin.aiplatform.application.dto.response.AiplatformSkillDraftSummaryResponse;
-import com.semgravio.admin.aiplatform.application.dto.response.AiplatformSkillPrecheckResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformSkillSummaryResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformSkillUpdateResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformSkillUpdateTraceResponse;
@@ -25,20 +21,20 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * aiplatform 技能管理域（清单/详情＋安装/停用⇄启用/卸载＋槽位指派读写＋显式更新＋更新留痕
- * 读面＋指派双头预检＋草稿审核面＋使用计数观测扩展）的 wire 契约测试（对接 aiplatform #247
- * 技能线 T1、#248 技能线 T2、#249 技能线 T3、#250 技能线 T4、#255 指派双头预检、#258
- * 自产草稿线、#261 使用计数观测面（含 #253 resources 漂移补齐），
- * issue #80/#81/#82/#83/#90/#92/#93）。
+ * 读面＋使用计数观测扩展）的 wire 契约测试（对接 aiplatform #247 技能线 T1、#248 技能线 T2、
+ * #249 技能线 T3、#250 技能线 T4、#261 使用计数观测面（含 #253 resources 漂移补齐），
+ * issue #80/#81/#82/#83/#93）。
  *
- * <p>契约事实（2026-09-23 对照 aiplatform 源码；2026-09-29 预检组对照 #255 落地实况＋
- * 观测扩展对照 #261/#253
+ * <p>#140 退场包（对接 aiplatform #660 第 1 节／#638）：指派双头预检（原 issue #90／#255）与
+ * 草稿审核面（原 issue #92／#258 自产线）两组契约测试随端点拆除一并删除；槽位取值集收为
+ * main/executor 两把。</p>
+ *
+ * <p>契约事实（2026-09-23 对照 aiplatform 源码；观测扩展对照 #261/#253
  * {@code BackofficeSkillController} /
- * {@code BackofficeSkillAppService} / {@code BackofficeSkillPrecheckAppService} /
+ * {@code BackofficeSkillAppService} /
  * {@code BackofficeSkillSummaryResponse} /
  * {@code BackofficeSkillDetailResponse} / {@code SkillInstallCommand} /
  * {@code SkillSlotAssignCommand} / {@code BackofficeSlotAssignmentResponse} /
- * {@code BackofficeSkillPrecheckResponse}（嵌套 {@code PrecheckHint}——hint 三 String 字段
- * 经 {@code textOrNull} 解析可 null）/
  * {@code SkillSource} / {@code SkillStatus} / {@code SkillSlot} / {@code SkillMessage} /
  * {@code ErrorCodePrefix} 核实）：</p>
  * <ul>
@@ -72,8 +68,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *       清单行。</li>
  *   <li>槽位指派两端点（T3，#249）：GET/PUT {@code /skills/assignments/{slot}}——data 为
  *       {@code {slot, skills[]}}（槽位键＋与清单行共形的指派行集，<strong>含停用行</strong>——
- *       启停是可逆开关指派关系随行保留）；{@code slot} 为字符串路径参数（main/executor/subagent
- *       三把稳定键，admin 透传不预校验——未知键由 provider 判 404 SKL_010）；PUT 带
+ *       启停是可逆开关指派关系随行保留）；{@code slot} 为字符串路径参数（#140：取值集收为
+ *       main/executor 两把稳定键——#638 技能清场后 subagent 槽已拆；admin 透传不预校验——
+ *       未知键由 provider 判 404 SKL_010）；PUT 带
  *       {@code {skillIds}} 命令体（整包替换——清单即终态、空清单＝清空），HTTP <strong>PUT
  *       动词</strong>（框架 {@code OpenApiClient.put}），回执＝替换后读面（与 GET 同形）。</li>
  *   <li>显式更新＋版本留痕两端点（T4，#250）：POST {@code /skills/update} 带
@@ -84,16 +81,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *       <strong>可选绑定</strong>（spec #79：admin 不在绑定层前置拦截，空/缺由 provider 手工
  *       校验出 400 SKL_014），data 为裸 List（append-only 时间倒序、卸载不删留痕——与清单
  *       List 直出同形，不造分页）。</li>
- *   <li>指派双头预检（#255，技能域第 16 端点）：POST {@code /skills/assignments/{slot}/precheck}
- *       ——请求体复用 PUT 指派命令 {@code {skillIds}}（候选终态清单，与 PUT 同形——provider
- *       同款复用 {@code SkillSlotAssignCommand} 不另造命令型）；回执 {@code {executed, hints[]}}
- *       两件同读的<strong>两态纪律</strong>载体：executed=true＋hints 空＝确认无重叠、
- *       executed=true＋hints 非空＝发现重叠（每条四字段：skills 候选侧技能名清单、
- *       counterpart/overlap/resolution 三 String——经模型输出解析<strong>可 null</strong>，
- *       BFF 照透传不臆造兜底文案）、executed=false＝<strong>未执行</strong>（判定失败/
- *       超时/输出不可解析，hints 恒空——provider 侧 primitive boolean 恒非 null、hints
- *       构造器归一恒至少空表）；非阻断（不拦 PUT、组件故障不阻塞指派）；只读不留痕
- *       （无 SKL_009 操作者头要求——区别于 PUT 指派）。</li>
  *   <li>错误透传（数字业务码＝SKL 域码 7×1000＋序号）：SKL_001→7001（404，技能不存在——含
  *       未寻址内置名/TSID、畸形柄，provider 侧两形制柄单点分解裁决，admin 不预检）；
  *       SKL_002→7002（400 地址空）、SKL_003→7003（409 同源重复安装）、SKL_004→7004（502
@@ -103,22 +90,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *       不可指派）、SKL_012→7012（404 来源包未安装——更新寻址已装来源包，未装先走安装）、
  *       SKL_013→7013（409 更新将移除有指派在身的技能——先解绑再更新）、SKL_014→7014
  *       （400 来源包标识不能为空——取清单行 sourcePackage 值）——fail-fast 失败族整体不入库，
- *       admin 不拦截不翻译；草稿面：SKL_015→7015（404 技能草稿不存在——含未寻址/畸形
- *       TSID）、SKL_016→7016（409 技能库已有同名技能晋升被拒）、SKL_017→7017（409 草稿
- *       已审结终态不可再审）、SKL_018→7018（400 拒绝理由不能为空）。</li>
- *   <li>草稿审核面四端点（#258 自产线，ADR-0022 库制草稿，技能域第 17–20 端点）：
- *       GET {@code /skills/drafts}——data 为<strong>裸 List</strong>（在途活跃面不分页——
- *       人审天然瓶颈，恒 status=1，自荐时间倒序）；GET {@code /skills/drafts/{id}}——任意
- *       状态可查（终态留档），详情＝清单行同形＋{@code content}（a-only 无 scripts）＋
- *       {@code scanFindings}（<strong>{@code List<Map<String, Object>>}</strong>——provider
- *       源即 untyped，字段名仅存在于描述层，admin 照 untyped 镜像不造 typed record，空列表
- *       ＝无发现）＋终态留痕四字段（在途恒 null）；POST {@code /skills/drafts/{id}/promote}
- *       ——<strong>无命令体</strong>（null body 发空 body，同启停先例），回执＝技能库清单行
- *       （SKILL_SUMMARY_TYPEREF 共形——新库行含技能 id＝后续指派寻址柄）；POST
- *       {@code /skills/drafts/{id}/reject}——请求体 {@code {reason}} 单字段（可选绑定不前置
- *       拦截，空白/缺 body 由 provider 判 SKL_018），回执＝<strong>终态草稿详情</strong>
- *       （留痕形状直读，与 GET 详情同形）。操作者经 X-User-Id/X-User-Name 透传头两写口落痕
- *       （缺头 400 SKL_009，admin 不拦）。</li></li>
+ *       admin 不拦截不翻译（草稿面 SKL_015–018 随草稿审核面退役一并退场，#140）。</li>
  * </ul>
  *
  * <p>本测试 <strong>不</strong> mock {@code AiplatformClient}（方法边界 mock 会绕过 wire 反序列化
@@ -328,7 +300,7 @@ class AiplatformSkillClientContractTest {
     /** 指派目标柄二号（executor 槽指派行集的第二行——整包替换命令体的另一目标）。 */
     private static final String SECOND_INSTALLED_SKILL_ID = "3852300003333333";
 
-    /** 职能槽位键（SkillSlot 稳定键三把之一）：字符串路径参数透传，admin 不预校验。 */
+    /** 职能槽位键（SkillSlot 稳定键两把之一——#140 收窄）：字符串路径参数透传，admin 不预校验。 */
     private static final String SLOT_KEY = "executor";
 
     /**
@@ -403,73 +375,6 @@ class AiplatformSkillClientContractTest {
               "errors": null
             }
             """;
-
-    /**
-     * aiplatform POST /api/backoffice/skills/assignments/{slot}/precheck 的真实成功响应形状
-     * （发现重叠代表面）：executed=true＋hints 非空——首条四字段俱全（skills 单技能、
-     * counterpart＝「工作协议」双头对照侧）、次条 counterpart/overlap 为 null（hint 三 String
-     * 字段经模型输出解析可 null——BFF 照透传，null 容差代表面）。
-     */
-    private static final String PRECHECK_HINTS_ENVELOPE = """
-            {
-              "code": 0,
-              "message": "ok",
-              "data": {
-                "executed": true,
-                "hints": [
-                  {
-                    "skills": ["报告生成"],
-                    "counterpart": "工作协议",
-                    "overlap": "都在 PRD 产出环节做结构化写作，方法论高度重叠",
-                    "resolution": "二选一或收窄 description"
-                  },
-                  {
-                    "skills": ["web-research", "site-fetch"],
-                    "counterpart": null,
-                    "overlap": null,
-                    "resolution": "可不指派其一"
-                  }
-                ]
-              },
-              "requestId": "req-s33p1",
-              "errors": null
-            }
-            """;
-
-    /**
-     * 预检确认无重叠回执（executed=true＋hints 空表——provider 构造器归一恒至少空表，
-     * 空表照常出 {@code []} 在场）。
-     */
-    private static final String PRECHECK_NO_OVERLAP_ENVELOPE = """
-            {
-              "code": 0,
-              "message": "ok",
-              "data": {
-                "executed": true,
-                "hints": []
-              },
-              "requestId": "req-s35p3",
-              "errors": null
-            }
-            """;
-
-    /**
-     * 预检未执行回执（executed=false——判定失败/超时/输出不可解析的降级态，hints 恒空；
-     * 与「确认无重叠」靠 executed 区分，BFF 不解释不重试）。
-     */
-    private static final String PRECHECK_NOT_EXECUTED_ENVELOPE = """
-            {
-              "code": 0,
-              "message": "ok",
-              "data": {
-                "executed": false,
-                "hints": []
-              },
-              "requestId": "req-s37p5",
-              "errors": null
-            }
-            """;
-
 
     /** 内置柄（opaque 两形制之一）：出站 URL 编码后 ':' → %3A（provider 侧 @PathVariable 解码还原）。 */
     private static final String BUILTIN_SKILL_HANDLE = "builtin:prd-writing";
@@ -633,180 +538,6 @@ class AiplatformSkillClientContractTest {
               "message": "来源包标识不能为空（取清单行 sourcePackage 值）",
               "data": null,
               "requestId": "req-s29p4",
-              "errors": null
-            }
-            """;
-
-    // ========== 草稿审核面（#258 自产线，issue #92）：在途清单/详情判读/晋升/拒绝 ==========
-
-    /** 草稿 TSID 十进制串柄（在途行代表面）。 */
-    private static final String DRAFT_ID = "3852400001111111";
-
-    /** 在途草稿清单行（活跃面恒 status=1）：血统三件＋扫描判定 SAFE 代表面。 */
-    private static final String DRAFT_IN_FLIGHT_ROW = """
-            {
-              "id": "3852400001111111",
-              "name": "report-outline",
-              "description": "生成结构化报告大纲时使用",
-              "slot": "main",
-              "projectId": "3829492001234567",
-              "runId": "run-3a77bc",
-              "scanVerdict": "SAFE",
-              "status": 1,
-              "statusName": "在途",
-              "createdAt": "2026-09-27T09:15:00"
-            }
-            """;
-
-    /**
-     * aiplatform GET /api/backoffice/skills/drafts 的真实成功响应形状（信封＋裸 List）：
-     * 在途活跃面自荐时间倒序（最近先）——CAUTION 判定行跨项目代表面。
-     */
-    private static final String DRAFT_LIST_ENVELOPE = """
-            {
-              "code": 0,
-              "message": "ok",
-              "data": [
-                {
-                  "id": "3852400002222222",
-                  "name": "seo-checklist",
-                  "description": "发布前 SEO 检查时使用",
-                  "slot": "executor",
-                  "projectId": "3829492007654321",
-                  "runId": "run-9f22e1",
-                  "scanVerdict": "CAUTION",
-                  "status": 1,
-                  "statusName": "在途",
-                  "createdAt": "2026-09-28T16:40:00"
-                },
-                %s
-              ],
-              "requestId": "req-s30l1",
-              "errors": null
-            }
-            """.formatted(DRAFT_IN_FLIGHT_ROW);
-
-    /**
-     * aiplatform GET /api/backoffice/skills/drafts/{id} 的真实成功响应形状（在途态）：清单行
-     * 同形＋正文全文（a-only 无 scripts）＋扫描 findings 逐条留档（untyped map——line 为数字、
-     * 其余字符串，混合类型证明 Object 绑定）＋终态留痕四字段恒 null（在途未审结）。
-     */
-    private static final String DRAFT_DETAIL_IN_FLIGHT_ENVELOPE = """
-            {
-              "code": 0,
-              "message": "ok",
-              "data": {
-                "id": "3852400001111111",
-                "name": "report-outline",
-                "description": "生成结构化报告大纲时使用",
-                "slot": "main",
-                "projectId": "3829492001234567",
-                "runId": "run-3a77bc",
-                "scanVerdict": "SAFE",
-                "status": 1,
-                "statusName": "在途",
-                "createdAt": "2026-09-27T09:15:00",
-                "content": "# Report Outline\\n\\n先定读者与决策点，再列章节……\\n\\n## 步骤\\n\\n1. 拆解材料\\n2. 划分章节",
-                "scanFindings": [
-                  {
-                    "patternId": "secret-like-token",
-                    "severity": "CAUTION",
-                    "category": "security",
-                    "file": "SKILL.md",
-                    "line": 42,
-                    "matchText": "sk-abc123",
-                    "description": "疑似密钥字面量，人审确认是否脱敏"
-                  },
-                  {
-                    "patternId": "network-fetch",
-                    "severity": "INFO",
-                    "category": "network",
-                    "file": "SKILL.md",
-                    "line": 7,
-                    "matchText": "fetch(",
-                    "description": "正文含联网取数指引，血统必查外部资料接触史"
-                  }
-                ],
-                "operatorId": null,
-                "operatorName": null,
-                "reviewedAt": null,
-                "rejectReason": null
-              },
-              "requestId": "req-s30d2",
-              "errors": null
-            }
-            """;
-
-    /**
-     * aiplatform POST /api/backoffice/skills/drafts/{id}/promote 的真实成功响应形状：回执＝
-     * 技能库清单行（新库行）——来源＝3 自产、来源包/版本＝固定虚拟值 self、启用态、操作者＝
-     * 晋升者（含技能 id＝后续指派寻址柄）；使用计数零基（loadCount "0" JSON string——
-     * provider 存储态 primitive long 恒有值、lastLoadedAt null＝从未被加载过）。
-     */
-    private static final String DRAFT_PROMOTE_RECEIPT_ENVELOPE = """
-            {
-              "code": 0,
-              "message": "ok",
-              "data": {
-                "id": "3852300005555555",
-                "name": "report-outline",
-                "description": "生成结构化报告大纲时使用",
-                "source": 3,
-                "sourceName": "自产",
-                "sourcePackage": "self",
-                "version": "self",
-                "status": 1,
-                "statusName": "启用",
-                "operatorId": "700300",
-                "operatorName": "运营·技能审核员",
-                "updateAvailable": null,
-                "loadCount": "0",
-                "lastLoadedAt": null
-              },
-              "requestId": "req-s30p3",
-              "errors": null
-            }
-            """;
-
-    /**
-     * aiplatform POST /api/backoffice/skills/drafts/{id}/reject 的真实成功响应形状：回执＝
-     * 终态草稿详情（留痕形状直读）——status=3 已拒绝、操作者/时刻/拒绝理由回填、findings
-     * 空列表（无发现）与在途详情同一形状。
-     */
-    private static final String DRAFT_REJECT_RECEIPT_ENVELOPE = """
-            {
-              "code": 0,
-              "message": "ok",
-              "data": {
-                "id": "3852400001111111",
-                "name": "report-outline",
-                "description": "生成结构化报告大纲时使用",
-                "slot": "main",
-                "projectId": "3829492001234567",
-                "runId": "run-3a77bc",
-                "scanVerdict": "SAFE",
-                "status": 3,
-                "statusName": "已拒绝",
-                "createdAt": "2026-09-27T09:15:00",
-                "content": "# Report Outline\\n\\n先定读者与决策点，再列章节……",
-                "scanFindings": [],
-                "operatorId": "700300",
-                "operatorName": "运营·技能审核员",
-                "reviewedAt": "2026-09-29T11:20:00",
-                "rejectReason": "正文与现有技能 prd-writing 方法论重叠，解消方向不明"
-              },
-              "requestId": "req-s30r4",
-              "errors": null
-            }
-            """;
-
-    /** 技能草稿不存在（含未寻址/畸形 TSID）：HTTP 404 + 信封 code=7015（SKL_015，域码 7）。 */
-    private static final String SKL_015_ERROR_ENVELOPE = """
-            {
-              "code": 7015,
-              "message": "技能草稿不存在",
-              "data": null,
-              "requestId": "req-s30e5",
               "errors": null
             }
             """;
@@ -1184,7 +915,7 @@ class AiplatformSkillClientContractTest {
 
         appService.getSlotAssignments(SLOT_KEY);
 
-        // slot 为字符串路径参数透传（main/executor/subagent 三把稳定键），admin 不解析不预校验——
+        // slot 为字符串路径参数透传（main/executor 两把稳定键——#140 技能清场后 subagent 槽已拆），admin 不解析不预校验——
         // 未知键由 provider 判 404 SKL_010（spec #79）
         assertThat(wireUrl[0]).isEqualTo(
                 "http://stub-aiplatform/api/backoffice/skills/assignments/" + SLOT_KEY);
@@ -1315,118 +1046,6 @@ class AiplatformSkillClientContractTest {
         assertThatThrownBy(() -> appService.assignSlot(SLOT_KEY,
                         new AiplatformSkillAssignCommand(List.of(INSTALLED_SKILL_ID))))
                 .as("数字业务码 %d 应经 PUT /assignments/{slot} 透传", envelopeCode)
-                .isInstanceOf(AiplatformUpstreamException.class)
-                .satisfies(e -> {
-                    var upstream = (AiplatformUpstreamException) e;
-                    assertThat(upstream.httpStatus()).isEqualTo(httpStatus);
-                    assertThat(upstream.envelopeCode()).isEqualTo(envelopeCode);
-                    assertThat(upstream.getMessage()).isEqualTo(message);
-                });
-    }
-
-    // ========== 指派双头预检（POST /assignments/{slot}/precheck：与 PUT 同形命令体 + 两态纪律回执）==========
-
-    @Test
-    void given_precheckCommand_when_precheckSlot_then_wireUrlAndBodyMirrorProviderContract() throws Exception {
-        String[] wireUrl = new String[1];
-        String[] wireBody = new String[1];
-        var appService = AiplatformWireTestSupport.skillPrecheckAppServiceWithStubTransport(
-                PRECHECK_HINTS_ENVELOPE, wireUrl, wireBody);
-
-        appService.precheckSlot(SLOT_KEY, new AiplatformSkillAssignCommand(
-                List.of(INSTALLED_SKILL_ID, SECOND_INSTALLED_SKILL_ID)));
-
-        // 出站 wire 形状逐字镜像 provider 契约：POST /api/backoffice/skills/assignments/{slot}/precheck，
-        // 命令体复用 {skillIds}（候选终态清单，与 PUT 同形——provider 同款复用
-        // SkillSlotAssignCommand 不另造命令型，无增删）
-        assertThat(wireUrl[0]).isEqualTo(
-                "http://stub-aiplatform/api/backoffice/skills/assignments/" + SLOT_KEY + "/precheck");
-        var body = new ObjectMapper().readTree(wireBody[0]);
-        assertThat(body.fieldNames()).toIterable().containsExactly("skillIds");
-        assertThat(body.path("skillIds").get(0).asText()).isEqualTo(INSTALLED_SKILL_ID);
-        assertThat(body.path("skillIds").get(1).asText()).isEqualTo(SECOND_INSTALLED_SKILL_ID);
-    }
-
-    @Test
-    void given_hintsEnvelope_when_precheckSlot_then_hintRowsBoundWithNullTolerance() {
-        var appService = AiplatformWireTestSupport.skillPrecheckAppServiceWithStubTransport(
-                PRECHECK_HINTS_ENVELOPE, new String[1], new String[1]);
-
-        AiplatformSkillPrecheckResponse precheck = appService.precheckSlot(SLOT_KEY,
-                new AiplatformSkillAssignCommand(List.of(INSTALLED_SKILL_ID, SECOND_INSTALLED_SKILL_ID)));
-
-        // 信封正确拆开：executed=true（判定已执行）＋hints 非空＝发现方法论重叠——两态纪律的
-        // 「重叠态」（与「确认无重叠」「未执行」靠 executed×hints 两件区分）
-        assertThat(precheck.executed()).isTrue();
-        assertThat(precheck.hints()).hasSize(2);
-
-        // 首条四字段俱全：skills（候选侧技能名）、counterpart（「工作协议」——双头对照侧）、
-        // overlap（重叠内容）、resolution（消解方向）
-        var full = precheck.hints().get(0);
-        assertThat(full.skills()).containsExactly("报告生成");
-        assertThat(full.counterpart()).isEqualTo("工作协议");
-        assertThat(full.overlap()).isEqualTo("都在 PRD 产出环节做结构化写作，方法论高度重叠");
-        assertThat(full.resolution()).isEqualTo("二选一或收窄 description");
-
-        // 次条 null 容差：hint 三 String 字段经模型输出解析可 null——如实绑定 null（不臆造
-        // 兜底文案），skills 多技能清单原样到达
-        var partial = precheck.hints().get(1);
-        assertThat(partial.skills()).containsExactly("web-research", "site-fetch");
-        assertThat(partial.counterpart()).isNull();
-        assertThat(partial.overlap()).isNull();
-        assertThat(partial.resolution()).isEqualTo("可不指派其一");
-    }
-
-    @Test
-    void given_noOverlapEnvelope_when_precheckSlot_then_executedTrueWithEmptyHints() {
-        var appService = AiplatformWireTestSupport.skillPrecheckAppServiceWithStubTransport(
-                PRECHECK_NO_OVERLAP_ENVELOPE, new String[1], new String[1]);
-
-        AiplatformSkillPrecheckResponse precheck = appService.precheckSlot(SLOT_KEY,
-                new AiplatformSkillAssignCommand(List.of(INSTALLED_SKILL_ID)));
-
-        // 确认无重叠态：executed=true＋hints 空（provider 构造器归一恒至少空表——空表在场
-        // 而非 null/缺省）
-        assertThat(precheck.executed()).isTrue();
-        assertThat(precheck.hints()).isEmpty();
-    }
-
-    @Test
-    void given_notExecutedEnvelope_when_precheckSlot_then_executedFalseDistinctFromNoOverlap() {
-        var appService = AiplatformWireTestSupport.skillPrecheckAppServiceWithStubTransport(
-                PRECHECK_NOT_EXECUTED_ENVELOPE, new String[1], new String[1]);
-
-        AiplatformSkillPrecheckResponse precheck = appService.precheckSlot(SLOT_KEY,
-                new AiplatformSkillAssignCommand(List.of(INSTALLED_SKILL_ID)));
-
-        // 未执行态（降级）：executed=false＋hints 恒空——与「确认无重叠」（executed=true）
-        // 靠 executed 区分；BFF 照透传不解释不重试、不伪装成无重叠
-        assertThat(precheck.executed()).isFalse();
-        assertThat(precheck.hints()).isEmpty();
-    }
-
-    // ========== 预检错误族透传（SKL_011/001/010 数字业务码，与 PUT 指派同源同码，不映射）==========
-
-    @Test
-    void given_sklErrorFamily_when_precheckSlot_then_passThroughWithoutMapping() {
-        // 预检失败族与 PUT 指派同源同码（#87/#90）：内置柄不可指派（011）、未寻址/畸形 TSID
-        // （001）、未知槽位（010）——HTTP 状态/数字码/message 均取 provider 原值
-        assertPrecheckErrorPassthrough(400, SKL_011_ERROR_ENVELOPE, 7011,
-                "内置技能不可指派（内置随平台发版，装配合成按配置挂载，无需指派）");
-        assertPrecheckErrorPassthrough(404, SKL_001_ERROR_ENVELOPE, 7001, "技能不存在");
-        assertPrecheckErrorPassthrough(404, SKL_010_ERROR_ENVELOPE, 7010, "职能槽位不存在");
-    }
-
-    /** 断言 POST /assignments/{slot}/precheck 的错误信封透传：HTTP 状态＋数字业务码＋message 原样。 */
-    private static void assertPrecheckErrorPassthrough(
-            int httpStatus, String errorEnvelope, int envelopeCode, String message) {
-        var appService = AiplatformWireTestSupport.skillPrecheckAppServiceWithErrorTransport(
-                httpStatus, errorEnvelope, new String[1]);
-
-        assertThatThrownBy(() -> appService.precheckSlot(SLOT_KEY,
-                        new AiplatformSkillAssignCommand(List.of(INSTALLED_SKILL_ID))))
-                .as("SKL_%d（数字业务码 %d）应经 POST /assignments/{slot}/precheck 透传",
-                        envelopeCode - 7000, envelopeCode)
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
                     var upstream = (AiplatformUpstreamException) e;
@@ -1623,319 +1242,4 @@ class AiplatformSkillClientContractTest {
                 });
     }
 
-    // ========== 草稿审核面（#258 自产线，issue #92）：在途清单（裸 List 不分页）==========
-
-    @Test
-    void given_draftQueue_when_listDrafts_then_wireUrlMirrorsProviderContract() {
-        String[] wireUrl = new String[1];
-        var appService = AiplatformWireTestSupport.skillDraftAppServiceWithStubTransport(
-                DRAFT_LIST_ENVELOPE, wireUrl, new String[1]);
-
-        appService.listDrafts();
-
-        // 出站 wire 形状逐字镜像 provider 契约：零查询参数——不分页（provider 有界人审队列
-        // 天然瓶颈）、不过滤（活跃面恒在途，自荐时间倒序服务端定死）
-        assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/skills/drafts");
-    }
-
-    @Test
-    void given_draftListEnvelope_when_listDrafts_then_bareListBoundWithLineage() {
-        var appService = AiplatformWireTestSupport.skillDraftAppServiceWithStubTransport(
-                DRAFT_LIST_ENVELOPE, new String[1], new String[1]);
-
-        List<AiplatformSkillDraftSummaryResponse> drafts = appService.listDrafts();
-
-        // 信封正确拆开——证明 SKILL_DRAFT_LIST_TYPEREF 按 ApiResponse<List<…>> 裸 List 反序列化
-        // （误用分页载体 typeref 会把 List 绑不进来）；活跃面恒 status=1（在途）
-        assertThat(drafts).hasSize(2);
-
-        // 首行（最近自荐）：跨项目血统三件（projectId/runId/slot 稳定键）＋CAUTION 判定
-        // （字符串透传不映射枚举）＋status Integer code＋statusName 中文名随行
-        var latest = drafts.get(0);
-        assertThat(latest.id()).isEqualTo("3852400002222222");
-        assertThat(latest.name()).isEqualTo("seo-checklist");
-        assertThat(latest.description()).isEqualTo("发布前 SEO 检查时使用");
-        assertThat(latest.slot()).isEqualTo("executor");
-        assertThat(latest.projectId()).isEqualTo("3829492007654321");
-        assertThat(latest.runId()).isEqualTo("run-9f22e1");
-        assertThat(latest.scanVerdict()).isEqualTo("CAUTION");
-        assertThat(latest.status()).isEqualTo(1);
-        assertThat(latest.statusName()).isEqualTo("在途");
-        assertThat(latest.createdAt()).isEqualTo("2026-09-28T16:40:00");
-
-        // 次行（更早自荐）：SAFE 判定代表面——时间倒序由 provider 定死，admin 不重排
-        var earlier = drafts.get(1);
-        assertThat(earlier.id()).isEqualTo(DRAFT_ID);
-        assertThat(earlier.slot()).isEqualTo("main");
-        assertThat(earlier.scanVerdict()).isEqualTo("SAFE");
-        assertThat(earlier.createdAt()).isEqualTo("2026-09-27T09:15:00");
-    }
-
-    // ========== 草稿详情（正文全文＋扫描 findings untyped map＋终态留痕四 null）==========
-
-    @Test
-    void given_draftId_when_getDraft_then_wireUrlMirrorsProvider() {
-        String[] wireUrl = new String[1];
-        var appService = AiplatformWireTestSupport.skillDraftAppServiceWithStubTransport(
-                DRAFT_DETAIL_IN_FLIGHT_ENVELOPE, wireUrl, new String[1]);
-
-        appService.getDraft(DRAFT_ID);
-
-        // TSID 十进制串柄原样出站（透传不解析不预校验——畸形/未寻址由 provider 判 SKL_015）
-        assertThat(wireUrl[0]).isEqualTo(
-                "http://stub-aiplatform/api/backoffice/skills/drafts/" + DRAFT_ID);
-    }
-
-    @Test
-    void given_inFlightDraftDetailEnvelope_when_getDraft_then_contentFindingsAndNullTraceBound() {
-        var appService = AiplatformWireTestSupport.skillDraftAppServiceWithStubTransport(
-                DRAFT_DETAIL_IN_FLIGHT_ENVELOPE, new String[1], new String[1]);
-
-        AiplatformSkillDraftDetailResponse detail = appService.getDraft(DRAFT_ID);
-
-        // 清单行同形十字段逐字绑定
-        assertThat(detail.id()).isEqualTo(DRAFT_ID);
-        assertThat(detail.name()).isEqualTo("report-outline");
-        assertThat(detail.slot()).isEqualTo("main");
-        assertThat(detail.projectId()).isEqualTo("3829492001234567");
-        assertThat(detail.runId()).isEqualTo("run-3a77bc");
-        assertThat(detail.scanVerdict()).isEqualTo("SAFE");
-        assertThat(detail.status()).isEqualTo(1);
-        assertThat(detail.statusName()).isEqualTo("在途");
-
-        // 正文全文（a-only 无 scripts）原样到达——判读主体，不经截断/改写
-        assertThat(detail.content()).startsWith("# Report Outline");
-        assertThat(detail.content()).contains("\n\n## 步骤\n\n1. 拆解材料\n2. 划分章节");
-
-        // scanFindings＝untyped map 清单逐字透传（provider 源即 List<Map<String,Object>>，
-        // 勿造 typed record）：首条六字段俱全——line 为数字（Integer 绑定）、其余字符串，
-        // 混合类型证明 Object 绑定；字段名仅存在于描述层、不做形状断言
-        assertThat(detail.scanFindings()).hasSize(2);
-        var firstFinding = detail.scanFindings().get(0);
-        assertThat(firstFinding.get("patternId")).isEqualTo("secret-like-token");
-        assertThat(firstFinding.get("severity")).isEqualTo("CAUTION");
-        assertThat(firstFinding.get("line")).isEqualTo(42);
-        assertThat(firstFinding.get("matchText")).isEqualTo("sk-abc123");
-        assertThat(detail.scanFindings().get(1).get("patternId")).isEqualTo("network-fetch");
-
-        // 终态留痕四字段在途恒 null（未审结——如实出 JSON null，区别于已审结回填）
-        assertThat(detail.operatorId()).isNull();
-        assertThat(detail.operatorName()).isNull();
-        assertThat(detail.reviewedAt()).isNull();
-        assertThat(detail.rejectReason()).isNull();
-    }
-
-    // ========== 晋升（POST {id}/promote 无命令体 + 回执＝技能库清单行）==========
-
-    @Test
-    void given_promoteDraft_when_invoked_then_wireUrlMirrorsProviderAndBodyEmpty() {
-        String[] wireUrl = new String[1];
-        String[] wireBody = new String[1];
-        var appService = AiplatformWireTestSupport.skillDraftAppServiceWithStubTransport(
-                DRAFT_PROMOTE_RECEIPT_ENVELOPE, wireUrl, wireBody);
-
-        appService.promoteDraft(DRAFT_ID);
-
-        // 晋升无命令体（provider 端只读路径参数——同启停先例）：URL 镜像 POST /{id}/promote、
-        // body 记 null（操作者走 X-User-Id/X-User-Name 透传头，不在 body）
-        assertThat(wireUrl[0]).isEqualTo(
-                "http://stub-aiplatform/api/backoffice/skills/drafts/" + DRAFT_ID + "/promote");
-        assertThat(wireBody[0]).isNull();
-    }
-
-    @Test
-    void given_promoteReceiptEnvelope_when_promoteDraft_then_receiptIsLibraryRow() {
-        var appService = AiplatformWireTestSupport.skillDraftAppServiceWithStubTransport(
-                DRAFT_PROMOTE_RECEIPT_ENVELOPE, new String[1], new String[1]);
-
-        var receipt = appService.promoteDraft(DRAFT_ID);
-
-        // 回执＝技能库清单行（SKILL_SUMMARY_TYPEREF 共形——新库行）：来源＝3 自产、
-        // 来源包/版本＝固定虚拟值 self、启用态（入池即同权，启停/指派/预检/卸载同套）、
-        // 操作者＝晋升者（两处留痕之一）；新技能 id＝后续指派寻址柄（入池与生效分离——
-        // 不自动指派，生效仍走人工指派＋预检）；updateAvailable null＝自产无远端不适用
-        assertThat(receipt.id()).isEqualTo("3852300005555555");
-        assertThat(receipt.name()).isEqualTo("report-outline");
-        assertThat(receipt.source()).isEqualTo(3);
-        assertThat(receipt.sourceName()).isEqualTo("自产");
-        assertThat(receipt.sourcePackage()).isEqualTo("self");
-        assertThat(receipt.version()).isEqualTo("self");
-        assertThat(receipt.status()).isEqualTo(1);
-        assertThat(receipt.statusName()).isEqualTo("启用");
-        assertThat(receipt.operatorId()).isEqualTo("700300");
-        assertThat(receipt.operatorName()).isEqualTo("运营·技能审核员");
-        assertThat(receipt.updateAvailable()).isNull();
-
-        // 使用计数零基（新库行从未被 load）：loadCount "0" JSON string 绑 Long、
-        // lastLoadedAt null——与内置行 null/null（不适用）不同态的实态代表面
-        assertThat(receipt.loadCount()).isZero();
-        assertThat(receipt.lastLoadedAt()).isNull();
-    }
-
-    // ========== 拒绝（POST {id}/reject 带 {reason} 命令体 + 回执＝终态草稿详情直读）==========
-
-    @Test
-    void given_rejectCommand_when_rejectDraft_then_wireUrlAndBodyMirrorProviderContract() throws Exception {
-        String[] wireUrl = new String[1];
-        String[] wireBody = new String[1];
-        var appService = AiplatformWireTestSupport.skillDraftAppServiceWithStubTransport(
-                DRAFT_REJECT_RECEIPT_ENVELOPE, wireUrl, wireBody);
-
-        appService.rejectDraft(DRAFT_ID, new AiplatformSkillDraftRejectCommand(
-                "正文与现有技能 prd-writing 方法论重叠，解消方向不明"));
-
-        // 出站 wire 形状逐字镜像 provider 契约：POST /skills/drafts/{id}/reject，命令体
-        // {reason} 单字段——逐字镜像 SkillDraftRejectCommand，无增删
-        assertThat(wireUrl[0]).isEqualTo(
-                "http://stub-aiplatform/api/backoffice/skills/drafts/" + DRAFT_ID + "/reject");
-        var body = new ObjectMapper().readTree(wireBody[0]);
-        assertThat(body.fieldNames()).toIterable().containsExactly("reason");
-        assertThat(body.path("reason").asText())
-                .isEqualTo("正文与现有技能 prd-writing 方法论重叠，解消方向不明");
-    }
-
-    @Test
-    void given_missingBody_when_rejectDraft_then_reasonNullSerializedNotBlocked() throws Exception {
-        String[] wireUrl = new String[1];
-        String[] wireBody = new String[1];
-        var appService = AiplatformWireTestSupport.skillDraftAppServiceWithStubTransport(
-                DRAFT_REJECT_RECEIPT_ENVELOPE, wireUrl, wireBody);
-
-        // 缺 body（可选绑定 required=false——北向不前置拦截）：出站仍发 {reason: null} 形状，
-        // 空白/缺失的裁决归 provider（400 SKL_018）——BFF 不代判
-        appService.rejectDraft(DRAFT_ID, null);
-
-        assertThat(wireUrl[0]).isEqualTo(
-                "http://stub-aiplatform/api/backoffice/skills/drafts/" + DRAFT_ID + "/reject");
-        var body = new ObjectMapper().readTree(wireBody[0]);
-        assertThat(body.fieldNames()).toIterable().containsExactly("reason");
-        assertThat(body.path("reason").isNull()).isTrue();
-    }
-
-    @Test
-    void given_rejectReceiptEnvelope_when_rejectDraft_then_terminalDetailWithTraceDirectRead() {
-        var appService = AiplatformWireTestSupport.skillDraftAppServiceWithStubTransport(
-                DRAFT_REJECT_RECEIPT_ENVELOPE, new String[1], new String[1]);
-
-        AiplatformSkillDraftDetailResponse receipt =
-                appService.rejectDraft(DRAFT_ID, new AiplatformSkillDraftRejectCommand(
-                        "正文与现有技能 prd-writing 方法论重叠，解消方向不明"));
-
-        // 回执＝终态草稿详情（留痕形状直读，与 GET 详情同形）：status=3 已拒绝、
-        // 操作者/时刻/拒绝理由回填（终态留档）
-        assertThat(receipt.id()).isEqualTo(DRAFT_ID);
-        assertThat(receipt.status()).isEqualTo(3);
-        assertThat(receipt.statusName()).isEqualTo("已拒绝");
-        assertThat(receipt.operatorId()).isEqualTo("700300");
-        assertThat(receipt.operatorName()).isEqualTo("运营·技能审核员");
-        assertThat(receipt.reviewedAt()).isEqualTo("2026-09-29T11:20:00");
-        assertThat(receipt.rejectReason())
-                .isEqualTo("正文与现有技能 prd-writing 方法论重叠，解消方向不明");
-
-        // findings 空列表＝无发现（untyped List 空集绑定——区别于 null，扫描留档恒列表形）
-        assertThat(receipt.scanFindings()).isNotNull().isEmpty();
-    }
-
-    // ========== 草稿错误族透传（SKL_009/015/016/017/018 数字业务码，不映射）==========
-
-    @Test
-    void given_skl015ErrorEnvelope_when_getDraft_then_passThroughWithoutMapping() {
-        var appService = AiplatformWireTestSupport.skillDraftAppServiceWithErrorTransport(
-                404, SKL_015_ERROR_ENVELOPE, new String[1]);
-
-        // 草稿不存在（含未寻址/畸形 TSID）由 provider 裁决（admin 不预检）：HTTP 404 +
-        // 数字业务码 7015（SKL_015＝域码 7×1000＋15）+ provider message 原样
-        assertThatThrownBy(() -> appService.getDraft("3824999999999999"))
-                .isInstanceOf(AiplatformUpstreamException.class)
-                .satisfies(e -> {
-                    var upstream = (AiplatformUpstreamException) e;
-                    assertThat(upstream.httpStatus()).isEqualTo(404);
-                    assertThat(upstream.envelopeCode()).isEqualTo(7015);
-                    assertThat(upstream.getMessage()).isEqualTo("技能草稿不存在");
-                });
-    }
-
-    @Test
-    void given_sklErrorFamily_when_promoteDraft_then_passThroughWithoutMapping() {
-        // 晋升失败族（issue #92 验收清单逐码）：缺操作者 009、撞名 016、已审结 017、
-        // 不存在 015——HTTP 状态/数字码/message 均取 provider 原值
-        assertDraftPromoteErrorPassthrough(400, 7009, "操作者不能为空");
-        assertDraftPromoteErrorPassthrough(409, 7016,
-                "技能库已有同名技能，晋升被拒（审核期间同名入库——先处置同名再晋升）");
-        assertDraftPromoteErrorPassthrough(409, 7017,
-                "草稿已审结（已晋升/已拒绝），终态不可再审——重提为新草稿");
-        assertDraftPromoteErrorPassthrough(404, SKL_015_ERROR_ENVELOPE, 7015, "技能草稿不存在");
-    }
-
-    @Test
-    void given_sklErrorFamily_when_rejectDraft_then_passThroughWithoutMapping() {
-        // 拒绝失败族（issue #92 验收清单逐码）：缺操作者 009、已审结 017、理由空白 018、
-        // 不存在 015——HTTP 状态/数字码/message 均取 provider 原值
-        assertDraftRejectErrorPassthrough(400, 7009, "操作者不能为空");
-        assertDraftRejectErrorPassthrough(409, 7017,
-                "草稿已审结（已晋升/已拒绝），终态不可再审——重提为新草稿");
-        assertDraftRejectErrorPassthrough(400, 7018, "拒绝理由不能为空（终态留档，拒绝须有据）");
-        assertDraftRejectErrorPassthrough(404, SKL_015_ERROR_ENVELOPE, 7015, "技能草稿不存在");
-    }
-
-    private static void assertDraftPromoteErrorPassthrough(int httpStatus, int envelopeCode, String message) {
-        assertDraftPromoteErrorPassthrough(httpStatus, """
-                {
-                  "code": %d,
-                  "message": "%s",
-                  "data": null,
-                  "requestId": "req-s31x%d",
-                  "errors": null
-                }
-                """.formatted(envelopeCode, message, envelopeCode), envelopeCode, message);
-    }
-
-    /** 断言 POST /skills/drafts/{id}/promote 的错误信封透传：HTTP 状态＋数字业务码＋message 原样。 */
-    private static void assertDraftPromoteErrorPassthrough(
-            int httpStatus, String errorEnvelope, int envelopeCode, String message) {
-        var appService = AiplatformWireTestSupport.skillDraftAppServiceWithErrorTransport(
-                httpStatus, errorEnvelope, new String[1]);
-
-        assertThatThrownBy(() -> appService.promoteDraft(DRAFT_ID))
-                .as("SKL_%d（数字业务码 %d）应经 POST /skills/drafts/{id}/promote 透传",
-                        envelopeCode - 7000, envelopeCode)
-                .isInstanceOf(AiplatformUpstreamException.class)
-                .satisfies(e -> {
-                    var upstream = (AiplatformUpstreamException) e;
-                    assertThat(upstream.httpStatus()).isEqualTo(httpStatus);
-                    assertThat(upstream.envelopeCode()).isEqualTo(envelopeCode);
-                    assertThat(upstream.getMessage()).isEqualTo(message);
-                });
-    }
-
-    private static void assertDraftRejectErrorPassthrough(int httpStatus, int envelopeCode, String message) {
-        assertDraftRejectErrorPassthrough(httpStatus, """
-                {
-                  "code": %d,
-                  "message": "%s",
-                  "data": null,
-                  "requestId": "req-s32x%d",
-                  "errors": null
-                }
-                """.formatted(envelopeCode, message, envelopeCode), envelopeCode, message);
-    }
-
-    /** 断言 POST /skills/drafts/{id}/reject 的错误信封透传：HTTP 状态＋数字业务码＋message 原样。 */
-    private static void assertDraftRejectErrorPassthrough(
-            int httpStatus, String errorEnvelope, int envelopeCode, String message) {
-        var appService = AiplatformWireTestSupport.skillDraftAppServiceWithErrorTransport(
-                httpStatus, errorEnvelope, new String[1]);
-
-        assertThatThrownBy(() -> appService.rejectDraft(DRAFT_ID,
-                        new AiplatformSkillDraftRejectCommand("正文与现有技能方法论重叠")))
-                .as("SKL_%d（数字业务码 %d）应经 POST /skills/drafts/{id}/reject 透传",
-                        envelopeCode - 7000, envelopeCode)
-                .isInstanceOf(AiplatformUpstreamException.class)
-                .satisfies(e -> {
-                    var upstream = (AiplatformUpstreamException) e;
-                    assertThat(upstream.httpStatus()).isEqualTo(httpStatus);
-                    assertThat(upstream.envelopeCode()).isEqualTo(envelopeCode);
-                    assertThat(upstream.getMessage()).isEqualTo(message);
-                });
-    }
 }

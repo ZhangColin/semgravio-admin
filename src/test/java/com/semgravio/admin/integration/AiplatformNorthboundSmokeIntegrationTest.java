@@ -47,11 +47,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * aiplatform BFF 北向全量冒烟复核（issue #72 T10 六域收口、#80–#85 技能线 T1–T6
- * 逐票扩入 15 端点、#86 七域收口、#90 指派双头预检——技能域第 16 端点、#92 草稿审核面
- * ——技能域第 17–20 端点、#93 使用计数观测扩展追平——清单/详情增 loadCount/lastLoadedAt、
- * 详情另增 resources scripts/ 资源面（#261 观测面＋#253 漂移补齐；纯字段无新端点无新
- * 权限码，端点计数/码清单不变）、#96 设计能力线 T1——订单域设计资产包取件第 55 端点
- * （镜像 provider #298，交付物类型字段对纯字段不加端点）、#98 设计能力线 T3——成本域
+ * 逐票扩入 15 端点、#86 七域收口、#90 指派双头预检——技能域第 16 端点〔#140 退役〕、#92 草稿
+ * 审核面——技能域第 17–20 端点〔#140 退役〕、#93 使用计数观测扩展追平——清单/详情增
+ * loadCount/lastLoadedAt、详情另增 resources scripts/ 资源面（#261 观测面＋#253 漂移补齐；
+ * 纯字段无新端点无新权限码，端点计数/码清单不变）、#96 设计能力线 T1——订单域设计资产包
+ * 取件第 55 端点〔#140 退役；交付物类型字段对留存〕（镜像 provider #298）、#98 设计能力线 T3——成本域
  * 按张档位（镜像 provider #288，tokenKind 第 6 档＋总览图片计量类描述；纯字段无新端点
  * 无新权限码，端点计数/码清单不变）、#104 合同域 A1——清单/详情/创建重建三端点
  * （55→58）、#105 合同域 A2——六态推进写口 advance/fail/withdraw/void/sign/record
@@ -77,30 +77,32 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * 一单 N 窗口＝一个版本，三写口各一码；#139 候选队列 103→108、70→73 码——aiplatform #559
  * ／#137 阶段 2：模型配置子资源 /model-configs/{configKey}/candidates 五端点〔清单/增/改/删/
  * 留痕〕，清单与留痕复用 model-config:read、三写口各一码 candidate:create/update/delete
- * ——候选误操作面与配置本体分权，无菜单叶），两条腿：</p>
+ * ——候选误操作面与配置本体分权，无菜单叶；<strong>#140 退场包 108→102、73→70 码</strong>
+ * ——aiplatform #660 第 1 节／#638／#611：技能草稿面 4〔原 #90/#92 两组〕＋指派预检 1＋设计
+ * 资产包取件 1 六端点拆除，skill-draft 三码删除〔V28 清存量绑定行、叶 250 DELETE〕，预检与
+ * design-package 原复用码零变动），两条腿：</p>
  * <ul>
  *   <li><b>swagger 全量可见</b>：拉 {@code /v3/api-docs}（springdoc 真实输出），与反射扫描
  *       十九个 controller 的映射注解派生的期望集<b>精确相等</b>（前缀 {@code /api/admin/aiplatform}
- *       下既不缺端点也不多端点，方法逐一路径一致）——admin-web 按 api-docs 对接（spec #62
- *       user story 35）的前提被钉死。期望集源自代码本身（单一事实源），端点计数 90 显式断言。</li>
+ *       下既不缺端点也不多端点，方法逐一路径一致——退场六路径自然不在集内）——admin-web 按
+ *       api-docs 对接（spec #62 user story 35）的前提被钉死。期望集源自代码本身（单一事实源），
+ *       端点计数 102 显式断言。</li>
  *   <li><b>权限注解与权限码清单一致</b>：每个北向映射方法恰一个 {@code @RequirePermission}；
  *       distinct 权限码集合 == 权限码清单（spec #62 十九码 + spec #79 技能线十一码
  *       read/install/disable/enable/uninstall/assign/update＋agent-config:read/update
- *       ＋agent-tool:read/toggle——留痕读面复用 read；#90 指派双头预检复用 skill:assign；
- *       #92 草稿审核面三码 skill-draft:read/promote/reject——两读端点复用 read、
- *       promote/reject 各一码；#104 合同域 read/create 两码——清单/详情复用 read、创建重建
- *       独立 create；#105 合同域六态推进六写码 advance/fail/withdraw/void/sign/record——
+ *       ＋agent-tool:read/toggle——留痕读面复用 read；#104 合同域 read/create 两码——清单/详情
+ *       复用 read、创建重建独立 create；#105 合同域六态推进六写码 advance/fail/withdraw/void/sign/record——
  *       每写操作一码；#106 付款核验域 read/update-plan/verify/reject 四码——计划详情＋
  *       凭证直出复用 read、三写口各一码；#107 生产承接域 read/update/advance/supplement
  *       四码——详情读口一码、三写口各一码；#108 订单域 scope 一码——范围录入独立写口、
  *       与 quote/cancel/retry-archive 三写码互不串；#110 模型供应商域 read/create/
  *       update/delete 四码——清单/单行/远端清单拉取/留痕四读端点复用 read〔remote-models
  *       只读探测不动库〕、三写口各一码；#138 模型配置域 read/create/update/delete 四码
- *       ——清单/单行/留痕三读端点复用 read、三写口各一码，与通道四码互不串〔通道/配位
- *       分权〕，共五十八码；#139 候选队列 candidate:create/update/delete 三写码——清单/留痕
- *       两读端点复用 model-config:read、三写口各一码，与配置三写码互不串〔候选误操作面与
- *       配置本体分权〕）。注解计数 == 108（一端点一码，
- *       无裸奔端点；#96 design-package 复用 order:read 不新增码）。与
+ *       ——清单/单行/留痕三读端点复用 read、三写口各一码，与通道四码互不串〔通道/配置
+ *       分权〕；#139 候选队列 candidate:create/update/delete 三写码——清单/留痕两读端点复用
+ *       model-config:read、三写口各一码，与配置三写码互不串〔候选误操作面与配置本体分权〕；
+ *       #140 skill-draft 三码不再注册）。注解计数 == 102（一端点一码，
+ *       无裸奔端点；预检与 design-package 原复用码随端点退场零变动）。与
  *       {@code AiplatformRbacEnforcementIntegrationTest}（运行期三态行为）
  *       互补——此处钉静态清单完整性，防后续增删端点时清单漂移。</li>
  * </ul>
@@ -115,8 +117,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class AiplatformNorthboundSmokeIntegrationTest {
 
-    /** spec #62 + #79 技能线 T1–T6 + #90 预检 + #92 草稿审核面 + #93 观测扩展（纯字段不加端点）+ #96 设计能力线 T1（design-package 取件端点）+ #104 合同域 A1（清单/详情/创建重建三端点）+ #105 合同域 A2（六态推进六写口）+ #106 付款核验域 A3（计划详情/节点录入/核验/打回/凭证二进制五端点）+ #107 生产承接域 A4（详情/整组更新/两态推进/需用户补充四端点）+ #108 订单域 A5（范围录入写口一端点）+ #110 模型供应商域 B1（通道 CRUD＋远端清单拉取＋留痕七端点）+ #138 模型配置域（配置 CRUD＋留痕六端点——#137 阶段 1 替换 #111 模型档位域 B2 六端点，同数）+ #139 候选队列（模型配置子资源 /model-configs/{configKey}/candidates 清单/增/改/删/留痕五端点——#137 阶段 2，aiplatform #559；两读端点复用 model-config:read、三写口各一码，无菜单叶）+ #112 agent-configs 档位化与边缘点 B3（边缘调用点读/写/留痕三端点——复用 agent-config 两码零新码）+ #124 沉淀草稿「数据标注」域（标注队列/详情/激活/拒绝/改标签五端点——aiplatform #464 采集层人审口，知识域第二面）+ #128「资源面」（资源大盘 overview＋手动清扫 sweep 两端点——aiplatform #489 #473/ADR-0045 资源回收通道观测与手动处置面）+ #129「一键回收」（projects/{id}/reclaim＋workspaces/{id}/reclaim 两端点同形回执——aiplatform #490 #473/ADR-0045，动刀类各一独立写码）+ #130「时段规则」（time-band-rules 清单/开行/原子改窗/停用四端点——aiplatform #497／ADR-0044 峰谷 1/4，一单 N 窗口＝一个版本，三写口各一码）：十五域 108 端点 = 订单 8 + 项目 10 + 沙箱 7 + 成本 4 + 单价表 3 + 素材 5 + 技能 11 + 智能体配置 6 + 工具面 2 + 草稿 4 + 账号 1 + 合同 9 + 付款 5 + 生产承接 4 + 模型供应商 7 + 模型配置 6 + 候选队列 5 + 数据标注 5 + 资源面 2 + 时段规则 4。 */
-    private static final int EXPECTED_ENDPOINT_COUNT = 108;
+    /** spec #62 + #79 技能线 T1–T6 + #93 观测扩展（纯字段不加端点）+ #104 合同域 A1（清单/详情/创建重建三端点）+ #105 合同域 A2（六态推进六写口）+ #106 付款核验域 A3（计划详情/节点录入/核验/打回/凭证二进制五端点）+ #107 生产承接域 A4（详情/整组更新/两态推进/需用户补充四端点）+ #108 订单域 A5（范围录入写口一端点）+ #110 模型供应商域 B1（通道 CRUD＋远端清单拉取＋留痕七端点）+ #138 模型配置域（配置 CRUD＋留痕六端点——#137 阶段 1 替换 #111 模型档位域 B2 六端点，同数）+ #139 候选队列（模型配置子资源 /model-configs/{configKey}/candidates 清单/增/改/删/留痕五端点——#137 阶段 2，aiplatform #559；两读端点复用 model-config:read、三写口各一码，无菜单叶）+ #112 agent-configs 档位化与边缘点 B3（边缘调用点读/写/留痕三端点——复用 agent-config 两码零新码）+ #124 沉淀草稿「数据标注」域（标注队列/详情/激活/拒绝/改标签五端点——aiplatform #464 采集层人审口，知识域第二面）+ #128「资源面」（资源大盘 overview＋手动清扫 sweep 两端点——aiplatform #489 #473/ADR-0045 资源回收通道观测与手动处置面）+ #129「一键回收」（projects/{id}/reclaim＋workspaces/{id}/reclaim 两端点同形回执——aiplatform #490 #473/ADR-0045，动刀类各一独立写码）+ #130「时段规则」（time-band-rules 清单/开行/原子改窗/停用四端点——aiplatform #497／ADR-0044 峰谷 1/4，一单 N 窗口＝一个版本，三写口各一码）− #140 退场包（对接 aiplatform #660 第 1 节／#638／#611：技能草稿面 4＋指派预检 1＋设计资产包取件 1 六端点拆除，108→102——原 #90 预检、#92 草稿审核面、#96 design-package 三组退场）：十四域 102 端点 = 订单 7 + 项目 10 + 沙箱 7 + 成本 4 + 单价表 3 + 素材 5 + 技能 10 + 智能体配置 6 + 工具面 2 + 账号 1 + 合同 9 + 付款 5 + 生产承接 4 + 模型供应商 7 + 模型配置 6 + 候选队列 5 + 数据标注 5 + 资源面 2 + 时段规则 4。 */
+    private static final int EXPECTED_ENDPOINT_COUNT = 102;
 
     private static final String ROUTE_PREFIX = "/api/admin/aiplatform";
 
@@ -141,7 +143,7 @@ class AiplatformNorthboundSmokeIntegrationTest {
             AiplatformResourceController.class,
             AiplatformTimeBandRuleController.class);
 
-    /** 权限码清单（73）：十九读码（七域＋智能体配置＋工具面＋account＋草稿＋合同＋付款＋生产承接＋模型供应商＋模型配置＋数据标注＋资源面）＋五十四写码（spec #62＋#79 技能线 T1 read/T2 四写码/T3 assign/T4 update/T5 agent-config:update/T6 agent-tool:read+toggle——留痕读面复用 agent-config:read；#92 草稿面 read/promote/reject 三码——两读端点复用 read；#104 合同域 read/create 两码——清单/详情复用 read、创建重建独立 create；#105 合同域六态推进六写码——每写操作一码；#106 付款核验域 read/update-plan/verify/reject 四码——计划详情＋凭证直出复用 read、三写口各一码；#107 生产承接域 read/update/advance/supplement 四码——详情读口一码、三写口各一码；#108 订单域 scope 一码——范围录入独立写口、与既有三写码互不串；#110 模型供应商域 read/create/update/delete 四码——清单/单行/远端清单拉取/留痕四读端点复用 read〔remote-models 只读探测不动库〕、三写口各一码；#138 模型配置域 read/create/update/delete 四码——#137 阶段 1 把 #111 的 model-tier 四码改名（V27 存量绑定码值 UPDATE，改名不改数），清单/单行/留痕三读端点复用 read、三写口各一码，读写不串写码互不串、与通道四码互不串〔通道/配置分权〕；#139 候选队列 candidate/create/update/delete 三写码——#137 阶段 2，清单/留痕两读端点复用 model-config:read 零新读码、三写口各一码，与配置三写码互不串〔候选误操作面与配置本体分权〕；#124「数据标注」域 read/activate/reject/relabel 四码——标注队列/详情两读端点复用 read、三键各一码，激活权/拒绝权/分诊权独立授受；#128「资源面」resource:read/sweep 两码——大盘读口一码、清扫动刀写码一码〔观测权与动刀权分权〕；#130「时段规则」time-band-rule:read/open/rewindow/deactivate 四码——清单读口一码、开行/改窗/停用三写口各一码〔调窗权/停用权独立授受，对称单价表域〕；#129「一键回收」project:reclaim/workspace:reclaim 两码——项目级/工作区级 reclaim 同形回执、动刀类各一独立写码〔ADR-0045 动刀类走 admin 手动＋留痕〕）。 */
+    /** 权限码清单（70）：十八读码（七域＋智能体配置＋工具面＋account＋合同＋付款＋生产承接＋模型供应商＋模型配置＋数据标注＋资源面）＋五十二写码（spec #62＋#79 技能线 T1 read/T2 四写码/T3 assign/T4 update/T5 agent-config:update/T6 agent-tool:read+toggle——留痕读面复用 agent-config:read；#104 合同域 read/create 两码——清单/详情复用 read、创建重建独立 create；#105 合同域六态推进六写码——每写操作一码；#106 付款核验域 read/update-plan/verify/reject 四码——计划详情＋凭证直出复用 read、三写口各一码；#107 生产承接域 read/update/advance/supplement 四码——详情读口一码、三写口各一码；#108 订单域 scope 一码——范围录入独立写口、与既有三写码互不串；#110 模型供应商域 read/create/update/delete 四码——清单/单行/远端清单拉取/留痕四读端点复用 read〔remote-models 只读探测不动库〕、三写口各一码；#138 模型配置域 read/create/update/delete 四码——#137 阶段 1 把 #111 的 model-tier 四码改名（V27 存量绑定码值 UPDATE，改名不改数），清单/单行/留痕三读端点复用 read、三写口各一码，读写不串写码互不串、与通道四码互不串〔通道/配置分权〕；#139 候选队列 candidate/create/update/delete 三写码——#137 阶段 2，清单/留痕两读端点复用 model-config:read 零新读码、三写口各一码，与配置三写码互不串〔候选误操作面与配置本体分权〕；#124「数据标注」域 read/activate/reject/relabel 四码——标注队列/详情两读端点复用 read、三键各一码，激活权/拒绝权/分诊权独立授受；#128「资源面」resource:read/sweep 两码——大盘读口一码、清扫动刀写码一码〔观测权与动刀权分权〕；#130「时段规则」time-band-rule:read/open/rewindow/deactivate 四码——清单读口一码、开行/改窗/停用三写口各一码〔调窗权/停用权独立授受，对称单价表域〕；#129「一键回收」project:reclaim/workspace:reclaim 两码——项目级/工作区级 reclaim 同形回执、动刀类各一独立写码〔ADR-0045 动刀类走 admin 手动＋留痕〕；#140 退场包：skill-draft:read/promote/reject 三码随技能草稿面退役删除（V28 清存量绑定行）——原 #92 三码不计；预检原复用 skill:assign 零码不变、design-package 原复用 order:read 零码不变）。 */
     private static final Set<String> EXPECTED_PERMISSION_CODES = Set.of(
             "admin:aiplatform:order:read",
             "admin:aiplatform:project:read",
@@ -153,7 +155,6 @@ class AiplatformNorthboundSmokeIntegrationTest {
             "admin:aiplatform:account:read",
             "admin:aiplatform:skill:read",
             "admin:aiplatform:agent-config:read",
-            "admin:aiplatform:skill-draft:read",
             "admin:aiplatform:contract:read",
             "admin:aiplatform:order:quote",
             "admin:aiplatform:order:cancel",
@@ -176,8 +177,6 @@ class AiplatformNorthboundSmokeIntegrationTest {
             "admin:aiplatform:agent-config:update",
             "admin:aiplatform:agent-tool:read",
             "admin:aiplatform:agent-tool:toggle",
-            "admin:aiplatform:skill-draft:promote",
-            "admin:aiplatform:skill-draft:reject",
             "admin:aiplatform:contract:create",
             "admin:aiplatform:contract:advance",
             "admin:aiplatform:contract:fail",
@@ -230,18 +229,19 @@ class AiplatformNorthboundSmokeIntegrationTest {
     }
 
     @Test
-    @DisplayName("swagger 冒烟：/v3/api-docs 中 aiplatform 108 端点全量可见（与 controller 映射精确相等）")
-    void given_openApiDocs_when_fetch_then_all108AiplatformEndpointsVisible() throws Exception {
+    @DisplayName("swagger 冒烟：/v3/api-docs 中 aiplatform 102 端点全量可见（与 controller 映射精确相等）")
+    void given_openApiDocs_when_fetch_then_all102AiplatformEndpointsVisible() throws Exception {
         ResponseEntity<String> response = restTemplate.getForEntity(
                 "http://localhost:" + port + "/v3/api-docs", String.class);
         assertThat(response.getStatusCode()).as("api-docs 应可匿名拉取：%s", response.getBody())
                 .isEqualTo(HttpStatus.OK);
 
-        // 期望集从 controller 映射注解派生（代码即单一事实源），计数钉死 90
+        // 期望集从 controller 映射注解派生（代码即单一事实源），计数钉死 102
         // （materials/{id} 同路径 get+delete 双方法、agent-configs/{agentKey} 同路径 get+put
         // 双方法、agent-tools/{toolName} 同路径 put——按「路径×方法」对计数，非路径数；
-        // #90 预检为独立路径 assignments/{slot}/precheck 的 post、#92 草稿面四路径
-        // drafts get＋drafts/{id} get＋promote post＋reject post、#105 合同六写口
+        // #140 退场包：原 #90 预检 assignments/{slot}/precheck post、#92 草稿面四路径
+        // drafts get＋drafts/{id} get＋promote post＋reject post、#96 design-package get
+        // 六路径随平台退役拆除——不在期望集；#105 合同六写口
         // contracts/{id}/advance|fail|withdraw|void|sign|record 六 post、#106 付款核验域
         // 五端点 orders/{orderId}/payment-plan get＋payment-plan/nodes post＋
         // payment-nodes/{nodeId}/verify|reject 两 post＋payment-vouchers/{voucherId}/content
@@ -262,7 +262,7 @@ class AiplatformNorthboundSmokeIntegrationTest {
         // provider /edge/ 路由原形一致）
         Map<String, Set<String>> expected = deriveFromControllers();
         int endpointPairCount = expected.values().stream().mapToInt(Set::size).sum();
-        assertThat(endpointPairCount).as("十九 controller 映射（路径×方法）对应为 108（spec #62 + #79 技能线 T1–T6 + #90 预检 + #92 草稿面 + #96 设计资产包取件 + #104 合同域三端点 + #105 合同六态推进写口 + #106 付款核验域五端点 + #107 生产承接域四端点 + #108 订单范围录入写口 + #110 模型供应商域七端点 + #138 模型配置域六端点〔替换 #111 模型档位域六端点，改名不改数〕+ #139 候选队列五端点〔model-configs/{configKey}/candidates 清单/增/改/删/留痕——模型配置子资源，无菜单叶〕+ #112 边缘调用点三端点 + #124 数据标注域五端点 + #128 资源面两端点 + #129 一键回收两端点〔projects/{id}/reclaim＋workspaces/{id}/reclaim 同形回执〕+ #130 时段规则四端点〔time-band-rules 清单/开行/rewindow/deactivate——一单 N 窗口＝一个版本〕）")
+        assertThat(endpointPairCount).as("十九 controller 映射（路径×方法）对应为 102（spec #62 + #79 技能线 T1–T6 + #96 交付物类型字段对〔design-package 取件端点 #140 退役〕+ #104 合同域三端点 + #105 合同六态推进写口 + #106 付款核验域五端点 + #107 生产承接域四端点 + #108 订单范围录入写口 + #110 模型供应商域七端点 + #138 模型配置域六端点〔替换 #111 模型档位域六端点，改名不改数〕+ #139 候选队列五端点〔model-configs/{configKey}/candidates 清单/增/改/删/留痕——模型配置子资源，无菜单叶〕+ #112 边缘调用点三端点 + #124 数据标注域五端点 + #128 资源面两端点 + #129 一键回收两端点〔projects/{id}/reclaim＋workspaces/{id}/reclaim 同形回执〕+ #130 时段规则四端点〔time-band-rules 清单/开行/rewindow/deactivate——一单 N 窗口＝一个版本〕− #140 退场六端点〔技能草稿 4＋指派预检 1＋设计资产包取件 1〕）")
                 .isEqualTo(EXPECTED_ENDPOINT_COUNT);
 
         JsonNode paths = objectMapper.readTree(response.getBody()).path("paths");
@@ -290,7 +290,7 @@ class AiplatformNorthboundSmokeIntegrationTest {
     }
 
     @Test
-    @DisplayName("权限注解复核：每映射方法恰一码、73 码清单精确一致（含 account:read/skill:read/agent-config:read/agent-tool:read/skill-draft:read/contract:read/payment:read/production:read/model-provider:read/model-config:read/sediment-draft:read/resource:read——预检复用 skill:assign、草稿两读端点复用 skill-draft:read、design-package 复用 order:read、合同清单/详情复用 contract:read、六态推进六写口各一码、付款计划详情＋凭证直出复用 payment:read 三写口各一码、生产承接详情读口一码三写口各一码、订单范围录入独立 scope 码与既有三写码互不串、模型供应商清单/单行/远端清单拉取/留痕四读端点复用 read 三写口各一码、模型配置清单/单行/留痕三读端点复用 read 三写口各一码、候选队列清单/留痕两读端点复用 model-config:read 零新读码三写口 candidate:create/update/delete 各一码、边缘调用点读/留痕读面复用 agent-config:read 写面复用 agent-config:update 零新码、数据标注队列/详情两读端点复用 sediment-draft:read 三键各一码、资源面大盘读口 resource:read 与手动清扫 resource:sweep 动刀写码分权〔ADR-0045〕、时段规则读口 time-band-rule:read 与开行/改窗/停用三写码互不串〔对称单价表域〕、一键回收项目级 project:reclaim 与工作区级 workspace:reclaim 两动刀写码互不串〔ADR-0045〕）、注解计数=108")
+    @DisplayName("权限注解复核：每映射方法恰一码、70 码清单精确一致（含 account:read/skill:read/agent-config:read/agent-tool:read/contract:read/payment:read/production:read/model-provider:read/model-config:read/sediment-draft:read/resource:read——合同清单/详情复用 contract:read、六态推进六写口各一码、付款计划详情＋凭证直出复用 payment:read 三写口各一码、生产承接详情读口一码三写口各一码、订单范围录入独立 scope 码与既有三写码互不串、模型供应商清单/单行/远端清单拉取/留痕四读端点复用 read 三写口各一码、模型配置清单/单行/留痕三读端点复用 read 三写口各一码、候选队列清单/留痕两读端点复用 model-config:read 零新读码三写口 candidate:create/update/delete 各一码、边缘调用点读/留痕读面复用 agent-config:read 写面复用 agent-config:update 零新码、数据标注队列/详情两读端点复用 sediment-draft:read 三键各一码、资源面大盘读口 resource:read 与手动清扫 resource:sweep 动刀写码分权〔ADR-0045〕、时段规则读口 time-band-rule:read 与开行/改窗/停用三写码互不串〔对称单价表域〕、一键回收项目级 project:reclaim 与工作区级 workspace:reclaim 两动刀写码互不串〔ADR-0045〕；#140 退场：skill-draft 三码不再注册）、注解计数=102")
     void given_aiplatformControllers_when_scanPermissionAnnotations_then_codesMatchSpecList() {
         Set<String> codes = new TreeSet<>();
         int annotatedEndpointCount = 0;
@@ -311,17 +311,23 @@ class AiplatformNorthboundSmokeIntegrationTest {
         }
 
         assertThat(annotatedEndpointCount)
-                .as("带权限注解的端点计数应为 108（与 swagger 冒烟的映射计数同一事实源）")
+                .as("带权限注解的端点计数应为 102（与 swagger 冒烟的映射计数同一事实源）")
                 .isEqualTo(EXPECTED_ENDPOINT_COUNT);
         assertThat(codes)
-                .as("distinct 权限码集合应与权限码清单精确一致（十八读 + 四十八写，不缺不多）")
+                .as("distinct 权限码集合应与权限码清单精确一致（十八读 + 五十二写，不缺不多）")
                 .isEqualTo(EXPECTED_PERMISSION_CODES);
         // 显式点名（spec #72 验收）：account:read 有码（嵌抽屉用、无页面）
         assertThat(codes).contains("admin:aiplatform:account:read");
         // 显式点名（spec #79 验收）：agent-tool:read 有码（并入智能体配置页区块、无独立页面）
         assertThat(codes).contains("admin:aiplatform:agent-tool:read");
-        // 显式点名（spec #91 验收）：skill-draft:read 有码（草稿审核页承载、读写分权之首）
-        assertThat(codes).contains("admin:aiplatform:skill-draft:read");
+        // 显式点名（#140 验收）：skill-draft 三码随技能草稿面退役不再被扫描注册（V28 已 DELETE
+        // 存量绑定行——旧码退场）；预检原复用 skill:assign 码留指派 PUT 专用、design-package 原
+        // 复用 order:read 零码变动
+        assertThat(codes).doesNotContain(
+                "admin:aiplatform:skill-draft:read",
+                "admin:aiplatform:skill-draft:promote",
+                "admin:aiplatform:skill-draft:reject");
+        assertThat(codes).contains("admin:aiplatform:skill:assign");
         // 显式点名（spec #102 A 批验收）：contract:read 有码（合同管理页 260 承载、与 create 读写分权）
         assertThat(codes).contains("admin:aiplatform:contract:read");
         assertThat(codes).contains("admin:aiplatform:contract:create");
