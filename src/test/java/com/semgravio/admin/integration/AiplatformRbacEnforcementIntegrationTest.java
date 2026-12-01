@@ -53,6 +53,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingManu
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingReselectSourceWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCostOverviewWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCostWindowWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformFlywheelStatsWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformConversationEntryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformEdgeModelConfigWireResponse;
@@ -75,6 +76,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractAct
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractRecordWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractSignWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialSummaryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderCreateWireRequest;
@@ -131,6 +133,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUnitPriceEn
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUnitPriceEntryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUnpricedUsageWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformVersionDetailWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformVectorHealthWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformVersionWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformWorkspaceDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformWorkspaceSummaryWireResponse;
@@ -141,10 +144,13 @@ import com.semgravio.admin.application.dto.command.AssignPermissionsCommand;
 import com.semgravio.admin.application.dto.command.AssignRolesCommand;
 import com.semgravio.admin.application.dto.command.CreateAdminUserCommand;
 import com.semgravio.admin.application.dto.command.CreateRoleCommand;
+import com.semgravio.admin.application.dto.query.AdminRoleQuery;
+import com.semgravio.admin.application.dto.response.RoleResponse;
 import com.semgravio.admin.domain.aggregate.AdminRole;
 import com.cartisan.core.context.RequestContext;
 import com.cartisan.openapi.client.BinaryResponse;
 import com.cartisan.openapi.client.OpenApiClientException;
+import com.cartisan.web.request.Pagination;
 import com.cartisan.web.response.PageResponse;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -242,7 +248,8 @@ import cn.dev33.satoken.config.SaTokenConfig;
  * <p>镜像 {@code AccountRbacEnforcementIntegrationTest}（登录/鉴权辅助沿用
  * {@code RbacEnforcementIntegrationTest}）。200 用例 mock {@link AiplatformClient}，证明权限放行后
  * 整条 controller→appservice→client 通路接通。超管 bypass 由框架级测试钉住，此处除 #144 账户运营
- * 五写口（票面验收点名「无码 403/有码放行/超管 bypass」三态——自包含超管种子一例）外不重复。</p>
+ * 五写口与 #145 飞轮/知识观测三读口（两票票面验收均点名「无码 403/有码放行/超管 bypass」三态——
+ * 各自包含超管种子一例）外不重复。</p>
  *
  * <p><strong>操作者身份透传契约</strong>（issue #66 断言必带；#69 素材域、#70 订单域、#81 技能域同款必带）：订单三写
  * 操作（报价落痕价目行、取消/归档落痕订单行）、沙箱四干预动作、
@@ -576,6 +583,14 @@ class AiplatformRbacEnforcementIntegrationTest {
             "{\"projectId\":" + BILLING_PROJECT_ID + ",\"delta\":-3000,\"reason\":\"平台故障退款返还：多扣部分追回\"}";
     private static final String BILLING_DEDUCTION_SOURCE_BODY = "{\"source\":2}";
     private static final String BILLING_PARAM_BODY = "{\"value\":1.25}";
+    // 飞轮/知识观测（issue #145——#137 阶段 8，aiplatform #643／#639：flywheel-stats 单读口
+    // flywheel:read 一码；knowledge-retrievals＋knowledge-health 两读口同域同观测性质共用
+    // knowledge:read 一码）
+    private static final String FLYWHEEL_READ_PERMISSION = "admin:aiplatform:flywheel:read";
+    private static final String KNOWLEDGE_READ_PERMISSION = "admin:aiplatform:knowledge:read";
+    private static final String FLYWHEEL_STATS_ENDPOINT = "/api/admin/aiplatform/flywheel-stats";
+    private static final String KNOWLEDGE_RETRIEVALS_ENDPOINT = "/api/admin/aiplatform/knowledge-retrievals";
+    private static final String KNOWLEDGE_HEALTH_ENDPOINT = "/api/admin/aiplatform/knowledge-health";
 
     private final AdminUserManagementAppService userAppService;
     private final RoleManagementAppService roleAppService;
@@ -622,6 +637,8 @@ class AiplatformRbacEnforcementIntegrationTest {
     private String usernameWithReclaim;
     private String usernameWithBillingWrite;
     private String usernameWithBillingGrantOnly;
+    private String usernameWithFlywheelOnly;
+    private String usernameWithKnowledgeOnly;
 
     // 在 mocked client 调用瞬间抓取 RequestContext——证明 operator 身份抵达出站调用点
     // （供 OpenApiClient 带 X-User-Id/X-User-Name 出站头，issue #66/#69/#70 断言必带）
@@ -731,6 +748,8 @@ class AiplatformRbacEnforcementIntegrationTest {
         usernameWithReclaim = "aiplarcl" + suffix;
         usernameWithBillingWrite = "aiplablwr" + suffix;
         usernameWithBillingGrantOnly = "aiplabgon" + suffix;
+        usernameWithFlywheelOnly = "aiplaflyo" + suffix;
+        usernameWithKnowledgeOnly = "aiplakno" + suffix;
 
         Long readRoleId = roleAppService.create(
                 new CreateRoleCommand("AI平台读权限_" + suffix, "AIPLAREAD_" + suffix,
@@ -744,7 +763,8 @@ class AiplatformRbacEnforcementIntegrationTest {
                         PAYMENT_READ_PERMISSION, PRODUCTION_READ_PERMISSION,
                         MODEL_PROVIDER_READ_PERMISSION, MODEL_CONFIG_READ_PERMISSION,
                         SEDIMENT_DRAFT_READ_PERMISSION, RESOURCE_READ_PERMISSION,
-                        TIME_BAND_RULE_READ_PERMISSION)));
+                        TIME_BAND_RULE_READ_PERMISSION,
+                        FLYWHEEL_READ_PERMISSION, KNOWLEDGE_READ_PERMISSION)));
 
         Long userWithReadId = userAppService.create(
                 new CreateAdminUserCommand(usernameWithReadPermission, PASSWORD, "只读运营_" + suffix, null, null, null));
@@ -1201,6 +1221,30 @@ class AiplatformRbacEnforcementIntegrationTest {
         userAppService.assignRoles(billingGrantOnlyUserId,
                 new AssignRolesCommand(List.of(billingGrantOnlyRoleId)));
 
+        // 仅 flywheel:read 单读码——钉死飞轮/知识两读码互不串（#145：观测面分域授受）
+        Long flywheelOnlyRoleId = roleAppService.create(
+                new CreateRoleCommand("AI平台飞轮仅读_" + suffix, "AIPLAFLYO_" + suffix,
+                        "AI 平台飞轮三个数仅读权限", 126, null));
+        roleAppService.assignPermissions(flywheelOnlyRoleId,
+                new AssignPermissionsCommand(List.of(FLYWHEEL_READ_PERMISSION)));
+        Long flywheelOnlyUserId = userAppService.create(
+                new CreateAdminUserCommand(usernameWithFlywheelOnly, PASSWORD,
+                        "飞轮观测员_" + suffix, null, null, null));
+        userAppService.assignRoles(flywheelOnlyUserId,
+                new AssignRolesCommand(List.of(flywheelOnlyRoleId)));
+
+        // 仅 knowledge:read 单读码——钉死两读口共用一码（命中留痕＋向量健康同码放行）且不越权飞轮
+        Long knowledgeOnlyRoleId = roleAppService.create(
+                new CreateRoleCommand("AI平台知识观测仅读_" + suffix, "AIPLAKNO_" + suffix,
+                        "AI 平台知识观测仅读权限", 127, null));
+        roleAppService.assignPermissions(knowledgeOnlyRoleId,
+                new AssignPermissionsCommand(List.of(KNOWLEDGE_READ_PERMISSION)));
+        Long knowledgeOnlyUserId = userAppService.create(
+                new CreateAdminUserCommand(usernameWithKnowledgeOnly, PASSWORD,
+                        "知识观测员_" + suffix, null, null, null));
+        userAppService.assignRoles(knowledgeOnlyUserId,
+                new AssignRolesCommand(List.of(knowledgeOnlyRoleId)));
+
         // 200 用例：aiplatform 下游 mock，证明通路接通（不依赖真实 aiplatform 服务）
         when(aiplatformClient.getAccountProfile(eq(EXTERNAL_ID))).thenReturn(
                 new AiplatformAccountProfileWireResponse(
@@ -1553,6 +1597,35 @@ class AiplatformRbacEnforcementIntegrationTest {
             return null;
         }).when(aiplatformClient).adjustParam(eq(BILLING_PARAM_KEY),
                 any(AiplatformBillingAdjustParamWireRequest.class));
+        // 飞轮/知识观测三读口 mock（#145）：飞轮三个数（有命中行＋无命中行＋summary 两组）/
+        // 命中留痕（命中行＋降级行）/ 向量健康（当次探活可用）
+        when(aiplatformClient.getFlywheelStats(anyInt(), anyInt()))
+                .thenReturn(new AiplatformFlywheelStatsWireResponse(
+                        List.of(
+                                new AiplatformFlywheelStatsWireResponse.ProjectRow(
+                                        PROJECT_ID, "智慧园区一期", 3, 1, 2,
+                                        Instant.parse("2026-11-20T08:30:00Z"), true),
+                                new AiplatformFlywheelStatsWireResponse.ProjectRow(
+                                        "3829492005555444", "旧商城重构", 0, 0, 0,
+                                        null, false)),
+                        2, 1, 20,
+                        new AiplatformFlywheelStatsWireResponse.Summary(
+                                1, 1, 3.0, 1.0, 0.0, 0.0)));
+        when(aiplatformClient.listKnowledgeRetrievals(any(), anyInt(), anyInt()))
+                .thenReturn(new PageResponse<>(List.of(
+                        new AiplatformKnowledgeRetrievalWireResponse(
+                                "3830001111222233", PROJECT_ID,
+                                Instant.parse("2026-11-20T08:30:00Z"), false,
+                                List.of(new AiplatformKnowledgeRetrievalWireResponse.HitItem(
+                                        "CASE", "智慧园区一期", "门禁对接踩坑",
+                                        "海康门禁 SDK 回调线程不能直写库……"))),
+                        new AiplatformKnowledgeRetrievalWireResponse(
+                                "3830001111222200", "3829492005555444",
+                                Instant.parse("2026-11-19T02:10:00Z"), true,
+                                List.of())), 2, 1, 20));
+        when(aiplatformClient.getVectorHealth())
+                .thenReturn(new AiplatformVectorHealthWireResponse(
+                        true, Instant.parse("2026-12-01T03:20:10Z"), 17L));
         doAnswer(inv -> {
             capture.run();
             return workspaceActionReceiptWire(1, "运行", 1, "运行中", null, null);
@@ -6711,18 +6784,10 @@ class AiplatformRbacEnforcementIntegrationTest {
     @Test
     @DisplayName("超管（SUPER_ADMIN 角色、未授予账户运营五码）→ 五写口 200（框架 bypass 放行）")
     void given_superAdminWithoutBillingCodes_when_fiveActions_then_200ByBypass() {
-        // 超管自包含种子（RbacEnforcementIntegrationTest 同款）：SUPER_ADMIN 角色（固定 code，触发
-        // isSuperAdmin）+ 超管用户，不授予任何权限，完全依赖框架 AuthorizationBypassResolver 放行——
-        // 票面验收点名三态「无码 403/有码放行/超管 bypass」，本域五码对超管同样一码不挂
-        String suffix = uuidSuffix();
-        String superAdminUsername = "aiplabsa" + suffix;
-        Long superAdminRoleId = roleAppService.create(
-                new CreateRoleCommand("超管_" + suffix, AdminRole.SUPER_ADMIN_CODE, "超级管理员", 0, null));
-        Long superAdminUserId = userAppService.create(
-                new CreateAdminUserCommand(superAdminUsername, PASSWORD, "超管", null, null, null));
-        userAppService.assignRoles(superAdminUserId, new AssignRolesCommand(List.of(superAdminRoleId)));
-
-        String token = login(superAdminUsername);
+        // 超管自包含种子：SUPER_ADMIN 角色（固定 code，触发 isSuperAdmin）+ 超管用户，不授予任何
+        // 权限，完全依赖框架 AuthorizationBypassResolver 放行——票面验收点名三态
+        // 「无码 403/有码放行/超管 bypass」，本域五码对超管同样一码不挂
+        String token = loginFreshSuperAdmin("aiplabsa");
 
         assertThat(postWithToken(BILLING_GRANT_ENDPOINT, BILLING_GRANT_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
@@ -6866,6 +6931,163 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(root.path("data").isNull()).isTrue();
     }
 
+    // ========== 飞轮三个数＋知识观测（#145，#137 阶段 8——flywheel:read / knowledge:read 两读码，
+    // 命中留痕与向量健康同域同观测性质共用 knowledge:read）· 权限三态 + 北向出口形状 + 绑定层裁决 ==========
+
+    @Test
+    @DisplayName("非超管且拥有 admin:aiplatform:flywheel:read → 飞轮三个数 200，项目行七件＋summary 六件镜像 provider")
+    void given_nonSuperAdminWithFlywheelRead_when_getStats_then_200AndShapeMirrorsProvider() throws Exception {
+        String token = login(usernameWithReadPermission);
+
+        ResponseEntity<String> response = getWithToken(FLYWHEEL_STATS_ENDPOINT + "?page=1&size=20", token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode data = objectMapper.readTree(response.getBody()).path("data");
+        // 自定义分页对象（非 PageResponse——多 summary 段）：total JSON string（cartisan-web
+        // Long/long 均注册 ToStringSerializer——provider primitive long 同出 JSON string）
+        // ＋分页回显 provider 回报值
+        assertThat(data.path("total").isTextual()).isTrue();
+        assertThat(data.path("total").asText()).isEqualTo("2");
+        assertThat(data.path("page").asInt()).isEqualTo(1);
+        assertThat(data.path("size").asInt()).isEqualTo(20);
+        // 首行：有命中项目——三个数＋命中两件（latestHitAt 带 Z、hasHit=true）
+        JsonNode hitRow = data.path("items").get(0);
+        assertThat(hitRow.path("projectId").asText()).isEqualTo(PROJECT_ID);
+        assertThat(hitRow.path("projectName").asText()).isEqualTo("智慧园区一期");
+        assertThat(hitRow.path("modificationRounds").asInt()).isEqualTo(3);
+        assertThat(hitRow.path("missedRounds").asInt()).isEqualTo(1);
+        assertThat(hitRow.path("hitCount").asInt()).isEqualTo(2);
+        assertThat(hitRow.path("latestHitAt").asText()).isEqualTo("2026-11-20T08:30:00Z");
+        assertThat(hitRow.path("hasHit").asBoolean()).isTrue();
+        // 次行：无命中项目——latestHitAt 如实出 JSON null、三个数 0（不报错）
+        JsonNode noHitRow = data.path("items").get(1);
+        assertThat(noHitRow.path("latestHitAt").isNull()).isTrue();
+        assertThat(noHitRow.path("hasHit").asBoolean()).isFalse();
+        assertThat(noHitRow.path("modificationRounds").asInt()).isZero();
+        // summary 六件：两组项目数＋两组平均（全量项目口径，不随分页变化）
+        JsonNode summary = data.path("summary");
+        assertThat(summary.path("withHitProjectCount").asInt()).isEqualTo(1);
+        assertThat(summary.path("withoutHitProjectCount").asInt()).isEqualTo(1);
+        assertThat(summary.path("withHitAverageModificationRounds").asDouble()).isEqualTo(3.0);
+        assertThat(summary.path("withHitAverageMissedRounds").asDouble()).isEqualTo(1.0);
+        assertThat(summary.path("withoutHitAverageModificationRounds").asDouble()).isEqualTo(0.0);
+        assertThat(summary.path("withoutHitAverageMissedRounds").asDouble()).isEqualTo(0.0);
+    }
+
+    @Test
+    @DisplayName("非超管且拥有 admin:aiplatform:knowledge:read → 命中留痕/向量健康两读口同码 200，行五件＋HitItem 四件＋探活三件镜像 provider")
+    void given_nonSuperAdminWithKnowledgeRead_when_retrievalsAndHealth_then_200AndShapeMirrorsProvider()
+            throws Exception {
+        String token = login(usernameWithReadPermission);
+
+        // 命中留痕：两过滤维度可组合（projectId 精确＋from/to 闭区间）＋分页 1-based 回显
+        ResponseEntity<String> retrievals = getWithToken(
+                KNOWLEDGE_RETRIEVALS_ENDPOINT
+                        + "?projectId=" + PROJECT_ID
+                        + "&from=2026-11-01T00:00:00Z&to=2026-11-30T23:59:59Z&page=1&size=20", token);
+        assertThat(retrievals.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode page = objectMapper.readTree(retrievals.getBody()).path("data");
+        assertThat(page.path("total").asLong()).isEqualTo(2L);
+        assertThat(page.path("page").asInt()).isEqualTo(1);
+        // 首行：命中行——HitItem 四件（kind 素材类别原值直通零枚举）
+        JsonNode hitRow = page.path("items").get(0);
+        assertThat(hitRow.path("id").asText()).isEqualTo("3830001111222233");
+        assertThat(hitRow.path("projectId").asText()).isEqualTo(PROJECT_ID);
+        assertThat(hitRow.path("recordedAt").asText()).isEqualTo("2026-11-20T08:30:00Z");
+        assertThat(hitRow.path("degraded").asBoolean()).isFalse();
+        JsonNode hit = hitRow.path("hits").get(0);
+        assertThat(hit.path("kind").asText()).isEqualTo("CASE");
+        assertThat(hit.path("sourceProjectName").asText()).isEqualTo("智慧园区一期");
+        assertThat(hit.path("title").asText()).isEqualTo("门禁对接踩坑");
+        assertThat(hit.path("chunk").asText()).isEqualTo("海康门禁 SDK 回调线程不能直写库……");
+        // 次行：降级行——degraded=true 与「真没有」可区分；hits 空
+        JsonNode degradedRow = page.path("items").get(1);
+        assertThat(degradedRow.path("degraded").asBoolean()).isTrue();
+        assertThat(degradedRow.path("hits")).isEmpty();
+
+        // 向量健康（同码放行——两读口共用 knowledge:read）：当次探活三件，elapsedMs JSON
+        // string（long 同出 ToStringSerializer）
+        ResponseEntity<String> health = getWithToken(KNOWLEDGE_HEALTH_ENDPOINT, token);
+        assertThat(health.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode healthData = objectMapper.readTree(health.getBody()).path("data");
+        assertThat(healthData.path("available").asBoolean()).isTrue();
+        assertThat(healthData.path("checkedAt").asText()).isEqualTo("2026-12-01T03:20:10Z");
+        assertThat(healthData.path("elapsedMs").isTextual()).isTrue();
+        assertThat(healthData.path("elapsedMs").asText()).isEqualTo("17");
+    }
+
+    @Test
+    @DisplayName("命中留痕过滤维度全缺省 → 200（缺省＝全量）；非 Instant from / 非整数 page → 404（框架绑定层裁决，不到 provider）")
+    void given_optionalFilters_when_retrievals_then_defaultsPassAndBindingLayerRejects() {
+        String token = login(usernameWithReadPermission);
+
+        // 两过滤维度均可缺省（缺省＝全量）——不带过滤参数照常 200
+        assertThat(getWithToken(KNOWLEDGE_RETRIEVALS_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.OK);
+        // 非 ISO-8601 Instant（无时区态）→ 404（框架 handleTypeMismatch → NOT_FOUND 既定口径）；
+        // 非整数 page → 404——均在本服务绑定层，不到 provider
+        assertThat(getWithToken(KNOWLEDGE_RETRIEVALS_ENDPOINT + "?from=2026-11-01", token)
+                .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(getWithToken(KNOWLEDGE_RETRIEVALS_ENDPOINT + "?page=abc", token)
+                .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(getWithToken(FLYWHEEL_STATS_ENDPOINT + "?size=abc", token)
+                .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("非超管且缺少权限 → 飞轮/知识观测三端点 403（独立权限码 flywheel:read / knowledge:read）")
+    void given_nonSuperAdminWithoutPermission_when_flywheelAndKnowledgeEndpoints_then_403() {
+        String token = login(usernameWithoutPermission);
+        assertThat(getWithToken(FLYWHEEL_STATS_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(KNOWLEDGE_RETRIEVALS_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(KNOWLEDGE_HEALTH_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("未登录访问飞轮/知识观测三端点返回 401")
+    void given_unauthenticated_when_flywheelAndKnowledgeEndpoints_then_401() {
+        assertThat(getWithToken(FLYWHEEL_STATS_ENDPOINT, null).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(getWithToken(KNOWLEDGE_RETRIEVALS_ENDPOINT, null).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(getWithToken(KNOWLEDGE_HEALTH_ENDPOINT, null).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    @DisplayName("仅 flywheel:read → 知识观测两读口 403；仅 knowledge:read → 两读口同码放行、飞轮 403（两读码互不串）")
+    void given_singleDomainReadCodes_when_crossDomainAccess_then_noCodeBleed() {
+        // 仅飞轮读码：飞轮 200、知识观测两读口 403（观测面分域授受）
+        String flywheelToken = login(usernameWithFlywheelOnly);
+        assertThat(getWithToken(FLYWHEEL_STATS_ENDPOINT, flywheelToken).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(KNOWLEDGE_RETRIEVALS_ENDPOINT, flywheelToken).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(KNOWLEDGE_HEALTH_ENDPOINT, flywheelToken).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+
+        // 仅知识读码：命中留痕＋向量健康两读口同码放行（共用一码——同域同观测性质）、飞轮 403
+        String knowledgeToken = login(usernameWithKnowledgeOnly);
+        assertThat(getWithToken(KNOWLEDGE_RETRIEVALS_ENDPOINT, knowledgeToken).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(KNOWLEDGE_HEALTH_ENDPOINT, knowledgeToken).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(FLYWHEEL_STATS_ENDPOINT, knowledgeToken).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("超管（SUPER_ADMIN 角色、未授予 flywheel/knowledge 两读码）→ 三读口 200（框架 bypass 放行）")
+    void given_superAdminWithoutFlywheelKnowledgeCodes_when_threeReads_then_200ByBypass() {
+        // 超管自包含种子（#144 账户运营同款）：不授予任何权限，完全依赖框架
+        // AuthorizationBypassResolver 放行——票面验收点名三态「无码 403/有码放行/超管 bypass」，
+        // 本域两读码对超管同样一码不挂
+        String token = loginFreshSuperAdmin("aiplafsa");
+
+        assertThat(getWithToken(FLYWHEEL_STATS_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(KNOWLEDGE_RETRIEVALS_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(KNOWLEDGE_HEALTH_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
     // ========== 错误信封透传（忠实透传，不做映射） ==========
 
     @Test
@@ -6887,6 +7109,26 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(root.path("code").asInt()).isEqualTo(6004);
         assertThat(root.path("message").asText()).isEqualTo("账号不存在");
         assertThat(root.path("data").isNull()).isTrue();
+    }
+
+    /**
+     * 超管自包含种子登录（#144/#145 两票 bypass 用例共用）：SUPER_ADMIN 角色固定 code 全类
+     * 唯一——已建则复用（类内多例 bypass 用例执行序不定），用户每例新建（用户名带随机后缀）。
+     */
+    private String loginFreshSuperAdmin(String usernamePrefix) {
+        String suffix = uuidSuffix();
+        Long superAdminRoleId = roleAppService.findAll(
+                        new AdminRoleQuery(null, AdminRole.SUPER_ADMIN_CODE, null, null),
+                        new Pagination(1, 1, null))
+                .items().stream().findFirst()
+                .map(RoleResponse::id)
+                .orElseGet(() -> roleAppService.create(
+                        new CreateRoleCommand("超管_" + suffix, AdminRole.SUPER_ADMIN_CODE, "超级管理员", 0, null)));
+        String superAdminUsername = usernamePrefix + suffix;
+        Long superAdminUserId = userAppService.create(
+                new CreateAdminUserCommand(superAdminUsername, PASSWORD, "超管", null, null, null));
+        userAppService.assignRoles(superAdminUserId, new AssignRolesCommand(List.of(superAdminRoleId)));
+        return login(superAdminUsername);
     }
 
     private String login(String username) {

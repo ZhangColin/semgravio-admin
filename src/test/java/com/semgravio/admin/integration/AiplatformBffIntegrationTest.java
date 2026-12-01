@@ -29,6 +29,8 @@ import com.semgravio.admin.aiplatform.application.AiplatformAgentConfigAppServic
 import com.semgravio.admin.aiplatform.application.AiplatformBillingAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformContractAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformCostAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformFlywheelAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformKnowledgeAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformMaterialAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformModelProviderAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformModelConfigAppService;
@@ -68,6 +70,7 @@ import com.semgravio.admin.aiplatform.application.dto.command.AiplatformOrderSco
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformPriceEntryRepriceCommand;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformCostQuery;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformContractQuery;
+import com.semgravio.admin.aiplatform.application.dto.query.AiplatformKnowledgeRetrievalQuery;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformMaterialQuery;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformOrderQuery;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformPriceEntryQuery;
@@ -79,6 +82,8 @@ import com.semgravio.admin.aiplatform.application.dto.response.AiplatformContrac
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformContractResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformContractSummaryResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformCostOverviewResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformFlywheelStatsResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformKnowledgeRetrievalResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformMaterialDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformMaterialSummaryResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformOrderResponse;
@@ -88,6 +93,7 @@ import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProject
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformUnitPriceEntryRepriceResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformUnitPriceEntryResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformUnpricedUsageResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformVectorHealthResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProjectDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProjectSummaryResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformWorkspaceDetailResponse;
@@ -107,6 +113,9 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCostWindowW
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformConversationEntryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformEdgeModelConfigWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformEdgeModelUpdateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformFlywheelStatsWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalListWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialListWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialSummaryWireResponse;
@@ -156,6 +165,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformTokenUsageW
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUnitPriceEntryRepriceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUnitPriceEntryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUnpricedUsageWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformVectorHealthWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPrdWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProjectCostDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProjectCostWireResponse;
@@ -184,7 +194,7 @@ import com.cartisan.web.response.PageResponse;
  * 凭证二进制 + #107 生产承接域详情/整组更新/推进/需用户补充 + #144 账户运营五写口（命令/回执映射＋
  * 缺头不拦＋错误信封透传）+ #110 模型供应商域通道
  * CRUD/远端清单拉取/留痕 + 智能体配置域——读面 13 件/全量写 4 件/变更留痕 12 件
- * wire→北向逐字段映射＋边缘调用点读/写/留痕）——mock {@link AiplatformClient}，
+ * wire→北向逐字段映射＋边缘调用点读/写/留痕 + #145 飞轮三个数/命中留痕/向量健康三读口）——mock {@link AiplatformClient}，
  * 验证 AppService 在 Spring 上下文
  * 中的完整接线（DI、query→wire 映射、wire→response DTO 映射、分页 1-based 透传、二进制载体
  * 保全、下游错误透传不映射）。
@@ -251,6 +261,12 @@ class AiplatformBffIntegrationTest {
 
     @Autowired
     private AiplatformAgentConfigAppService agentConfigAppService;
+
+    @Autowired
+    private AiplatformFlywheelAppService flywheelAppService;
+
+    @Autowired
+    private AiplatformKnowledgeAppService knowledgeAppService;
 
     @MockBean
     private AiplatformClient aiplatformClient;
@@ -2966,6 +2982,157 @@ class AiplatformBffIntegrationTest {
                     assertThat(upstream.httpStatus()).isEqualTo(400);
                     assertThat(upstream.envelopeCode()).isEqualTo(2006);
                     assertThat(upstream.getMessage()).isEqualTo("操作者不能为空");
+                });
+    }
+
+    // ========== 飞轮三个数 · 分页透传 + 行/汇总映射（#145）==========
+
+    @Test
+    void given_pageAndSize_when_getStats_then_rowsAndSummaryMapped() {
+        when(aiplatformClient.getFlywheelStats(1, 20)).thenReturn(
+                new AiplatformFlywheelStatsWireResponse(
+                        List.of(
+                                new AiplatformFlywheelStatsWireResponse.ProjectRow(
+                                        "3829492007654321", "智慧园区一期", 3, 1, 2,
+                                        Instant.parse("2026-11-20T08:30:00Z"), true),
+                                new AiplatformFlywheelStatsWireResponse.ProjectRow(
+                                        "3829492005555444", "旧商城重构", 0, 0, 0, null, false)),
+                        2L, 1, 20,
+                        new AiplatformFlywheelStatsWireResponse.Summary(1, 1, 3.0, 1.0, 0.0, 0.0)));
+
+        AiplatformFlywheelStatsResponse stats = flywheelAppService.getStats(1, 20);
+
+        // 出站：page/size 直传零换算（1-based）；回显 provider 回报值（非北向入参回声）
+        verify(aiplatformClient).getFlywheelStats(1, 20);
+        assertThat(stats.total()).isEqualTo(2L);
+        assertThat(stats.page()).isEqualTo(1);
+        assertThat(stats.size()).isEqualTo(20);
+
+        // 首行七件逐字段（有命中：latestHitAt 原值、hasHit=true）
+        var hitRow = stats.items().get(0);
+        assertThat(hitRow.projectId()).isEqualTo("3829492007654321");
+        assertThat(hitRow.projectName()).isEqualTo("智慧园区一期");
+        assertThat(hitRow.modificationRounds()).isEqualTo(3);
+        assertThat(hitRow.missedRounds()).isEqualTo(1);
+        assertThat(hitRow.hitCount()).isEqualTo(2);
+        assertThat(hitRow.latestHitAt()).isEqualTo(Instant.parse("2026-11-20T08:30:00Z"));
+        assertThat(hitRow.hasHit()).isTrue();
+
+        // 次行：从未命中 latestHitAt 如实 null（不臆造）、三个数 0
+        var noHitRow = stats.items().get(1);
+        assertThat(noHitRow.latestHitAt()).isNull();
+        assertThat(noHitRow.hasHit()).isFalse();
+        assertThat(noHitRow.modificationRounds()).isZero();
+
+        // summary 六件逐字段（全量项目口径——BFF 不随分页重算）
+        var summary = stats.summary();
+        assertThat(summary.withHitProjectCount()).isEqualTo(1);
+        assertThat(summary.withoutHitProjectCount()).isEqualTo(1);
+        assertThat(summary.withHitAverageModificationRounds()).isEqualTo(3.0);
+        assertThat(summary.withHitAverageMissedRounds()).isEqualTo(1.0);
+        assertThat(summary.withoutHitAverageModificationRounds()).isEqualTo(0.0);
+        assertThat(summary.withoutHitAverageMissedRounds()).isEqualTo(0.0);
+    }
+
+    // ========== 飞轮域错误 · 透传不映射 ==========
+
+    @Test
+    void given_badRequestFromDownstream_when_getStats_then_propagateWithoutMapping() {
+        when(aiplatformClient.getFlywheelStats(1, 20)).thenThrow(
+                AiplatformUpstreamException.from(new OpenApiClientException(400,
+                        "{\"code\":400,\"message\":\"Parameter validation failed\",\"data\":null}")));
+
+        assertThatThrownBy(() -> flywheelAppService.getStats(1, 20))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(400);
+                    assertThat(upstream.envelopeCode()).isEqualTo(400);
+                    assertThat(upstream.getMessage()).isEqualTo("Parameter validation failed");
+                });
+    }
+
+    // ========== 命中留痕清单 · query→wire 映射 + 分页 1-based 透传（#145）==========
+
+    @Test
+    void given_filterAndPage_when_listRetrievals_then_wireFilterMappedAndPageEchoedFromProvider() {
+        Instant from = Instant.parse("2026-11-01T00:00:00Z");
+        Instant to = Instant.parse("2026-11-30T23:59:59Z");
+        when(aiplatformClient.listKnowledgeRetrievals(any(), eq(2), eq(20))).thenReturn(
+                new PageResponse<>(List.of(
+                        new AiplatformKnowledgeRetrievalWireResponse(
+                                "3830001111222233", "3829492007654321",
+                                Instant.parse("2026-11-20T08:30:00Z"), false,
+                                List.of(new AiplatformKnowledgeRetrievalWireResponse.HitItem(
+                                        "PRD", "英语学习助手", "英语学习助手 · PRD", "……单元音发音规则……"))),
+                        // 降级行：degraded=true、hits 空——与「检索成功但 0 条」（false＋空）可区分
+                        new AiplatformKnowledgeRetrievalWireResponse(
+                                "3830001111444555", "3829492007654321",
+                                Instant.parse("2026-11-19T10:00:00Z"), true, List.of())),
+                        21L, 2, 20));
+
+        PageResponse<AiplatformKnowledgeRetrievalResponse> page = knowledgeAppService.listRetrievals(
+                new AiplatformKnowledgeRetrievalQuery("3829492007654321", from, to), 2, 20);
+
+        // 出站：北向 query → wire 过滤逐字段（projectId 精确＋from/to 检索时间闭区间 Instant 原值）
+        verify(aiplatformClient).listKnowledgeRetrievals(
+                new AiplatformKnowledgeRetrievalListWireRequest("3829492007654321", from, to), 2, 20);
+
+        // 分页回显 provider 回报值
+        assertThat(page.total()).isEqualTo(21L);
+        assertThat(page.page()).isEqualTo(2);
+        assertThat(page.size()).isEqualTo(20);
+
+        // 首行：命中行——行五件＋HitItem 四件逐字段（kind 素材类别原值直通）
+        var hit = page.items().get(0);
+        assertThat(hit.id()).isEqualTo("3830001111222233");
+        assertThat(hit.projectId()).isEqualTo("3829492007654321");
+        assertThat(hit.recordedAt()).isEqualTo(Instant.parse("2026-11-20T08:30:00Z"));
+        assertThat(hit.degraded()).isFalse();
+        assertThat(hit.hits()).hasSize(1);
+        assertThat(hit.hits().get(0).kind()).isEqualTo("PRD");
+        assertThat(hit.hits().get(0).sourceProjectName()).isEqualTo("英语学习助手");
+        assertThat(hit.hits().get(0).title()).isEqualTo("英语学习助手 · PRD");
+        assertThat(hit.hits().get(0).chunk()).isEqualTo("……单元音发音规则……");
+
+        // 次行：降级行 degraded=true、hits 空清单照传
+        var degraded = page.items().get(1);
+        assertThat(degraded.degraded()).isTrue();
+        assertThat(degraded.hits()).isEmpty();
+    }
+
+    // ========== 向量服务健康 · 映射（#145）==========
+
+    @Test
+    void given_healthWire_when_getVectorHealth_then_mapped() {
+        when(aiplatformClient.getVectorHealth()).thenReturn(
+                new AiplatformVectorHealthWireResponse(
+                        true, Instant.parse("2026-12-01T03:20:10Z"), 17L));
+
+        AiplatformVectorHealthResponse health = knowledgeAppService.getVectorHealth();
+
+        // 当次探活三件逐字段（available 布尔直通、checkedAt Instant 原值、elapsedMs 毫秒）
+        assertThat(health.available()).isTrue();
+        assertThat(health.checkedAt()).isEqualTo(Instant.parse("2026-12-01T03:20:10Z"));
+        assertThat(health.elapsedMs()).isEqualTo(17L);
+    }
+
+    // ========== 知识观测域错误 · 透传不映射 ==========
+
+    @Test
+    void given_badRequestFromDownstream_when_listRetrievals_then_propagateWithoutMapping() {
+        when(aiplatformClient.listKnowledgeRetrievals(any(), eq(1), eq(20))).thenThrow(
+                AiplatformUpstreamException.from(new OpenApiClientException(400,
+                        "{\"code\":400,\"message\":\"Parameter validation failed\",\"data\":null}")));
+
+        assertThatThrownBy(() -> knowledgeAppService.listRetrievals(
+                new AiplatformKnowledgeRetrievalQuery(null, null, null), 1, 20))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(400);
+                    assertThat(upstream.envelopeCode()).isEqualTo(400);
+                    assertThat(upstream.getMessage()).isEqualTo("Parameter validation failed");
                 });
     }
 }

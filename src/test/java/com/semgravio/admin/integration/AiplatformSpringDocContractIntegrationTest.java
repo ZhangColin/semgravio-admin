@@ -2,6 +2,7 @@ package com.semgravio.admin.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -2869,6 +2870,99 @@ class AiplatformSpringDocContractIntegrationTest {
         assertThat(exampleText(property("AiplatformBillingReselectSourceCommand", "source"))).isEqualTo("2");
         assertThat(exampleText(property("AiplatformBillingActionResponse", "actionType"))).isEqualTo("1");
         assertThat(exampleText(property("AiplatformBillingAdjustParamCommand", "value"))).isEqualTo("1.25");
+    }
+
+    @Test
+    @DisplayName("swagger 契约：飞轮/知识观测三读端点（#145，#137 阶段 8）描述自描述（分组汇总全量口径/闭区间/降级可区分/当次探活）＋六 schema 字段名与声明序逐字对齐 provider（飞轮回执 5/项目行 7/汇总 6/留痕行 5/命中条目 4/健康 3 件）")
+    void given_flywheelAndKnowledgeEndpoints_when_readOperationsAndSchemas_then_descriptionsAndSchemasMirrorProvider() throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+
+        // 飞轮三个数：单读口 GET-only——分组汇总全量口径＋空数据零值＋行序定死＋total JSON string
+        JsonNode stats = paths.path("/api/admin/aiplatform/flywheel-stats").path("get");
+        assertThat(stats.isMissingNode()).as("api-docs 应含飞轮三个数端点").isFalse();
+        assertThat(stats.path("summary").asText(""))
+                .contains("飞轮三个数统计").contains("透传 aiplatform");
+        assertThat(stats.path("description").asText(""))
+                .contains("全量项目口径，不随分页变化")
+                .contains("组内零项目平均值为 0")
+                .contains("项目 id 倒序")
+                .contains("JSON string")
+                .contains("空数据返回零值");
+        assertThat(paths.path("/api/admin/aiplatform/flywheel-stats").fieldNames()).toIterable()
+                .as("飞轮三个数路径的 HTTP 方法").containsExactly("get");
+
+        // 命中留痕：闭区间（区别于成本域半开必填）＋降级与「真没有」可区分＋查无＝空清单＋检索时间倒序
+        JsonNode retrievals = paths.path("/api/admin/aiplatform/knowledge-retrievals").path("get");
+        assertThat(retrievals.isMissingNode()).as("api-docs 应含命中留痕清单端点").isFalse();
+        assertThat(retrievals.path("summary").asText(""))
+                .contains("命中留痕清单").contains("透传 aiplatform");
+        assertThat(retrievals.path("description").asText(""))
+                .contains("闭区间")
+                .contains("degraded=true")
+                .contains("真没有").contains("服务挂了")
+                .contains("查无＝空清单")
+                .contains("检索时间倒序");
+        assertThat(paths.path("/api/admin/aiplatform/knowledge-retrievals").fieldNames()).toIterable()
+                .as("命中留痕路径的 HTTP 方法").containsExactly("get");
+        // 查询参数五件：projectId/from/to 可缺省＋page/size（sort 不镜像——排序不开放）
+        List<String> retrievalParams = new ArrayList<>();
+        retrievals.path("parameters").forEach(p -> retrievalParams.add(p.path("name").asText()));
+        assertThat(retrievalParams).containsExactlyInAnyOrder("projectId", "from", "to", "page", "size");
+
+        // 向量健康：当次探活三件＋探活失败只报不可用
+        JsonNode health = paths.path("/api/admin/aiplatform/knowledge-health").path("get");
+        assertThat(health.isMissingNode()).as("api-docs 应含向量服务健康端点").isFalse();
+        assertThat(health.path("summary").asText(""))
+                .contains("向量服务健康探活").contains("透传 aiplatform");
+        assertThat(health.path("description").asText(""))
+                .contains("available").contains("checkedAt").contains("elapsedMs")
+                .contains("不影响检索或入库");
+        assertThat(paths.path("/api/admin/aiplatform/knowledge-health").fieldNames()).toIterable()
+                .as("向量健康路径的 HTTP 方法").containsExactly("get");
+
+        // 六 schema 字段名与声明序逐字对齐 provider swagger（多一件少一件换序都红；
+        // 嵌套 record springdoc 平铺命名——同 CostSummary 先例）
+        assertPropertyOrder("AiplatformFlywheelStatsResponse", "items", "total", "page", "size", "summary");
+        assertPropertyOrder("ProjectRow", "projectId", "projectName", "modificationRounds",
+                "missedRounds", "hitCount", "latestHitAt", "hasHit");
+        assertPropertyOrder("GroupSummary", "withHitProjectCount", "withoutHitProjectCount",
+                "withHitAverageModificationRounds", "withHitAverageMissedRounds",
+                "withoutHitAverageModificationRounds", "withoutHitAverageMissedRounds");
+        assertPropertyOrder("AiplatformKnowledgeRetrievalResponse",
+                "id", "projectId", "recordedAt", "degraded", "hits");
+        assertPropertyOrder("HitItem", "kind", "sourceProjectName", "title", "chunk");
+        assertPropertyOrder("AiplatformVectorHealthResponse", "available", "checkedAt", "elapsedMs");
+
+        // JSON 类型照 provider swagger：long→integer int64（ToStringSerializer 不改 springdoc
+        // 类型推断，provider swagger 同为 int64）、int→int32、Instant→string date-time、
+        // boolean→boolean、double→number double
+        assertPropertyType("AiplatformFlywheelStatsResponse", "total", "integer", "int64");
+        assertPropertyType("ProjectRow", "modificationRounds", "integer", "int32");
+        assertPropertyType("ProjectRow", "latestHitAt", "string", "date-time");
+        assertPropertyType("ProjectRow", "hasHit", "boolean", "");
+        assertPropertyType("GroupSummary", "withHitAverageModificationRounds", "number", "double");
+        assertPropertyType("AiplatformKnowledgeRetrievalResponse", "recordedAt", "string", "date-time");
+        assertPropertyType("AiplatformKnowledgeRetrievalResponse", "degraded", "boolean", "");
+        assertPropertyType("AiplatformVectorHealthResponse", "available", "boolean", "");
+        assertPropertyType("AiplatformVectorHealthResponse", "checkedAt", "string", "date-time");
+        assertPropertyType("AiplatformVectorHealthResponse", "elapsedMs", "integer", "int64");
+
+        // 字段自描述：三个数口径／降级可区分／kind 原值透出／当次探活
+        assertThat(property("ProjectRow", "modificationRounds").path("description").asText(""))
+                .contains("v2、v3");
+        assertThat(property("ProjectRow", "missedRounds").path("description").asText(""))
+                .contains("同一轮多条只算一轮");
+        assertThat(property("ProjectRow", "hasHit").path("description").asText(""))
+                .contains("检索成功但 0 条与降级都算无命中");
+        assertThat(property("AiplatformKnowledgeRetrievalResponse", "degraded").path("description").asText(""))
+                .contains("真没有").contains("服务挂了");
+        assertThat(property("HitItem", "kind").path("description").asText(""))
+                .contains("kind 原值");
+        assertThat(property("AiplatformVectorHealthResponse", "available").path("description").asText(""))
+                .contains("当次探活").contains("不影响检索或入库");
+        // 示例为实值（非占位）
+        assertThat(exampleText(property("ProjectRow", "modificationRounds"))).isEqualTo("3");
+        assertThat(exampleText(property("HitItem", "kind"))).isEqualTo("CASE");
     }
 
     // ---------- 装载 ----------

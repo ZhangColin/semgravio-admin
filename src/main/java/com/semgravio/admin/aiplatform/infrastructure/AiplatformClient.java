@@ -50,6 +50,9 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentReje
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentVerifyWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCostOverviewWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCostWindowWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformFlywheelStatsWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalListWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialListWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialSummaryWireResponse;
@@ -98,6 +101,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformResourceSwe
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUnitPriceEntryRepriceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUnitPriceEntryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUnpricedUsageWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformVectorHealthWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformVersionDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformVersionWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformWorkspaceDetailWireResponse;
@@ -406,6 +410,22 @@ public class AiplatformClient {
     // 计费运营参数调整口回执＝ApiResponse<Void>（data null——参数行 UPDATE 自带操作者留痕、非 append-only，
     // 无回读面：信封即回执，同模型配置删除口形制）
     private static final TypeReference<ApiResponse<Void>> BILLING_VOID_TYPEREF =
+            new TypeReference<>() {};
+
+    // 飞轮域（#643，issue #145——父 spec #137 阶段 8）：飞轮三个数统计回执＝自定义分页对象
+    // BackofficeFlywheelStatsResponse{items,total,page,size,summary}（非 cartisan PageResponse——
+    // 多 summary 段；total 为 primitive long——cartisan-web 对 Long/long 均注册
+    // ToStringSerializer，出 JSON string，与 PageResponse total 同口径）
+    private static final TypeReference<ApiResponse<AiplatformFlywheelStatsWireResponse>> FLYWHEEL_STATS_TYPEREF =
+            new TypeReference<>() {};
+
+    // 知识观测域（#639，issue #145——父 spec #137 阶段 8）：命中留痕清单＝cartisan PageResponse
+    // （total Long＝JSON string——飞轮 total 虽为 primitive long，cartisan-web 对 long 同注册
+    // ToStringSerializer，同出 JSON string）；向量服务健康＝裸对象三件
+    private static final TypeReference<ApiResponse<PageResponse<AiplatformKnowledgeRetrievalWireResponse>>> KNOWLEDGE_RETRIEVAL_PAGE_TYPEREF =
+            new TypeReference<>() {};
+
+    private static final TypeReference<ApiResponse<AiplatformVectorHealthWireResponse>> VECTOR_HEALTH_TYPEREF =
             new TypeReference<>() {};
 
     // 出站时间参数定长格式（秒恒在场）：LocalDateTime.toString() 会省略零秒（"T00:00"），
@@ -3517,6 +3537,98 @@ public class AiplatformClient {
         log.debug("AiplatformClient.adjustParam: {}", url);
         try {
             openApiClient.post(url, command, BILLING_VOID_TYPEREF);
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 飞轮三个数统计（透传 aiplatform，飞轮域唯一读口）——只看趋势、不打分不设目标：每个项目
+     * 一行（修改轮数＝用户面版本 v2、v3……条数／没做对轮数——同一轮多条只算一轮／命中次数／
+     * 最近命中时间——从未命中 null／是否有命中——检索成功但 0 条与降级都算无命中）＋ summary
+     * 有命中／无命中两组项目数与两组平均（全量项目口径，不随分页变化；组内零项目平均值为 0）。
+     * 没有版本或没有提炼记录的项目返回 0；空数据返回零值，不报错。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/flywheel-stats}（#643）：返回
+     * {@code ApiResponse<BackofficeFlywheelStatsResponse>}——自定义分页对象（非 cartisan
+     * PageResponse，多 summary 段；total 为 primitive long——cartisan-web 对 Long/long 均注册
+     * ToStringSerializer，JSON string 出口）。行序服务端
+     * 定死＝项目 id 倒序（sort 参数不镜像——排序不开放）；page 1-based 直传零换算，provider
+     * clamp（page≥1、size∈[1,100] 默认 20）行为透传、本客户端不重复夹取。只读不写表。</p>
+     *
+     * @param page 页码，<strong>1-based</strong>（北向原样直传）
+     * @param size 每页大小
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 框架信封等，不做映射）
+     */
+    public AiplatformFlywheelStatsWireResponse getFlywheelStats(int page, int size) {
+        String url = baseUrl + "/api/backoffice/flywheel-stats?page=" + page + "&size=" + size;
+        log.debug("AiplatformClient.getFlywheelStats: {}", url);
+        try {
+            ApiResponse<AiplatformFlywheelStatsWireResponse> resp =
+                    openApiClient.get(url, FLYWHEEL_STATS_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 分页查询命中留痕清单（透传 aiplatform，知识观测域读口）——主智能体开场检索留痕：每次
+     * 检索一条（项目／时间／命中条目〔类别、来源项目展示名、标题、片段〕／是否降级），检索
+     * 成功但 0 条也记（hits 空、degraded=false）——「真没有」与「服务挂了」（degraded=true）
+     * 可区分。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/knowledge-retrievals}（#639）：返回
+     * {@code ApiResponse<PageResponse<BackofficeKnowledgeRetrievalResponse>>}（page 1-based、
+     * total JSON string——cartisan-web 全局 Long→ToStringSerializer）。两过滤维度可组合、均可
+     * 缺省（缺省＝全量；null 肢不出站）：projectId 精确（查无＝空清单 200）＋ from/to 检索
+     * 时间<strong>闭区间</strong>（含两端，Instant 出站 {@code Instant.toString()}——ISO-8601
+     * UTC 带 Z，provider {@code @RequestParam Instant} 同形解析）。排序服务端定死＝检索时间
+     * 倒序（id 倒序稳定——sort 参数不镜像）；page 1-based 直传零换算，provider clamp
+     * （page≥1、size∈[1,100] 默认 20）行为透传、本客户端不重复夹取。只读不写表。</p>
+     *
+     * @param filter wire 层过滤参数（由应用层从 {@code AiplatformKnowledgeRetrievalQuery} 映射而来）
+     * @param page   页码，<strong>1-based</strong>（北向原样直传）
+     * @param size   每页大小
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 框架信封等，不做映射）
+     */
+    public PageResponse<AiplatformKnowledgeRetrievalWireResponse> listKnowledgeRetrievals(
+            AiplatformKnowledgeRetrievalListWireRequest filter, int page, int size) {
+        StringBuilder url = new StringBuilder(baseUrl)
+                .append("/api/backoffice/knowledge-retrievals?page=").append(page)
+                .append("&size=").append(size);
+        appendParam(url, "projectId", filter.projectId());
+        appendParam(url, "from", filter.from());
+        appendParam(url, "to", filter.to());
+        log.debug("AiplatformClient.listKnowledgeRetrievals: {}", url);
+        try {
+            ApiResponse<PageResponse<AiplatformKnowledgeRetrievalWireResponse>> resp =
+                    openApiClient.get(url.toString(), KNOWLEDGE_RETRIEVAL_PAGE_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 向量服务健康探活（透传 aiplatform，知识观测域读口，当次结果）——探活本机向量小服务
+     * （走服务已有健康路径、短超时），返回 available 可用／不可用、checkedAt 检查时间、
+     * elapsedMs 耗时（primitive long——cartisan-web 对 Long/long 均注册 ToStringSerializer，
+     * JSON string 出口）。探活失败只报不可用
+     * （available=false 照常 200），不影响检索或入库。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/knowledge-health}（#639）：返回
+     * {@code ApiResponse<BackofficeVectorHealthResponse>}；无查询参数。只读。</p>
+     *
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 框架信封等，不做映射）
+     */
+    public AiplatformVectorHealthWireResponse getVectorHealth() {
+        String url = baseUrl + "/api/backoffice/knowledge-health";
+        log.debug("AiplatformClient.getVectorHealth: {}", url);
+        try {
+            ApiResponse<AiplatformVectorHealthWireResponse> resp =
+                    openApiClient.get(url, VECTOR_HEALTH_TYPEREF);
+            return resp.data();
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);
         }
