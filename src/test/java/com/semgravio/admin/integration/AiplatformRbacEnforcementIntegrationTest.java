@@ -78,6 +78,10 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfig
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigUpdateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateCreateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateTraceWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateUpdateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformRemoteModelCatalogWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformOrderBriefWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformOrderCancelWireRequest;
@@ -170,7 +174,11 @@ import cn.dev33.satoken.config.SaTokenConfig;
  * 模型配置域（#137 阶段 1，替换 #111 B2 档位域）——配置 CRUD/留痕六端点（model-config:read
  * 三读端点共用〔traces 留痕读面〕＋create/update/delete 三写码；配置行六要素〔enabled=true
  * 键集＝绑定下拉数据源、thinkingEnabled 深度思考开关〕＋留痕三形北向形状；三写口操作者
- * 透传断言＋PRJ_073 绑定引用拦截信封透传）+ #112
+ * 透传断言＋PRJ_073 绑定引用拦截信封透传）+ #139 候选队列（#137 阶段 2，模型配置子资源）
+ * ——候选清单/增/改/删/留痕五端点（两读端点<strong>复用 model-config:read</strong> 零新读码
+ * ＋candidate:create/update/delete 三写码——候选误操作面与配置本体分权、读写不串、三写码互不串；
+ * 候选行七件〔队列序/通道/模型名/行级启停含停用行〕＋留痕三形北向形状＋四端点回执同形＝整队列；
+ * 三写口操作者透传断言＋PRJ_092 最后候选不可删信封透传）+ #112
  * agent-configs 档位化与边缘点 B3——边缘调用点读/写/留痕三端点（**复用 agent-config
  * 两码零新码**——读面/留痕读面 read、写面 update，读写分权行为与三座一致；边缘读面
  * 8 件＋留痕档位列独动＋routingStrongModelId 字段对随三座读面/回执北向断言；写口
@@ -198,7 +206,9 @@ import cn.dev33.satoken.config.SaTokenConfig;
  * 读写不串、三写码互不串）+ 模型配置域四码
  * （{@code model-config:read|create|update|delete}——#138：清单/单行/留痕三读端点复用
  * read〔traces 留痕读面〕、三写口各一码，读写不串、三写码互不串、与通道四码互不串
- * 〔通道/配置分权〕）+「数据标注」域四码
+ * 〔通道/配置分权〕）+ 候选队列三写码
+ * （{@code candidate:create|update|delete}——#139：清单/留痕两读端点复用 model-config:read、
+ * 三写口各一码，与配置三写码互不串〔候选误操作面与配置本体分权〕）+「数据标注」域四码
  * （{@code sediment-draft:read|activate|reject|relabel}——issue #124：标注队列/详情两读
  * 端点复用 read、三键各一码，读写不串、三写码互不串——激活权/拒绝权/分诊权独立授受，
  * 连知识域既有 material:read 也不放行）+「资源面」两码
@@ -496,6 +506,20 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String MODEL_CONFIG_UPDATE_BODY =
             "{\"providerKey\":\"deepseek\",\"modelName\":\"deepseek-v4-flash-ga-261031\","
                     + "\"displayName\":null,\"enabled\":null,\"thinkingEnabled\":null}";
+    // 候选队列（#139——#137 阶段 2，模型配置子资源：候选增删/改序启停/编排留痕；两读端点复用
+    // model-config:read——配置读码零新读码；三写口各一码——候选误操作面与配置本体分权）
+    private static final String CANDIDATE_CREATE_PERMISSION = "admin:aiplatform:candidate:create";
+    private static final String CANDIDATE_UPDATE_PERMISSION = "admin:aiplatform:candidate:update";
+    private static final String CANDIDATE_DELETE_PERMISSION = "admin:aiplatform:candidate:delete";
+    /** 队列序寻址（改/删 .../candidates/{priority} 路径参数——int 透传不预校验，无行由 provider 判 404 PRJ_089）。 */
+    private static final int PRIORITY = 2;
+    private static final String CANDIDATES_ENDPOINT = MODEL_CONFIG_DETAIL_ENDPOINT + "/candidates";
+    private static final String CANDIDATE_DETAIL_ENDPOINT = CANDIDATES_ENDPOINT + "/" + PRIORITY;
+    private static final String CANDIDATE_CREATE_BODY =
+            "{\"providerKey\":\"deepseek-2\",\"modelName\":\"deepseek-flash\","
+                    + "\"priority\":null,\"enabled\":null}";
+    private static final String CANDIDATE_UPDATE_BODY =
+            "{\"providerKey\":null,\"modelName\":null,\"enabled\":false,\"priority\":null}";
     // 沉淀草稿「数据标注」域（issue #124——aiplatform #464 数据飞轮采集层人审口，知识域第二面：
     // 标注队列＋激活/拒绝/改标签三键，沉淀草稿归 base.knowledge）
     private static final String SEDIMENT_DRAFT_READ_PERMISSION = "admin:aiplatform:sediment-draft:read";
@@ -571,6 +595,8 @@ class AiplatformRbacEnforcementIntegrationTest {
     private String usernameWithProviderDeleteOnly;
     private String usernameWithModelConfigWrite;
     private String usernameWithConfigDeleteOnly;
+    private String usernameWithCandidateWrite;
+    private String usernameWithCandidateDeleteOnly;
     private String usernameWithSedimentDraftWrite;
     private String usernameWithResourceSweep;
     private String usernameWithTimeBandRuleWrite;
@@ -612,6 +638,8 @@ class AiplatformRbacEnforcementIntegrationTest {
     private String modelProviderWriteUserNickname;
     private Long modelConfigWriteUserId;
     private String modelConfigWriteUserNickname;
+    private Long candidateWriteUserId;
+    private String candidateWriteUserNickname;
     private Long sedimentDraftWriteUserId;
     private String sedimentDraftWriteUserNickname;
     private Long resourceSweepUserId;
@@ -671,6 +699,8 @@ class AiplatformRbacEnforcementIntegrationTest {
         usernameWithProviderDeleteOnly = "aiplapdel" + suffix;
         usernameWithModelConfigWrite = "aiplatwr" + suffix;
         usernameWithConfigDeleteOnly = "aiplatdel" + suffix;
+        usernameWithCandidateWrite = "aiplacwr" + suffix;
+        usernameWithCandidateDeleteOnly = "aiplacdel" + suffix;
         usernameWithSedimentDraftWrite = "aiplasdwrt" + suffix;
         usernameWithResourceSweep = "aiplarswp" + suffix;
         usernameWithTimeBandRuleWrite = "aiplatbrw" + suffix;
@@ -1048,6 +1078,33 @@ class AiplatformRbacEnforcementIntegrationTest {
         userAppService.assignRoles(configDeleteOnlyUserId,
                 new AssignRolesCommand(List.of(configDeleteOnlyRoleId)));
 
+        // 候选队列三写码专用运营（create+update+delete，无读码——读写分权＋候选误操作面与配置
+        // 本体分权，#139）——操作者透传断言用其 id/昵称（provider 候选编排必留痕、缺头 PRJ_034 拒无名）
+        Long candidateWriteRoleId = roleAppService.create(
+                new CreateRoleCommand("AI平台候选队列写操作_" + suffix, "AIPLACWR_" + suffix,
+                        "AI 平台候选队列创建 + 改序启停 + 删除权限", 122, null));
+        roleAppService.assignPermissions(candidateWriteRoleId, new AssignPermissionsCommand(List.of(
+                CANDIDATE_CREATE_PERMISSION, CANDIDATE_UPDATE_PERMISSION, CANDIDATE_DELETE_PERMISSION)));
+        candidateWriteUserNickname = "候选队列运营_" + suffix;
+        candidateWriteUserId = userAppService.create(
+                new CreateAdminUserCommand(usernameWithCandidateWrite, PASSWORD,
+                        candidateWriteUserNickname, null, null, null));
+        userAppService.assignRoles(candidateWriteUserId,
+                new AssignRolesCommand(List.of(candidateWriteRoleId)));
+
+        // 仅 candidate:delete 单写码——钉死三写码彼此独立（每写操作一码最小授权：改序/启停走
+        // update 口、不可逆出队另授权）
+        Long candidateDeleteOnlyRoleId = roleAppService.create(
+                new CreateRoleCommand("AI平台候选队列仅删除_" + suffix, "AIPLACDEL_" + suffix,
+                        "AI 平台候选队列仅删除权限", 123, null));
+        roleAppService.assignPermissions(candidateDeleteOnlyRoleId,
+                new AssignPermissionsCommand(List.of(CANDIDATE_DELETE_PERMISSION)));
+        Long candidateDeleteOnlyUserId = userAppService.create(
+                new CreateAdminUserCommand(usernameWithCandidateDeleteOnly, PASSWORD,
+                        "候选清理专员_" + suffix, null, null, null));
+        userAppService.assignRoles(candidateDeleteOnlyUserId,
+                new AssignRolesCommand(List.of(candidateDeleteOnlyRoleId)));
+
         // 「数据标注」三写码专用运营（activate+reject+relabel，无读码——读写不串，#124
         // 照 skill-draft 先例每写操作一码）——操作者透传断言用其 id/昵称（provider 标注
         // 动作必留痕、缺头 400 KNW_006 拦，无落空通道）
@@ -1394,6 +1451,56 @@ class AiplatformRbacEnforcementIntegrationTest {
                 modelConfigTraceWire("3910000007777777",
                         "deepseek", "deepseek-v4-flash-ga-260731", null, true, true,
                         null, null, null, null, null)));
+        // 候选队列 mock（#139）：清单读口（三候选按队列序——种子镜像行最近写者 null／主备／停用行）
+        // + 增/改/删三写口回执（整队列——增追加队尾 4、改队列序 2 停用、删压实补位）+ 抓取
+        // RequestContext（写操作必留痕——provider PRJ_034 拒无名）；留痕读面（旧身份删除痕／
+        // 新身份新增痕／启停痕三形——留痕读面不要求配置存在）
+        when(aiplatformClient.listConfigCandidates(eq(CONFIG_KEY))).thenReturn(List.of(
+                candidateWire(1, "deepseek", "deepseek-flash", true, null, null,
+                        LocalDateTime.of(2026, 11, 20, 13, 37, 22)),
+                candidateWire(2, "deepseek", "deepseek-v4-flash-ga-261201", true, "700214", "运营·候选队列管理员",
+                        LocalDateTime.of(2026, 12, 1, 10, 45, 0)),
+                candidateWire(3, "deepseek-2", "deepseek-v4-pro", false, "700214", "运营·候选队列管理员",
+                        LocalDateTime.of(2026, 12, 1, 10, 30, 0))));
+        doAnswer(inv -> {
+            capture.run();
+            return List.of(
+                    candidateWire(1, "deepseek", "deepseek-flash", true, null, null,
+                            LocalDateTime.of(2026, 11, 20, 13, 37, 22)),
+                    candidateWire(2, "deepseek", "deepseek-v4-flash-ga-261201", true, "700214", "运营·候选队列管理员",
+                            LocalDateTime.of(2026, 12, 1, 10, 45, 0)),
+                    candidateWire(3, "deepseek-2", "deepseek-v4-pro", false, "700214", "运营·候选队列管理员",
+                            LocalDateTime.of(2026, 12, 1, 10, 30, 0)),
+                    candidateWire(4, "deepseek-2", "deepseek-flash", true, "700214", "运营·候选队列管理员",
+                            LocalDateTime.of(2026, 12, 1, 11, 0, 0)));
+        }).when(aiplatformClient).addConfigCandidate(eq(CONFIG_KEY),
+                any(AiplatformModelConfigCandidateCreateWireRequest.class));
+        doAnswer(inv -> {
+            capture.run();
+            return List.of(
+                    candidateWire(1, "deepseek", "deepseek-flash", true, null, null,
+                            LocalDateTime.of(2026, 11, 20, 13, 37, 22)),
+                    candidateWire(2, "deepseek", "deepseek-v4-flash-ga-261201", false, "700214", "运营·候选队列管理员",
+                            LocalDateTime.of(2026, 12, 1, 11, 5, 0)),
+                    candidateWire(3, "deepseek-2", "deepseek-v4-pro", false, "700214", "运营·候选队列管理员",
+                            LocalDateTime.of(2026, 12, 1, 10, 30, 0)));
+        }).when(aiplatformClient).updateConfigCandidate(eq(CONFIG_KEY), eq(PRIORITY),
+                any(AiplatformModelConfigCandidateUpdateWireRequest.class));
+        doAnswer(inv -> {
+            capture.run();
+            return List.of(
+                    candidateWire(1, "deepseek", "deepseek-flash", true, null, null,
+                            LocalDateTime.of(2026, 11, 20, 13, 37, 22)),
+                    candidateWire(2, "deepseek-2", "deepseek-v4-pro", false, "700214", "运营·候选队列管理员",
+                            LocalDateTime.of(2026, 12, 1, 11, 10, 0)));
+        }).when(aiplatformClient).deleteConfigCandidate(eq(CONFIG_KEY), eq(PRIORITY));
+        when(aiplatformClient.listConfigCandidateTraces(eq(CONFIG_KEY))).thenReturn(List.of(
+                candidateTraceWire("3920000007777777",
+                        2, "deepseek", "deepseek-v4-flash-ga-261031", true, null, null, null, null),
+                candidateTraceWire("3920000006666666",
+                        null, null, null, null, 2, "deepseek", "deepseek-v4-flash-ga-261201", true),
+                candidateTraceWire("3920000005555555",
+                        3, "deepseek-2", "deepseek-v4-pro", true, 3, "deepseek-2", "deepseek-v4-pro", false)));
         doAnswer(inv -> {
             capture.run();
             return workspaceActionReceiptWire(1, "运行", 1, "运行中", null, null);
@@ -2268,6 +2375,30 @@ class AiplatformRbacEnforcementIntegrationTest {
                 id, oldProviderKey, oldModelName, oldDisplayName, oldEnabled, oldThinkingEnabled,
                 newProviderKey, newModelName, newDisplayName, newEnabled, newThinkingEnabled,
                 "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 2, 15, 20, 0));
+    }
+
+    /**
+     * 候选行的 wire 载荷工厂（#139）：按队列序/通道/实际模型名/行级启停/最近写者/时刻参数化
+     * ——种子镜像行（写者两肢 null）、主备、停用行三形。
+     */
+    private static AiplatformModelConfigCandidateWireResponse candidateWire(
+            int priority, String providerKey, String modelName, boolean enabled,
+            String operatorId, String operatorName, LocalDateTime updatedAt) {
+        return new AiplatformModelConfigCandidateWireResponse(
+                priority, providerKey, modelName, enabled, operatorId, operatorName, updatedAt);
+    }
+
+    /**
+     * 候选留痕行的 wire 载荷工厂（#139）：按 old/new 四件对参数化——删除痕（new 四件 null）/
+     * 新增痕（old 四件 null）/启停痕（同身份 priority 同值 enabled 翻转）三形；写者恒运维代表面。
+     */
+    private static AiplatformModelConfigCandidateTraceWireResponse candidateTraceWire(
+            String id, Integer oldPriority, String oldProviderKey, String oldModelName, Boolean oldEnabled,
+            Integer newPriority, String newProviderKey, String newModelName, Boolean newEnabled) {
+        return new AiplatformModelConfigCandidateTraceWireResponse(
+                id, oldPriority, oldProviderKey, oldModelName, oldEnabled,
+                newPriority, newProviderKey, newModelName, newEnabled,
+                "700214", "运营·候选队列管理员", LocalDateTime.of(2026, 12, 1, 10, 45, 0));
     }
 
     /**
@@ -6532,6 +6663,206 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(captor.getValue().displayName()).isNull();
         assertThat(captor.getValue().enabled()).isNull();
         assertThat(captor.getValue().thinkingEnabled()).isNull();
+    }
+
+    // ========== 候选队列（#139，三写码 candidate:create/update/delete＋两读端点复用 model-config:read）· 三态逐码 + 北向出口形状 + 操作者透传 ==========
+
+    @Test
+    @DisplayName("非超管且缺少权限 → 候选队列五端点 403（两读端点复用 model-config:read＋三写口各一码——无码不串、配置写码不越权候选写口）")
+    void given_nonSuperAdminWithoutPermission_when_candidateEndpoints_then_403() {
+        String token = login(usernameWithoutPermission);
+        assertThat(getWithToken(CANDIDATES_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(postWithToken(CANDIDATES_ENDPOINT, CANDIDATE_CREATE_BODY, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(putWithToken(CANDIDATE_DETAIL_ENDPOINT, CANDIDATE_UPDATE_BODY, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(deleteWithToken(CANDIDATE_DETAIL_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(CANDIDATES_ENDPOINT + "/traces", token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+
+        // 候选误操作面与配置本体分权（两域独立写码的本意）：持有配置三写码
+        // （model-config:create/update/delete）不含候选码——候选三写口照 403（权限码精确匹配，
+        // 配置写码不越权候选写口；读面共用 model-config:read 故读口不在分权族内）
+        String configWriteToken = login(usernameWithModelConfigWrite);
+        assertThat(postWithToken(CANDIDATES_ENDPOINT, CANDIDATE_CREATE_BODY, configWriteToken)
+                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(putWithToken(CANDIDATE_DETAIL_ENDPOINT, CANDIDATE_UPDATE_BODY, configWriteToken)
+                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(deleteWithToken(CANDIDATE_DETAIL_ENDPOINT, configWriteToken)
+                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("未登录访问候选队列五端点返回 401")
+    void given_unauthenticated_when_candidateEndpoints_then_401() {
+        assertThat(getWithToken(CANDIDATES_ENDPOINT, null).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(postWithToken(CANDIDATES_ENDPOINT, CANDIDATE_CREATE_BODY, null).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(putWithToken(CANDIDATE_DETAIL_ENDPOINT, CANDIDATE_UPDATE_BODY, null).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(deleteWithToken(CANDIDATE_DETAIL_ENDPOINT, null).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(getWithToken(CANDIDATES_ENDPOINT + "/traces", null).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    @DisplayName("仅有 model-config:read（无候选写码）→ 候选三写端点 403（read ≠ 三写码，读写不串——候选读面复用配置读码不带入写权）")
+    void given_nonSuperAdminWithModelConfigReadOnly_when_candidateWriteEndpoints_then_403() {
+        String token = login(usernameWithReadPermission);
+        assertThat(postWithToken(CANDIDATES_ENDPOINT, CANDIDATE_CREATE_BODY, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(putWithToken(CANDIDATE_DETAIL_ENDPOINT, CANDIDATE_UPDATE_BODY, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(deleteWithToken(CANDIDATE_DETAIL_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("仅 candidate:delete 单码 → 创建/维护 403（三写码彼此独立——最小授权逐动作授受）")
+    void given_nonSuperAdminWithCandidateDeleteOnly_when_otherTwoWriteEndpoints_then_403() {
+        String token = login(usernameWithCandidateDeleteOnly);
+        assertThat(postWithToken(CANDIDATES_ENDPOINT, CANDIDATE_CREATE_BODY, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(putWithToken(CANDIDATE_DETAIL_ENDPOINT, CANDIDATE_UPDATE_BODY, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("非超管且拥有 model-config:read → 候选清单/留痕 200（队列序/通道/模型名/行级启停含停用行＋留痕新增/换指向/启停三形——traces 复用 read）")
+    void given_nonSuperAdminWithModelConfigRead_when_twoCandidateReadEndpoints_then_200AndShapeMirrored()
+            throws Exception {
+        String token = login(usernameWithReadPermission);
+
+        // 清单：三候选按队列序——priority 1 种子镜像行（最近写者 null）、2 主备、3 停用行如实在场
+        //（含停用行——启停过滤是装配语义，读面不剔除）
+        ResponseEntity<String> listed = getWithToken(CANDIDATES_ENDPOINT, token);
+        assertThat(listed.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode candidates = objectMapper.readTree(listed.getBody()).path("data");
+        assertThat(candidates).hasSize(3);
+        assertThat(candidates.get(0).path("priority").asInt()).isEqualTo(1);
+        assertThat(candidates.get(0).path("providerKey").asText()).isEqualTo("deepseek");
+        assertThat(candidates.get(0).path("modelName").asText()).isEqualTo("deepseek-flash");
+        assertThat(candidates.get(0).path("enabled").asBoolean()).isTrue();
+        assertThat(candidates.get(0).path("operatorId").isNull()).isTrue();
+        assertThat(candidates.get(1).path("priority").asInt()).isEqualTo(2);
+        assertThat(candidates.get(1).path("modelName").asText()).isEqualTo("deepseek-v4-flash-ga-261201");
+        assertThat(candidates.get(1).path("operatorName").asText()).isEqualTo("运营·候选队列管理员");
+        assertThat(candidates.get(2).path("priority").asInt()).isEqualTo(3);
+        assertThat(candidates.get(2).path("providerKey").asText()).isEqualTo("deepseek-2");
+        assertThat(candidates.get(2).path("enabled").asBoolean()).isFalse();
+        assertThat(candidates.get(2).path("updatedAt").asText()).isEqualTo("2026-12-01T10:30:00");
+
+        // 留痕：三痕三形（旧身份删除痕 new 四件 null／新身份新增痕 old 四件 null——换指向成对；
+        // 启停痕同身份 priority 两侧同值 enabled 翻转）——留痕读面不要求配置存在
+        ResponseEntity<String> traces = getWithToken(CANDIDATES_ENDPOINT + "/traces", token);
+        assertThat(traces.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode traceList = objectMapper.readTree(traces.getBody()).path("data");
+        assertThat(traceList).hasSize(3);
+        assertThat(traceList.get(0).path("oldPriority").asInt()).isEqualTo(2);
+        assertThat(traceList.get(0).path("oldModelName").asText()).isEqualTo("deepseek-v4-flash-ga-261031");
+        assertThat(traceList.get(0).path("newPriority").isNull()).isTrue();
+        assertThat(traceList.get(0).path("newEnabled").isNull()).isTrue();
+        assertThat(traceList.get(1).path("oldPriority").isNull()).isTrue();
+        assertThat(traceList.get(1).path("oldProviderKey").isNull()).isTrue();
+        assertThat(traceList.get(1).path("newPriority").asInt()).isEqualTo(2);
+        assertThat(traceList.get(1).path("newModelName").asText()).isEqualTo("deepseek-v4-flash-ga-261201");
+        assertThat(traceList.get(2).path("oldPriority").asInt()).isEqualTo(3);
+        assertThat(traceList.get(2).path("newPriority").asInt()).isEqualTo(3);
+        assertThat(traceList.get(2).path("oldEnabled").asBoolean()).isTrue();
+        assertThat(traceList.get(2).path("newEnabled").asBoolean()).isFalse();
+        assertThat(traceList.get(2).path("operatorId").asText()).isEqualTo("700214");
+    }
+
+    @Test
+    @DisplayName("非超管且拥有候选三写码 → 增/改/删 200（回执＝整队列）且 RequestContext 透传登录 operator；无读码则读口 403")
+    void given_nonSuperAdminWithCandidateWriteCodes_when_threeActions_then_200_andRequestContextCarriesOperator()
+            throws Exception {
+        String token = login(usernameWithCandidateWrite);
+
+        // 增（追加队尾）：回执＝整队列四行——新候选在 priority 4
+        ResponseEntity<String> added = postWithToken(CANDIDATES_ENDPOINT, CANDIDATE_CREATE_BODY, token);
+        assertThat(added.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode addReceipt = objectMapper.readTree(added.getBody()).path("data");
+        assertThat(addReceipt).hasSize(4);
+        assertThat(addReceipt.get(3).path("priority").asInt()).isEqualTo(4);
+        assertThat(addReceipt.get(3).path("providerKey").asText()).isEqualTo("deepseek-2");
+        assertThat(addReceipt.get(3).path("modelName").asText()).isEqualTo("deepseek-flash");
+        assertThat(addReceipt.get(0).path("priority").asInt()).isEqualTo(1);
+
+        // 改（队列序 2 行级停用）：回执＝整队列——priority 2 enabled false
+        ResponseEntity<String> updated =
+                putWithToken(CANDIDATE_DETAIL_ENDPOINT, CANDIDATE_UPDATE_BODY, token);
+        assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode updateReceipt = objectMapper.readTree(updated.getBody()).path("data");
+        assertThat(updateReceipt).hasSize(3);
+        assertThat(updateReceipt.get(1).path("priority").asInt()).isEqualTo(2);
+        assertThat(updateReceipt.get(1).path("enabled").asBoolean()).isFalse();
+
+        // 删（队列序 2）：回执＝整队列压实——两行，原 priority 3 补位到 2（非 data null——区别于
+        // 配置删除口）
+        ResponseEntity<String> deleted = deleteWithToken(CANDIDATE_DETAIL_ENDPOINT, token);
+        assertThat(deleted.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode deleteReceipt = objectMapper.readTree(deleted.getBody()).path("data");
+        assertThat(deleteReceipt).hasSize(2);
+        assertThat(deleteReceipt.get(1).path("priority").asInt()).isEqualTo(2);
+        assertThat(deleteReceipt.get(1).path("modelName").asText()).isEqualTo("deepseek-v4-pro");
+
+        // 操作者身份不经 body——经 RequestContext 抵达出站调用点（provider 候选编排必留痕、
+        // 缺头 PRJ_034 拒——前端无法伪造留痕）
+        assertThat(capturedOperatorId.get()).isEqualTo(candidateWriteUserId);
+        assertThat(capturedOperatorName.get()).isEqualTo(candidateWriteUserNickname);
+
+        // 读写不串：候选三写码不含读码——两读端点照 403（复用的 model-config:read 不随写码带入）
+        assertThat(getWithToken(CANDIDATES_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(CANDIDATES_ENDPOINT + "/traces", token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("删除下游 PRJ_092（最后一个候选不可删）→ 北向 HTTP 409 + 信封 code=4092 + message 原文（不映射）")
+    void given_prj092FromDownstream_when_deleteCandidate_then_errorEnvelopePassedThrough() throws Exception {
+        doThrow(AiplatformUpstreamException.from(
+                new OpenApiClientException(409,
+                        "{\"code\":4092,\"message\":\"配置须保留至少一个候选（整队下线走配置停用，不删空供给定义）"
+                                + "\",\"data\":null}")))
+                .when(aiplatformClient).deleteConfigCandidate(eq(CONFIG_KEY), eq(1));
+
+        String token = login(usernameWithCandidateWrite);
+        ResponseEntity<String> response = deleteWithToken(CANDIDATES_ENDPOINT + "/1", token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        JsonNode root = objectMapper.readTree(response.getBody());
+        // 信封 code＝数字业务码 4092（PRJ_092＝域码 4×1000＋92）——供给定义非空守卫归 provider
+        // （整队下线走配置停用不删空，BFF 不前置计数不代判）
+        assertThat(root.path("code").asInt()).isEqualTo(4092);
+        assertThat(root.path("message").asText())
+                .isEqualTo("配置须保留至少一个候选（整队下线走配置停用，不删空供给定义）");
+        assertThat(root.path("data").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("候选更新请求体缺字段（不携 providerKey/modelName/priority）→ 绑定层落 null 与显式 null 同态＝保持现值/原地出站")
+    void given_candidateUpdateBodyWithMissingLimbs_when_updateCandidate_then_boundAsNullSameAsExplicit()
+            throws Exception {
+        String token = login(usernameWithCandidateWrite);
+
+        // 缺字段态：请求体只携 enabled=false（providerKey/modelName/priority 整体缺省——非显式
+        // null）。北向 Jackson 绑定缺字段＝null，与显式 null 同态：wire 请求体 null 在场＝保持
+        // 现值/原地（provider 侧判定，BFF 不臆造默认值——原生类型会把 priority 绑成 0 越界）
+        ResponseEntity<String> response = putWithToken(CANDIDATE_DETAIL_ENDPOINT,
+                "{\"enabled\":false}", token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        // 绑定等价证据：出站 wire 请求体 providerKey/modelName/priority 三 null（缺字段 ≡ 显式 null）
+        var captor = ArgumentCaptor.forClass(AiplatformModelConfigCandidateUpdateWireRequest.class);
+        verify(aiplatformClient).updateConfigCandidate(eq(CONFIG_KEY), eq(PRIORITY), captor.capture());
+        assertThat(captor.getValue().providerKey()).isNull();
+        assertThat(captor.getValue().modelName()).isNull();
+        assertThat(captor.getValue().enabled()).isFalse();
+        assertThat(captor.getValue().priority()).isNull();
     }
 
     // ========== 错误信封透传（忠实透传，不做映射） ==========

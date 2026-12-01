@@ -100,7 +100,7 @@ class AiplatformMenuSeedVisibilityIntegrationTest {
             "aiplatform_contract", "aiplatform_model_provider", "aiplatform_model_config",
             "aiplatform_sediment_draft", "aiplatform_resource", "aiplatform_time_band_rule");
 
-    /** 权限码清单（70）：十九读码（七域＋智能体配置＋工具面＋account＋草稿＋合同＋付款＋生产承接＋模型供应商＋模型配置＋数据标注＋资源面）＋五十二写码（spec #62＋#79 技能线 T1 read/T2 四写码/T3 assign/T4 update/T5 agent-config:update/T6 agent-tool:read+toggle——工具面并入智能体配置页区块不单独种页；#112 B3 边缘调用点三端点复用 agent-config 两码零新码；#91 草稿面 read/promote/reject 三码——两读端点复用 read；#104 合同域 read/create——清单/详情复用 read、创建重建独立 create；#105 合同域六态推进六写码——每写操作一码；#106 付款核验域 read/update-plan/verify/reject 四码——计划详情＋凭证直出复用 read〔嵌订单详情无独立页面〕、三写口各一码；#107 生产承接域 read/update/advance/supplement 四码——详情读口一码〔嵌项目详情无独立页面〕、三写口各一码；#108 订单域 scope 一码；#110 模型供应商域 read/create/update/delete 四码——清单/单行/远端清单拉取/留痕四读端点复用 read、三写口各一码〔remote-models 只读探测不动库〕；#138 模型配置域 read/create/update/delete 四码——#111 model-tier 四码改名〔V27 存量绑定码值 UPDATE〕，清单/单行/留痕三读端点复用 read、三写口各一码；#124 数据标注域 read/activate/reject/relabel 四码——队列/详情两读端点复用 read、三键各一码〔激活权/拒绝权/分诊权独立授受〕；#128 资源面 resource:read/sweep 两码——大盘读口/清扫动刀分权；#130 时段规则 time-band-rule:read/open/rewindow/deactivate 四码——清单读口一码、三写口各一码〔对称单价表域〕；#129 一键回收 project:reclaim/workspace:reclaim 两码——动刀类各一独立写码〔ADR-0045，无菜单叶配项目/沙箱详情页按钮〕）。 */
+    /** 权限码清单（73）：十九读码（七域＋智能体配置＋工具面＋account＋草稿＋合同＋付款＋生产承接＋模型供应商＋模型配置＋数据标注＋资源面）＋五十四写码（spec #62＋#79 技能线 T1 read/T2 四写码/T3 assign/T4 update/T5 agent-config:update/T6 agent-tool:read+toggle——工具面并入智能体配置页区块不单独种页；#112 B3 边缘调用点三端点复用 agent-config 两码零新码；#91 草稿面 read/promote/reject 三码——两读端点复用 read；#104 合同域 read/create——清单/详情复用 read、创建重建独立 create；#105 合同域六态推进六写码——每写操作一码；#106 付款核验域 read/update-plan/verify/reject 四码——计划详情＋凭证直出复用 read〔嵌订单详情无独立页面〕、三写口各一码；#107 生产承接域 read/update/advance/supplement 四码——详情读口一码〔嵌项目详情无独立页面〕、三写口各一码；#108 订单域 scope 一码；#110 模型供应商域 read/create/update/delete 四码——清单/单行/远端清单拉取/留痕四读端点复用 read、三写口各一码〔remote-models 只读探测不动库〕；#138 模型配置域 read/create/update/delete 四码——#111 model-tier 四码改名〔V27 存量绑定码值 UPDATE〕，清单/单行/留痕三读端点复用 read、三写口各一码；#139 候选队列 candidate:create/update/delete 三写码——模型配置子资源清单/留痕两读端点复用 model-config:read 零新读码、三写口各一码〔候选误操作面与配置本体分权，无菜单叶无迁移〕；#124 数据标注域 read/activate/reject/relabel 四码——队列/详情两读端点复用 read、三键各一码〔激活权/拒绝权/分诊权独立授受〕；#128 资源面 resource:read/sweep 两码——大盘读口/清扫动刀分权；#130 时段规则 time-band-rule:read/open/rewindow/deactivate 四码——清单读口一码、三写口各一码〔对称单价表域〕；#129 一键回收 project:reclaim/workspace:reclaim 两码——动刀类各一独立写码〔ADR-0045，无菜单叶配项目/沙箱详情页按钮〕）。 */
     private static final List<String> ALL_AIPLATFORM_PERMISSIONS = List.of(
             "admin:aiplatform:order:read",
             "admin:aiplatform:project:read",
@@ -160,6 +160,9 @@ class AiplatformMenuSeedVisibilityIntegrationTest {
             "admin:aiplatform:model-config:create",
             "admin:aiplatform:model-config:update",
             "admin:aiplatform:model-config:delete",
+            "admin:aiplatform:candidate:create",
+            "admin:aiplatform:candidate:update",
+            "admin:aiplatform:candidate:delete",
             "admin:aiplatform:sediment-draft:read",
             "admin:aiplatform:sediment-draft:activate",
             "admin:aiplatform:sediment-draft:reject",
@@ -262,11 +265,11 @@ class AiplatformMenuSeedVisibilityIntegrationTest {
     }
 
     @Test
-    @DisplayName("非超管：角色配十六叶种子（祖先补全出目录）+ 70 码 → 菜单与权限均汇总可见")
+    @DisplayName("非超管：角色配十六叶种子（祖先补全出目录）+ 73 码 → 菜单与权限均汇总可见")
     void given_roleWithSeedMenusAndAllPermissions_when_my_then_treeVisibleAndPermissionsAggregated() {
         Long roleId = roleAppService.create(
                 new CreateRoleCommand("AI平台运营_" + suffix, "AIPLAMENU_" + suffix,
-                        "AI 平台十六叶菜单 + 全量 70 权限码", 88, null));
+                        "AI 平台十六叶菜单 + 全量 73 权限码", 88, null));
         // 只分配叶子 id——目录经祖先链补全出现（MenuTreeAssembler 既定行为在真种子上复证）
         roleAppService.assignMenus(roleId, new AssignMenusCommand(AIPLATFORM_LEAF_IDS));
         roleAppService.assignPermissions(roleId, new AssignPermissionsCommand(ALL_AIPLATFORM_PERMISSIONS));
@@ -283,13 +286,15 @@ class AiplatformMenuSeedVisibilityIntegrationTest {
         assertThat(stringList(directory.path("children"), "routeName"))
                 .containsExactlyElementsOf(SIXTEEN_LEAF_ROUTES);
 
-        // 权限汇总：/auth/current permissions = 70 码全集（account:read 配抽屉用、agent-tool:read
+        // 权限汇总：/auth/current permissions = 73 码全集（account:read 配抽屉用、agent-tool:read
         // 配智能体配置页区块用——均有码无独立页面；skill-draft 三码配草稿审核页；contract 两码配合同
         // 管理页；payment 四码嵌订单详情付款核验区、production 四码嵌项目详情承接区〔V22 已一次记账零
         // 迁移零新菜单〕；model-provider 四码配模型供应商页〔remote-models/traces 复用 read〕、
         // model-config 四码配模型配置页〔traces 复用 read〕——V23 已一次记账 B 批 8 码，
         // #110 落通道四码＋#111 落档位四码均生效，#138 V27 把 model-tier 四码改名（存量绑定
-        // 码值 UPDATE、旧码退场，叶 280 同步改名）；sediment-draft 四码配数据标注页
+        // 码值 UPDATE、旧码退场，叶 280 同步改名）；candidate 三写码配模型配置页候选队列抽屉
+        // 〔清单/留痕复用 model-config:read，候选误操作面与配置本体分权〕——随票 #139 生效、
+        // 无菜单叶无迁移；sediment-draft 四码配数据标注页
         // 〔队列/详情复用 read〕——V24 随票 #124 生效；resource:read/sweep 两码配资源面页〔大盘读口/清扫动刀分权〕——V25 随票 #128 生效；time-band-rule 四码配时段规则页〔清单读口一码、三写口各一码，对称单价表域〕——V26 随票 #130 生效；project:reclaim/workspace:reclaim 两码配项目/沙箱详情页回收按钮〔动刀类独立写码 ADR-0045〕——随票 #129 生效、无菜单叶无迁移）
         JsonNode current = okData(getWithToken("/api/admin/auth/current", token));
         assertThat(plainStringList(current.path("permissions")))

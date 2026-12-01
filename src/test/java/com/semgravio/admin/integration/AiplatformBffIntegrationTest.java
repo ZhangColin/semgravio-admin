@@ -28,6 +28,7 @@ import com.semgravio.admin.aiplatform.application.AiplatformCostAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformMaterialAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformModelProviderAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformModelConfigAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformModelConfigCandidateAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformOrderAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformPaymentAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformProductionAppService;
@@ -42,6 +43,8 @@ import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelPro
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelProviderUpdateCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelConfigCreateCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelConfigUpdateCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelConfigCandidateCreateCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelConfigCandidateUpdateCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformPaymentNodesCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformPaymentRejectCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProductionActionCommand;
@@ -100,6 +103,10 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfig
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigUpdateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateCreateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateTraceWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateUpdateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractActionWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractListWireRequest;
@@ -217,6 +224,9 @@ class AiplatformBffIntegrationTest {
 
     @Autowired
     private AiplatformModelConfigAppService modelConfigAppService;
+
+    @Autowired
+    private AiplatformModelConfigCandidateAppService candidateAppService;
 
     @Autowired
     private AiplatformAgentConfigAppService agentConfigAppService;
@@ -1473,6 +1483,210 @@ class AiplatformBffIntegrationTest {
                     assertThat(upstream.httpStatus()).isEqualTo(400);
                     assertThat(upstream.envelopeCode()).isEqualTo(4034);
                     assertThat(upstream.getMessage()).isEqualTo("操作者不能为空");
+                });
+    }
+
+    // ========== 候选队列（#139，#137 阶段 2——模型配置子资源）· 命令映射 + 候选行/留痕映射 + 错误信封透传 ==========
+
+    /** 候选行 wire 工厂：按队列序/通道/模型名/启停参数化——种子镜像行写者两肢 null、其余写者运维代表面。 */
+    private static AiplatformModelConfigCandidateWireResponse candidateWire(
+            int priority, String providerKey, String modelName, boolean enabled, String operatorId) {
+        return new AiplatformModelConfigCandidateWireResponse(
+                priority, providerKey, modelName, enabled, operatorId,
+                operatorId == null ? null : "运营·候选队列管理员",
+                LocalDateTime.of(2026, 12, 1, 10, 45, 0));
+    }
+
+    @Test
+    void given_candidateWires_when_listCandidates_then_queueShapeMirroredInProviderOrder() {
+        when(aiplatformClient.listConfigCandidates("flash")).thenReturn(List.of(
+                candidateWire(1, "deepseek", "deepseek-flash", true, null),
+                candidateWire(2, "deepseek", "deepseek-v4-flash-ga-261201", true, "700214"),
+                candidateWire(3, "deepseek-2", "deepseek-v4-pro", false, "700214")));
+
+        var candidates = candidateAppService.listCandidates("flash");
+
+        // wire → 北向逐字段：队列序/通道/实际模型名/行级启停＋最近写者——provider 序即队列序
+        // （priority 升序），admin 不重排；停用行如实在场（含停用行——启停过滤是装配语义）
+        assertThat(candidates).hasSize(3);
+        assertThat(candidates.get(0).priority()).isEqualTo(1);
+        assertThat(candidates.get(0).providerKey()).isEqualTo("deepseek");
+        assertThat(candidates.get(0).modelName()).isEqualTo("deepseek-flash");
+        assertThat(candidates.get(0).enabled()).isTrue();
+        assertThat(candidates.get(0).operatorId()).isNull();
+        assertThat(candidates.get(1).priority()).isEqualTo(2);
+        assertThat(candidates.get(1).modelName()).isEqualTo("deepseek-v4-flash-ga-261201");
+        assertThat(candidates.get(1).operatorName()).isEqualTo("运营·候选队列管理员");
+        assertThat(candidates.get(2).priority()).isEqualTo(3);
+        assertThat(candidates.get(2).providerKey()).isEqualTo("deepseek-2");
+        assertThat(candidates.get(2).enabled()).isFalse();
+        assertThat(candidates.get(2).updatedAt()).isEqualTo(LocalDateTime.of(2026, 12, 1, 10, 45, 0));
+    }
+
+    @Test
+    void given_createCommand_when_addCandidate_then_wireCommandMappedAndQueueReceiptBound() {
+        when(aiplatformClient.addConfigCandidate(eq("flash"), any(AiplatformModelConfigCandidateCreateWireRequest.class)))
+                .thenReturn(List.of(
+                        candidateWire(1, "deepseek", "deepseek-flash", true, null),
+                        candidateWire(2, "deepseek-2", "deepseek-flash", true, "700214")));
+
+        // 插位到 2：显式 priority、enabled 缺省（provider 缺省 true）
+        var receipt = candidateAppService.addCandidate("flash", new AiplatformModelConfigCandidateCreateCommand(
+                "deepseek-2", "deepseek-flash", 2, null));
+
+        // 北向四字段 → wire 四字段逐字段映射（priority Integer/enabled Boolean 装箱 null 透传＝
+        // provider 缺省——字段不完整/通道不存在/身份重复守卫归 provider）
+        ArgumentCaptor<AiplatformModelConfigCandidateCreateWireRequest> createCaptor =
+                ArgumentCaptor.forClass(AiplatformModelConfigCandidateCreateWireRequest.class);
+        verify(aiplatformClient).addConfigCandidate(eq("flash"), createCaptor.capture());
+        assertThat(createCaptor.getValue()).isEqualTo(new AiplatformModelConfigCandidateCreateWireRequest(
+                "deepseek-2", "deepseek-flash", 2, null));
+
+        // 回执＝整队列（与 GET 清单同形——编排结果一次可见）
+        assertThat(receipt).hasSize(2);
+        assertThat(receipt.get(1).priority()).isEqualTo(2);
+        assertThat(receipt.get(1).providerKey()).isEqualTo("deepseek-2");
+        assertThat(receipt.get(1).enabled()).isTrue();
+    }
+
+    @Test
+    void given_createCommandWithDefaults_when_addCandidate_then_nullLimbsCarriedToWire() {
+        when(aiplatformClient.addConfigCandidate(eq("flash"), any(AiplatformModelConfigCandidateCreateWireRequest.class)))
+                .thenReturn(List.of(candidateWire(1, "deepseek", "deepseek-flash", true, null)));
+
+        // 追加队尾（priority 缺省）＋缺省启用（enabled 缺省）：两肢装箱 null 原样出站——原生类型
+        // 会把 priority 绑成 0（越界 400 PRJ_090）、enabled 绑成 false（入队即不参队）
+        candidateAppService.addCandidate("flash", new AiplatformModelConfigCandidateCreateCommand(
+                "deepseek-2", "deepseek-flash", null, null));
+
+        ArgumentCaptor<AiplatformModelConfigCandidateCreateWireRequest> createCaptor =
+                ArgumentCaptor.forClass(AiplatformModelConfigCandidateCreateWireRequest.class);
+        verify(aiplatformClient).addConfigCandidate(eq("flash"), createCaptor.capture());
+        assertThat(createCaptor.getValue().priority()).isNull();
+        assertThat(createCaptor.getValue().enabled()).isNull();
+        assertThat(createCaptor.getValue().providerKey()).isEqualTo("deepseek-2");
+    }
+
+    @Test
+    void given_updateCommandWithDefaultedLimbs_when_updateCandidate_then_fourLimbsKeepCurrentOnWire() {
+        when(aiplatformClient.updateConfigCandidate(eq("flash"), eq(2),
+                any(AiplatformModelConfigCandidateUpdateWireRequest.class)))
+                .thenReturn(List.of(
+                        candidateWire(1, "deepseek", "deepseek-flash", true, null),
+                        candidateWire(2, "deepseek", "deepseek-v4-flash-ga-261201", false, "700214")));
+
+        // 只启停：providerKey/modelName/priority 缺省——null＝保持现值/原地（改是寻址动词缺省不动位，
+        // 与创建的「缺省＝队尾」不同属）；可空肢在 wire 上保真，不臆造默认值
+        var receipt = candidateAppService.updateCandidate("flash", 2,
+                new AiplatformModelConfigCandidateUpdateCommand(null, null, false, null));
+
+        ArgumentCaptor<AiplatformModelConfigCandidateUpdateWireRequest> updateCaptor =
+                ArgumentCaptor.forClass(AiplatformModelConfigCandidateUpdateWireRequest.class);
+        verify(aiplatformClient).updateConfigCandidate(eq("flash"), eq(2), updateCaptor.capture());
+        assertThat(updateCaptor.getValue()).isEqualTo(new AiplatformModelConfigCandidateUpdateWireRequest(
+                null, null, false, null));
+
+        // 更新回执＝整队列（队列序 2 行级停用如实）
+        assertThat(receipt).hasSize(2);
+        assertThat(receipt.get(1).enabled()).isFalse();
+    }
+
+    @Test
+    void given_updateCommandWithMoveToHead_when_updateCandidate_then_priorityLimbCarriedAndAddressPassedThrough() {
+        when(aiplatformClient.updateConfigCandidate(eq("flash"), eq(3),
+                any(AiplatformModelConfigCandidateUpdateWireRequest.class)))
+                .thenReturn(List.of(
+                        candidateWire(1, "deepseek-2", "deepseek-v4-pro", true, "700214"),
+                        candidateWire(2, "deepseek", "deepseek-flash", true, null)));
+
+        // 移动到队头（priority 1＝配置行现列镜像跟随）：寻址 3 透传到客户端、移动目标 priority 出站
+        candidateAppService.updateCandidate("flash", 3,
+                new AiplatformModelConfigCandidateUpdateCommand(null, null, null, 1));
+
+        ArgumentCaptor<AiplatformModelConfigCandidateUpdateWireRequest> updateCaptor =
+                ArgumentCaptor.forClass(AiplatformModelConfigCandidateUpdateWireRequest.class);
+        verify(aiplatformClient).updateConfigCandidate(eq("flash"), eq(3), updateCaptor.capture());
+        assertThat(updateCaptor.getValue().priority()).isEqualTo(1);
+        assertThat(updateCaptor.getValue().enabled()).isNull();
+    }
+
+    @Test
+    void given_priority_when_deleteCandidate_then_delegatedAndQueueReceiptMapped() {
+        when(aiplatformClient.deleteConfigCandidate("flash", 3)).thenReturn(List.of(
+                candidateWire(1, "deepseek", "deepseek-flash", true, null),
+                candidateWire(2, "deepseek", "deepseek-v4-flash-ga-261201", true, "700214")));
+
+        var receipt = candidateAppService.deleteCandidate("flash", 3);
+
+        // 删除委托（无命令体）＋回执＝整队列压实结果（非 void——区别于配置删除口）；最后候选
+        // 不可删 PRJ_092 归 provider 裁决
+        verify(aiplatformClient).deleteConfigCandidate("flash", 3);
+        assertThat(receipt).hasSize(2);
+        assertThat(receipt.get(1).priority()).isEqualTo(2);
+        assertThat(receipt.get(1).modelName()).isEqualTo("deepseek-v4-flash-ga-261201");
+    }
+
+    @Test
+    void given_traceWires_when_listTraces_then_fourFormsAndCreateDeleteNullShapesMapped() {
+        when(aiplatformClient.listConfigCandidateTraces("flash")).thenReturn(List.of(
+                new AiplatformModelConfigCandidateTraceWireResponse(
+                        "3920000007777777", 2, "deepseek", "deepseek-v4-flash-ga-261031", true,
+                        null, null, null, null,
+                        "700214", "运营·候选队列管理员", LocalDateTime.of(2026, 12, 1, 10, 45, 0)),
+                new AiplatformModelConfigCandidateTraceWireResponse(
+                        "3920000006666666", null, null, null, null,
+                        2, "deepseek", "deepseek-v4-flash-ga-261201", true,
+                        "700214", "运营·候选队列管理员", LocalDateTime.of(2026, 12, 1, 10, 45, 0)),
+                new AiplatformModelConfigCandidateTraceWireResponse(
+                        "3920000005555555", 3, "deepseek-2", "deepseek-v4-pro", true,
+                        3, "deepseek-2", "deepseek-v4-pro", false,
+                        "700214", "运营·候选队列管理员", LocalDateTime.of(2026, 12, 1, 10, 30, 0)),
+                new AiplatformModelConfigCandidateTraceWireResponse(
+                        "3920000004444444", 2, "deepseek-2", "deepseek-v4-pro", true,
+                        3, "deepseek-2", "deepseek-v4-pro", true,
+                        "700214", "运营·候选队列管理员", LocalDateTime.of(2026, 12, 1, 9, 45, 0))));
+
+        var traces = candidateAppService.listTraces("flash");
+
+        // 留痕四形映射：删除痕（new 四件 null）/新增痕（old 四件 null）/启停痕（priority 同值
+        // enabled 翻转）/移动痕（priority 2→3、enabled 同值）——Integer/Boolean 装箱直通
+        assertThat(traces).hasSize(4);
+        assertThat(traces.get(0).oldPriority()).isEqualTo(2);
+        assertThat(traces.get(0).newPriority()).isNull();
+        assertThat(traces.get(0).newEnabled()).isNull();
+        assertThat(traces.get(1).oldPriority()).isNull();
+        assertThat(traces.get(1).oldEnabled()).isNull();
+        assertThat(traces.get(1).newPriority()).isEqualTo(2);
+        assertThat(traces.get(1).newModelName()).isEqualTo("deepseek-v4-flash-ga-261201");
+        assertThat(traces.get(2).oldPriority()).isEqualTo(3);
+        assertThat(traces.get(2).newPriority()).isEqualTo(3);
+        assertThat(traces.get(2).oldEnabled()).isTrue();
+        assertThat(traces.get(2).newEnabled()).isFalse();
+        assertThat(traces.get(2).operatedAt()).isEqualTo(LocalDateTime.of(2026, 12, 1, 10, 30, 0));
+        assertThat(traces.get(3).oldPriority()).isEqualTo(2);
+        assertThat(traces.get(3).newPriority()).isEqualTo(3);
+        assertThat(traces.get(3).oldModelName()).isEqualTo(traces.get(3).newModelName());
+        assertThat(traces.get(3).operatorName()).isEqualTo("运营·候选队列管理员");
+    }
+
+    @Test
+    void given_prj091FromDownstream_when_addCandidate_then_duplicateGuardPropagatedWithoutMapping() {
+        when(aiplatformClient.addConfigCandidate(eq("flash"), any(AiplatformModelConfigCandidateCreateWireRequest.class)))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(409,
+                        "{\"code\":4091,\"message\":\"候选已在队列：deepseek:deepseek-flash（同通道×同模型的重复候选无备胎价值——换实际模型名或通道）\","
+                                + "\"data\":null}")));
+
+        assertThatThrownBy(() -> candidateAppService.addCandidate("flash",
+                new AiplatformModelConfigCandidateCreateCommand("deepseek", "deepseek-flash", null, null)))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    // PRJ_091 → HTTP 409 + 数字业务码 4091（候选身份队列内唯一——同故障物理单元
+                    // 无备胎价值；身份比对面在 provider，BFF 不前置查询不代判）
+                    assertThat(upstream.httpStatus()).isEqualTo(409);
+                    assertThat(upstream.envelopeCode()).isEqualTo(4091);
+                    assertThat(upstream.getMessage())
+                            .isEqualTo("候选已在队列：deepseek:deepseek-flash（同通道×同模型的重复候选无备胎价值——换实际模型名或通道）");
                 });
     }
 

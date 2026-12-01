@@ -20,6 +20,10 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProvid
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderUpdateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformRemoteModelCatalogWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateCreateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateTraceWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateUpdateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCreateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigUpdateWireRequest;
@@ -394,6 +398,16 @@ public class AiplatformClient {
             new TypeReference<>() {};
 
     private static final TypeReference<ApiResponse<Void>> MODEL_CONFIG_VOID_TYPEREF =
+            new TypeReference<>() {};
+
+    // 候选队列域（#559，issue #139——父 spec #137 阶段 2，模型配置子资源 /model-configs/{configKey}/
+    // candidates）：清单/增/改/删四端点回执同形＝ApiResponse<List<BackofficeModelConfigCandidateResponse>>
+    // （整队列——编排结果一次可见，删除口亦回 List 而非 void）；留痕 data 为裸 List（append-only
+    // 时间倒序——同模型配置留痕 List 直出同形，不造分页）
+    private static final TypeReference<ApiResponse<List<AiplatformModelConfigCandidateWireResponse>>> MODEL_CONFIG_CANDIDATE_LIST_TYPEREF =
+            new TypeReference<>() {};
+
+    private static final TypeReference<ApiResponse<List<AiplatformModelConfigCandidateTraceWireResponse>>> MODEL_CONFIG_CANDIDATE_TRACE_LIST_TYPEREF =
             new TypeReference<>() {};
 
     // 出站时间参数定长格式（秒恒在场）：LocalDateTime.toString() 会省略零秒（"T00:00"），
@@ -3395,6 +3409,162 @@ public class AiplatformClient {
         try {
             ApiResponse<List<AiplatformModelConfigTraceWireResponse>> resp =
                     openApiClient.get(url, MODEL_CONFIG_TRACE_LIST_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    // ---------- 候选队列域（issue #139，父 spec #137 阶段 2——provider aiplatform #559，模型配置子资源）----------
+
+    /**
+     * 候选清单读面（透传 aiplatform，候选队列域读口）——该配置全部候选行按队列序（priority
+     * 升序＝队列序，含停用行——启停过滤是装配语义）：队列序/通道/实际模型名/行级启停＋最近写者。
+     * 主备＝队列前两名；配置行现列恒＝队列头（priority 1 镜像不变式）。{@code configKey} 为
+     * 字符串路径参数原样出站，admin 透传不解析不预校验。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/model-configs/{configKey}/candidates}（#559）：
+     * 返回 {@code ApiResponse<List<BackofficeModelConfigCandidateResponse>>}——data 为裸 List
+     * （候选行有界，List 直出同形不造分页）。配置不存在 404 PRJ_066（数字业务码 4066）原样透传。</p>
+     *
+     * @param configKey 配置语义键（admin 不预检）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_066 等，不做映射）
+     */
+    public List<AiplatformModelConfigCandidateWireResponse> listConfigCandidates(String configKey) {
+        String url = baseUrl + "/api/backoffice/model-configs/" + encode(configKey) + "/candidates";
+        log.debug("AiplatformClient.listConfigCandidates: {}", url);
+        try {
+            ApiResponse<List<AiplatformModelConfigCandidateWireResponse>> resp =
+                    openApiClient.get(url, MODEL_CONFIG_CANDIDATE_LIST_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 候选编排留痕读面（透传 aiplatform，候选队列域读口）——该配置候选全部编排留痕按时间倒序
+     * （最近先）。身份轴 diff：新增痕 old 全 null、删除痕 new 全 null、移动/启停痕同身份
+     * priority/enabled 两侧前后可见（换指向＝旧身份删除痕＋新身份新增痕两痕成对）。append-only
+     * 跨行存活；<strong>留痕读面不要求配置存在</strong>——未知键空清单 200 非 404（swagger 错误码
+     * 只列 401；空清单＝从未编排过，行读面负责 404 判别）。回滚＝按痕旧值写回（重排/重建候选＝
+     * 一次新编排留新痕）。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/model-configs/{configKey}/candidates/traces}
+     * （#559）：返回 {@code ApiResponse<List<BackofficeModelConfigCandidateTraceResponse>>}——data
+     * 为裸 List（append-only 时间倒序，有界——同模型配置留痕 List 直出同形，不造分页）。</p>
+     *
+     * @param configKey 配置语义键（admin 不预检——留痕跨行存活，删行键照查）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（不做映射）
+     */
+    public List<AiplatformModelConfigCandidateTraceWireResponse> listConfigCandidateTraces(String configKey) {
+        String url = baseUrl + "/api/backoffice/model-configs/" + encode(configKey) + "/candidates/traces";
+        log.debug("AiplatformClient.listConfigCandidateTraces: {}", url);
+        try {
+            ApiResponse<List<AiplatformModelConfigCandidateTraceWireResponse>> resp =
+                    openApiClient.get(url, MODEL_CONFIG_CANDIDATE_TRACE_LIST_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 候选增（透传 aiplatform，候选队列域写口）——新候选入队：priority 缺省＝追加队尾、显式
+     * 1..队尾+1＝插位（既有候选顺移，越界 400 PRJ_090）；候选身份＝通道×实际模型名，队列内唯一
+     * （重复 409 PRJ_091——同故障物理单元无备胎价值）；通道须已有行（400 PRJ_071）；
+     * providerKey/modelName 必填（400 PRJ_088）。配置无候选行时配置行现列即隐式首选候选（先进
+     * 队列再插新行不被顶掉）。<strong>回执＝整队列</strong>（编排结果一次可见）。变更下一轮命令
+     * 构建即生效（resolve 动态查库）。
+     *
+     * <p>对接 aiplatform {@code POST /api/backoffice/model-configs/{configKey}/candidates}（#559）：
+     * 请求体 {@code {providerKey, modelName, priority, enabled}} 逐字镜像
+     * {@code ModelConfigCandidateCreateCommand}（priority Integer/enabled Boolean 装箱——null 出站
+     * 在场＝provider 缺省追加队尾/启用），返回 {@code ApiResponse<List<BackofficeModelConfigCandidateResponse>>}
+     * （整队列）。操作者身份经框架 {@code OpenApiClient} 自动带 {@code X-User-Id/X-User-Name}
+     * 头（入队即留痕，<strong>缺头 400 PRJ_034</strong>＝数字业务码 4034）——均原样透传。</p>
+     *
+     * @param configKey 配置语义键（admin 不预检）
+     * @param command   创建命令体（由应用层从北向命令映射而来，字段合法性归 provider 写用例）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_066、400 PRJ_088/090/071/034、409 PRJ_091 等，不做映射）
+     */
+    public List<AiplatformModelConfigCandidateWireResponse> addConfigCandidate(
+            String configKey, AiplatformModelConfigCandidateCreateWireRequest command) {
+        String url = baseUrl + "/api/backoffice/model-configs/" + encode(configKey) + "/candidates";
+        log.debug("AiplatformClient.addConfigCandidate: {}", url);
+        try {
+            ApiResponse<List<AiplatformModelConfigCandidateWireResponse>> resp =
+                    openApiClient.post(url, command, MODEL_CONFIG_CANDIDATE_LIST_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 候选改（透传 aiplatform，候选队列域写口）——寻址＝队列序（无行 404 PRJ_089）：
+     * providerKey/modelName 各自缺省＝保持现值（换指向即换候选身份——留痕＝旧身份删除痕＋
+     * 新身份新增痕，撞既有身份 409 PRJ_091、通道不存在 400 PRJ_071）；enabled 缺省＝保持、显式
+     * true/false 才翻转（行级启停——false＝读面剔除不参队）；priority 缺省＝原地（与增的「缺省
+     * ＝队尾」不同属——改是寻址动词缺省不动位），显式值＝移动目标队列序（区间候选顺移补位
+     * ——排序即此，越界 400 PRJ_090）。动到队列头（priority 1）＝配置行现列镜像跟随。值面无动
+     * ＝幂等回执不落痕。<strong>缺省肢语义在 wire 请求体上保真</strong>：四肢皆可空，null 在场
+     * ＝保持现值，不臆造默认值。<strong>回执＝整队列</strong>。
+     *
+     * <p>对接 aiplatform {@code PUT /api/backoffice/model-configs/{configKey}/candidates/{priority}}
+     * （#559）：请求体 {@code {providerKey, modelName, enabled, priority}} 逐字镜像
+     * {@code ModelConfigCandidateUpdateCommand}（字段序 priority 在 enabled 之后——与创建命令体
+     * 序不同，逐字镜像不归一），HTTP <strong>PUT</strong> 动词——经框架 {@link OpenApiClient#put}
+     * （与 {@code post} 同走 sendWithBody 序列化＋签名路径，模型配置更新先例），返回
+     * {@code ApiResponse<List<BackofficeModelConfigCandidateResponse>>}（整队列）。{@code priority}
+     * 队列序 int 路径参数直接拼入 URL（寻址键不编码）。操作者身份经框架自动带
+     * {@code X-User-Id/X-User-Name} 头（改必留痕，<strong>缺头 400 PRJ_034</strong>＝4034）；
+     * 配置不存在 404 PRJ_066（4066）——均原样透传。</p>
+     *
+     * @param configKey 配置语义键（admin 不预检）
+     * @param priority  队列序寻址（admin 不预检——无行由 provider 判 404 PRJ_089）
+     * @param command   更新命令体（由应用层从北向命令映射而来——缺省肢保真直通，合法性归 provider 写用例）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_066/089、400 PRJ_090/071/034、409 PRJ_091 等，不做映射）
+     */
+    public List<AiplatformModelConfigCandidateWireResponse> updateConfigCandidate(
+            String configKey, int priority, AiplatformModelConfigCandidateUpdateWireRequest command) {
+        String url = baseUrl + "/api/backoffice/model-configs/" + encode(configKey)
+                + "/candidates/" + priority;
+        log.debug("AiplatformClient.updateConfigCandidate: {}", url);
+        try {
+            ApiResponse<List<AiplatformModelConfigCandidateWireResponse>> resp =
+                    openApiClient.put(url, command, MODEL_CONFIG_CANDIDATE_LIST_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 候选删（透传 aiplatform，候选队列域写口）——删该队列序的候选（无行 404 PRJ_089）：后续
+     * 候选顺移补位（priority 密集无空洞——补位候选各留同身份移动痕）。最后一个候选不可删
+     * （409 PRJ_092——配置供给定义非空，整队下线走配置停用不删空）。删成留痕 new 全 null。
+     * <strong>回执＝整队列</strong>（压实结果一次可见——<strong>区别于模型配置删除口的
+     * {@code ApiResponse<Void>}</strong>，删除口亦按 List 反序列化）。
+     *
+     * <p>对接 aiplatform {@code DELETE /api/backoffice/model-configs/{configKey}/candidates/{priority}}
+     * （#559）：无请求体，返回 {@code ApiResponse<List<BackofficeModelConfigCandidateResponse>>}
+     * （整队列）。HTTP <strong>DELETE</strong> 动词——经框架 {@link OpenApiClient#delete}（通道/
+     * 配置删除先例）。{@code priority} 队列序 int 路径参数直接拼入 URL。操作者身份经框架自动带
+     * {@code X-User-Id/X-User-Name} 头（删必留痕，<strong>缺头 400 PRJ_034</strong>＝4034）；
+     * 配置不存在 404 PRJ_066（4066）——均原样透传。</p>
+     *
+     * @param configKey 配置语义键（admin 不预检）
+     * @param priority  队列序寻址（admin 不预检——无行由 provider 判 404 PRJ_089）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_066/089、409 PRJ_092、400 PRJ_034 等，不做映射）
+     */
+    public List<AiplatformModelConfigCandidateWireResponse> deleteConfigCandidate(String configKey, int priority) {
+        String url = baseUrl + "/api/backoffice/model-configs/" + encode(configKey)
+                + "/candidates/" + priority;
+        log.debug("AiplatformClient.deleteConfigCandidate: {}", url);
+        try {
+            ApiResponse<List<AiplatformModelConfigCandidateWireResponse>> resp =
+                    openApiClient.delete(url, MODEL_CONFIG_CANDIDATE_LIST_TYPEREF);
             return resp.data();
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);

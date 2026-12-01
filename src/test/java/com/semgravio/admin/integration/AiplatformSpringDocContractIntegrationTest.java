@@ -2141,6 +2141,184 @@ class AiplatformSpringDocContractIntegrationTest {
     }
 
     @Test
+    @DisplayName("swagger 契约：候选队列五端点 @Operation 描述镜像 provider（#139，模型配置子资源 configKey/candidates/{priority} 寻址/追加插位/改序启停换指向/最后候选不可删/回执＝整队列 + PRJ_066/071/088~092/034 数字码在场；两读端点复用 model-config:read）")
+    void given_candidateEndpoints_when_readOperations_then_descriptionsMirrorProvider() throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+        String candidates = "/api/admin/aiplatform/model-configs/{configKey}/candidates";
+
+        // 清单：队列序＝priority 升序＋含停用行＋候选身份＋配置行现列＝队列头＋PRJ_066＋复用 read
+        JsonNode list = paths.path(candidates).path("get");
+        assertThat(list.isMissingNode()).as("api-docs 应含候选队列清单端点").isFalse();
+        assertThat(list.path("summary").asText(""))
+                .contains("候选队列读面").contains("priority 升序＝队列序").contains("透传 aiplatform");
+        assertThat(list.path("description").asText(""))
+                .contains("含停用行")
+                .contains("启停过滤是装配语义")
+                .contains("主备＝队列前两名")
+                .contains("通道×实际模型名")
+                .contains("队列内唯一")
+                .contains("配置行现列恒＝队列头")
+                .contains("隐式首选候选")
+                .contains("不解析不预校验")
+                .contains("PRJ_066").contains("4066")
+                .contains("不立菜单叶")
+                .contains("复用 model-config:read");
+
+        // 增：追加/插位＋身份唯一＋通道须已有行＋字段必填＋回执＝整队列＋创建即落痕＋PRJ 三码
+        JsonNode add = paths.path(candidates).path("post");
+        assertThat(add.isMissingNode()).as("api-docs 应含候选增端点").isFalse();
+        assertThat(add.path("summary").asText(""))
+                .contains("候选增").contains("追加/插位");
+        assertThat(add.path("description").asText(""))
+                .contains("缺省＝追加队尾")
+                .contains("插位")
+                .contains("既有候选顺移")
+                .contains("PRJ_090").contains("4090")
+                .contains("队列内唯一")
+                .contains("PRJ_091").contains("4091")
+                .contains("同故障物理单元无备胎价值")
+                .contains("PRJ_071").contains("4071")
+                .contains("先建通道行")
+                .contains("PRJ_088").contains("4088")
+                .contains("enabled 缺省 true")
+                .contains("隐式首选候选")
+                .contains("回执＝整队列")
+                .contains("下一轮命令构建即生效")
+                .contains("入队即落痕")
+                .contains("PRJ_066").contains("4066")
+                .contains("PRJ_034").contains("4034");
+
+        // 改：寻址＝队列序＋四肢缺省＝保持现值/原地＋排序即此＋镜像跟随＋缺省肢保真＋幂等不落痕
+        JsonNode update = paths.path(candidates + "/{priority}").path("put");
+        assertThat(update.isMissingNode()).as("api-docs 应含候选改端点").isFalse();
+        assertThat(update.path("summary").asText(""))
+                .contains("候选改").contains("换指向/启停/移动排序").contains("寻址＝队列序");
+        assertThat(update.path("description").asText(""))
+                .contains("PRJ_089").contains("4089")
+                .contains("缺省＝保持现值")
+                .contains("换指向即换候选身份")
+                .contains("旧身份删除痕＋新身份新增痕")
+                .contains("PRJ_091").contains("4091")
+                .contains("PRJ_071").contains("4071")
+                .contains("显式 true/false 才翻转")
+                .contains("priority 缺省＝原地")
+                .contains("与增的「缺省＝队尾」不同属")
+                .contains("区间候选顺移补位")
+                .contains("排序即此")
+                .contains("PRJ_090").contains("4090")
+                .contains("配置行现列镜像跟随")
+                .contains("缺省肢在 wire 请求体上保真")
+                .contains("不臆造默认值")
+                .contains("幂等回执不落痕")
+                .contains("回执＝整队列")
+                .contains("PRJ_066").contains("4066")
+                .contains("PRJ_034").contains("4034")
+                .contains("PUT");
+
+        // 删：队列压实＋最后候选不可删＋回执＝整队列（区别于配置删除口 data null）＋PUT/DELETE 动词
+        JsonNode delete = paths.path(candidates + "/{priority}").path("delete");
+        assertThat(delete.isMissingNode()).as("api-docs 应含候选删端点").isFalse();
+        assertThat(delete.path("summary").asText(""))
+                .contains("候选删").contains("队列压实");
+        assertThat(delete.path("description").asText(""))
+                .contains("PRJ_089").contains("4089")
+                .contains("顺移补位")
+                .contains("priority 密集无空洞")
+                .contains("最后一个候选不可删")
+                .contains("PRJ_092").contains("4092")
+                .contains("配置供给定义非空")
+                .contains("整队下线走配置停用不删空")
+                .contains("new 全 null")
+                .contains("原位重建")
+                .contains("回执＝整队列")
+                .contains("区别于配置删除口的 data null")
+                .contains("PRJ_066").contains("4066")
+                .contains("PRJ_034").contains("4034")
+                .contains("DELETE");
+
+        // 留痕：身份轴前后快照＋新增/删除痕 null 形＋换指向成对＋留痕读面不要求配置存在＋复用 read
+        JsonNode traces = paths.path(candidates + "/traces").path("get");
+        assertThat(traces.isMissingNode()).as("api-docs 应含候选编排留痕端点").isFalse();
+        assertThat(traces.path("summary").asText(""))
+                .contains("候选编排留痕读面").contains("回滚依据");
+        assertThat(traces.path("description").asText(""))
+                .contains("时间倒序")
+                .contains("身份轴前后快照")
+                .contains("新增痕 old 四件全 null")
+                .contains("删除痕 new 四件全 null")
+                .contains("priority/enabled 前后可见")
+                .contains("旧身份删除痕＋新身份新增痕两痕成对")
+                .contains("µs 步进")
+                .contains("append-only 跨行存活")
+                .contains("留痕读面不要求配置存在")
+                .contains("未知键空清单 200 非 404")
+                .contains("行读面负责 404 判别")
+                .contains("不做版本树")
+                .contains("复用 model-config:read");
+
+        // 路径形：五端点全挂 /model-configs/{configKey}/candidates 下（子资源路径——与 provider 路由
+        // 原形一致），candidates 与 candidates/{priority} 各两方法同路径
+        assertThat(paths.path(candidates).fieldNames()).toIterable()
+                .containsExactlyInAnyOrder("get", "post");
+        assertThat(paths.path(candidates + "/{priority}").fieldNames()).toIterable()
+                .containsExactlyInAnyOrder("put", "delete");
+
+        // 读面 schema 自描述：队列序＝队列头镜像不变式；候选身份；行级启停含停用行；种子写者 null
+        assertThat(property("AiplatformModelConfigCandidateResponse", "priority")
+                .path("description").asText(""))
+                .contains("主备＝队列前两名")
+                .contains("配置行现列恒＝队列头");
+        assertThat(property("AiplatformModelConfigCandidateResponse", "providerKey")
+                .path("description").asText(""))
+                .contains("故障物理单元")
+                .contains("队列内唯一");
+        assertThat(property("AiplatformModelConfigCandidateResponse", "enabled")
+                .path("description").asText(""))
+                .contains("读面剔除不参队")
+                .contains("含停用行");
+        assertThat(property("AiplatformModelConfigCandidateResponse", "operatorId")
+                .path("description").asText(""))
+                .contains("null＝种子/迁移写入")
+                .contains("隐式首选候选");
+        // 命令体 schema 自描述：创建先建通道行/插位越界/缺省启用；更新四肢缺省保持现值、原地不动
+        assertThat(property("AiplatformModelConfigCandidateCreateCommand", "providerKey")
+                .path("description").asText(""))
+                .contains("必须已在通道面建行")
+                .contains("先建通道行")
+                .contains("PRJ_088");
+        assertThat(property("AiplatformModelConfigCandidateCreateCommand", "modelName")
+                .path("description").asText(""))
+                .contains("候选身份")
+                .contains("同故障物理单元无备胎价值");
+        assertThat(property("AiplatformModelConfigCandidateCreateCommand", "priority")
+                .path("description").asText(""))
+                .contains("缺省＝追加队尾")
+                .contains("PRJ_090");
+        assertThat(property("AiplatformModelConfigCandidateCreateCommand", "enabled")
+                .path("description").asText(""))
+                .contains("缺省 true＝启用");
+        assertThat(property("AiplatformModelConfigCandidateUpdateCommand", "enabled")
+                .path("description").asText(""))
+                .contains("缺省＝保持现值")
+                .contains("显式 true/false 才翻转");
+        assertThat(property("AiplatformModelConfigCandidateUpdateCommand", "priority")
+                .path("description").asText(""))
+                .contains("缺省＝原地不动")
+                .contains("排序即此")
+                .contains("配置行现列镜像跟随");
+        // 留痕行 schema 自描述：新增/删除痕 null 语义＋µs 步进
+        assertThat(property("AiplatformModelConfigCandidateTraceResponse", "oldPriority")
+                .path("description").asText(""))
+                .contains("null＝新增痕");
+        assertThat(property("AiplatformModelConfigCandidateTraceResponse", "newEnabled")
+                .path("description").asText(""))
+                .contains("null＝删除痕");
+        assertThat(property("AiplatformModelConfigCandidateTraceResponse", "operatedAt")
+                .path("description").asText(""))
+                .contains("µs 步进");
+    }
+
+    @Test
     @DisplayName("swagger 契约：「资源面」两端点 @Operation 描述镜像 provider（#128，null＝缺测≠0＝真零/在册≠无主/ADR-0045 准绳/逐项处置三因/WSP_002 数字码在场）")
     void given_resourceEndpoints_when_readOperations_then_descriptionsMirrorProvider() throws Exception {
         JsonNode paths = apiDocs().path("paths");
