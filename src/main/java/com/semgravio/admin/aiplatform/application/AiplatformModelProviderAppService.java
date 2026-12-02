@@ -19,8 +19,8 @@ import org.springframework.stereotype.Service;
  * aiplatform 模型供应商域 BFF 应用服务——通道全生命周期管理（issue #110 B1，spec
  * #101 B 批，镜像 aiplatform #367 通道 CRUD＋留痕 / #368 远端清单拉取）：模型供应商
  * （通道）行的清单/单行/创建/更新/删除/远端模型清单手动拉取/变更留痕读面。通道配置归
- * aiplatform business.project 上下文——admin 不持业务逻辑、不持通道数据（与档位域
- * 独立 controller 面，通道/档位分权）。
+ * aiplatform business.project 上下文——admin 不持业务逻辑、不持通道数据（与模型配置域
+ * 独立 controller 面，通道/配置分权）。
  *
  * <p>admin 作为 BFF 忠实透传（spec #101）：寻址键 {@code providerKey} 为字符串路径
  * 参数——透传不解析不预校验，未知键由 provider 判 404 PRJ_065（数字业务码 4065）。
@@ -29,7 +29,7 @@ import org.springframework.stereotype.Service;
  * 二次处理不尝试解掩。PUT 缺省肢（vendor/apiKey/enabled null＝保持现值）在 wire 请求体上
  * 保真（可空肢不臆造默认值）。{@code vendor} 归一供应商——同供应商多账号行同填、不等同
  * providerKey，admin 原样透传不推导（缺省同值/保持现值/受控值校验 PRJ_087 全归 provider）。
- * 删除被档位引用 409 PRJ_072、上游不可用 502 PRJ_077
+ * 删除被配置或候选行引用 409 PRJ_072、上游不可用 502 PRJ_077
  * 等错误经 {@link AiplatformClient} 统一翻译为 {@link AiplatformUpstreamException}
  * 原样透传，本层不 try/catch；remote-models 为只读探测不动库（挂 read 码——勾选入库
  * 复用配置创建写口，权限在彼处自然拦截）。</p>
@@ -47,8 +47,8 @@ public class AiplatformModelProviderAppService {
 
     /**
      * 通道清单读面（透传 aiplatform）——全部通道行按键序；apiKey 只出掩码形（尾 4 位，
-     * null＝未配置），admin 忠实透传掩码值不二次处理。种子两通道：volcengine 主用
-     * （火山方舟）＋deepseek 官方备胎。
+     * null＝未配置），admin 忠实透传掩码值不二次处理。种子单通道：deepseek 官方
+     * （provider V79 收敛后净效果——volcengine 行已清）。
      */
     public List<AiplatformModelProviderResponse> listProviders() {
         return aiplatformClient.listModelProviders().stream()
@@ -100,8 +100,8 @@ public class AiplatformModelProviderAppService {
     }
 
     /**
-     * 通道删除（透传 aiplatform）——删除通道行；仍被档位行引用即 409 PRJ_072（先删改
-     * 挂其下的档位行——悬空引用不留静默坑）。删成落痕（new 全 null，留痕跨行存活）。
+     * 通道删除（透传 aiplatform）——删除通道行；仍被模型配置或候选行引用即 409 PRJ_072
+     * （先删改这些配置行——候选随档删，悬空引用不留静默坑）。删成落痕（new 全 null，留痕跨行存活）。
      * 操作者经框架透传头落痕（缺头由 provider 域面守卫 PRJ_034 拦，admin 不拦）。
      */
     public void deleteProvider(String providerKey) {
@@ -112,7 +112,7 @@ public class AiplatformModelProviderAppService {
      * 远端模型清单手动拉取（透传 aiplatform）——按通道行真拉远端模型清单（OpenAI 兼容
      * GET {baseUrl}/models）并与库内配置对照：条目 trackedConfigKeys 空＝远端有库里无
      * （建议入库）；staleConfigs＝库内指向远端已无（提示过时）。每次全量真拉无缓存（手动
-     * 同步——自动定时同步明确不做）。条目 status 如实转述上游（方舟：无 status＝活跃、
+     * 同步——自动定时同步备案未来增强）。条目 status 如实转述上游（方舟：无 status＝活跃、
      * Shutdown/Retiring＝下架/退场中）。上游不可用明确报错不静默（502 PRJ_077 带理由）；
      * 通道 key 空 400 PRJ_076；停用通道可拉（巡检语义）。纯读动作零留痕——「勾选入库」
      * 不经此响应回写，复用配置创建写口。

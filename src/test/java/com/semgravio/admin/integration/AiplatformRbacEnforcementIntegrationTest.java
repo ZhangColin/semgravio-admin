@@ -1305,15 +1305,23 @@ class AiplatformRbacEnforcementIntegrationTest {
         when(aiplatformClient.getConversation(eq(PROJECT_ID))).thenReturn(List.of(
                 new AiplatformConversationEntryWireResponse(
                         90001L, 1, "用户发言", null, "首页加一个轮播图",
-                        null, null, null, null, null, false, LocalDateTime.of(2026, 9, 12, 10, 0, 0)),
+                        null, null, null, null, null, null, false, LocalDateTime.of(2026, 9, 12, 10, 0, 0)),
                 new AiplatformConversationEntryWireResponse(
                         90002L, 3, "问答卡", null, null,
-                        Map.of("questionId", "q-77"), 1, null, null, null, false,
+                        Map.of("questionId", "q-77"), 1, null, null, null, null, false,
                         LocalDateTime.of(2026, 9, 12, 10, 1, 0)),
                 new AiplatformConversationEntryWireResponse(
                         90003L, 5, "收尾卡", "run-abc123", null,
-                        null, null, Map.of("runId", "run-abc123", "commitHash", VERSION_HASH), null, null, false,
-                        LocalDateTime.of(2026, 9, 12, 11, 30, 0))));
+                        null, null, Map.of("runId", "run-abc123", "commitHash", VERSION_HASH), null, null,
+                        null, false,
+                        LocalDateTime.of(2026, 9, 12, 11, 30, 0)),
+                new AiplatformConversationEntryWireResponse(
+                        90004L, 8, "失败留账", "run-def456", null,
+                        null, null, null, null, null,
+                        Map.of("error", "模型响应超时", "durationMs", 183420L,
+                                "attempts", List.of(Map.of("attempt", 1, "modelId", "deepseek-v4-flash"))),
+                        false,
+                        LocalDateTime.of(2026, 9, 12, 12, 30, 0))));
         when(aiplatformClient.getPrd(eq(PROJECT_ID))).thenReturn(new AiplatformPrdWireResponse(
                 PROJECT_ID, "# PRD\n\n做一个英语学习助手……", Instant.parse("2026-09-12T08:30:00Z")));
         when(aiplatformClient.listVersions(eq(PROJECT_ID))).thenReturn(List.of(new AiplatformVersionWireResponse(
@@ -2963,7 +2971,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         ResponseEntity<String> conversation = getWithToken(CONVERSATION_ENDPOINT, token);
         assertThat(conversation.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode entries = objectMapper.readTree(conversation.getBody()).path("data");
-        assertThat(entries.size()).isEqualTo(3);
+        assertThat(entries.size()).isEqualTo(4);
         assertThat(entries.get(0).path("kind").asInt()).isEqualTo(1);
         assertThat(entries.get(0).path("kindName").asText()).isEqualTo("用户发言");
         assertThat(entries.get(2).path("closing").path("commitHash").asText()).isEqualTo(VERSION_HASH);
@@ -2977,6 +2985,14 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(entries.get(0).path("sessionSourceName").isMissingNode()).isTrue();
         assertThat(entries.get(1).path("sessionSource").isMissingNode()).isTrue();
         assertThat(entries.get(2).path("sessionSource").isMissingNode()).isTrue();
+        // failure 北向形状（#146 终检补镜，provider #418）：kind=8 失败留账携带载荷原样、
+        // 其余 kind 出 JSON null（与 questionOrdinal 同口径——显式 null 照透不臆造）
+        assertThat(entries.get(0).path("failure").isNull()).isTrue();
+        assertThat(entries.get(3).path("kind").asInt()).isEqualTo(8);
+        assertThat(entries.get(3).path("kindName").asText()).isEqualTo("失败留账");
+        assertThat(entries.get(3).path("failure").path("error").asText()).isEqualTo("模型响应超时");
+        assertThat(entries.get(3).path("failure").path("attempts").get(0).path("modelId").asText())
+                .isEqualTo("deepseek-v4-flash");
 
         // PRD：markdown 正文 + updatedAt（Instant，ISO-8601 UTC 带 Z）
         ResponseEntity<String> prd = getWithToken(PRD_ENDPOINT, token);
@@ -6293,11 +6309,11 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("删除下游 PRJ_072（仍被档位引用）→ 北向 HTTP 409 + 信封 code=4072 + message 原文（不映射）")
+    @DisplayName("删除下游 PRJ_072（仍被模型配置或候选行引用）→ 北向 HTTP 409 + 信封 code=4072 + message 原文（不映射）")
     void given_prj072FromDownstream_when_deleteProvider_then_errorEnvelopePassedThrough() throws Exception {
         doThrow(AiplatformUpstreamException.from(
                 new OpenApiClientException(409,
-                        "{\"code\":4072,\"message\":\"该通道仍被模型档位引用，先删改这些档位行再删通道\","
+                        "{\"code\":4072,\"message\":\"该通道仍被模型配置或候选行引用，先删改这些配置行（候选随档删）再删通道\","
                                 + "\"data\":null}")))
                 .when(aiplatformClient).deleteModelProvider(eq(PROVIDER_KEY));
 
@@ -6310,7 +6326,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         // BFF 不前置查询不代判
         assertThat(root.path("code").asInt()).isEqualTo(4072);
         assertThat(root.path("message").asText())
-                .isEqualTo("该通道仍被模型档位引用，先删改这些档位行再删通道");
+                .isEqualTo("该通道仍被模型配置或候选行引用，先删改这些配置行（候选随档删）再删通道");
         assertThat(root.path("data").isNull()).isTrue();
     }
 

@@ -63,8 +63,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *       删除/拉取/留痕五端点同语义）；PRJ_067→4067（409 键名已存在——创建）；PRJ_069→
  *       4069（400 baseUrl 必填——创建/更新）；PRJ_087→4087（400 vendor 受控值不合法
  *       ——创建/更新，显式值才校验）；PRJ_034→4034（400 操作者不能为空——
- *       创建/更新/删除写操作必留痕，admin 不拦）；PRJ_072→4072（409 仍被档位引用
- *       ——删除）；PRJ_076→4076（400 通道 key 空——拉取前置，无凭证不打上游）；
+ *       创建/更新/删除写操作必留痕，admin 不拦）；PRJ_072→4072（409 仍被模型配置或候选行
+ *       引用——删除，上游文案 #146 终检追平）；PRJ_076→4076（400 通道 key 空——拉取前置，无凭证不打上游）；
  *       PRJ_077→4077（502 上游不可用——拉取明确报错不静默）——fail-fast 原样透传，
  *       admin 不映射不翻译。</li>
  * </ul>
@@ -77,7 +77,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  */
 class AiplatformModelProviderClientContractTest {
 
-    /** 通道键（V44 种子两通道之一）：volcengine 主用（火山方舟）。 */
+    /** 通道键（V44 种子两通道之一——V79 已清 volcengine 收敛为 deepseek 单通道，fixture 键名沿用历史种子）。 */
     private static final String PROVIDER_KEY = "volcengine";
 
     /**
@@ -376,11 +376,11 @@ class AiplatformModelProviderClientContractTest {
             }
             """;
 
-    /** 仍被档位引用（悬空引用拦截）：HTTP 409 + 信封 code=4072（PRJ_072——删除）。 */
+    /** 仍被模型配置或候选行引用（悬空引用拦截）：HTTP 409 + 信封 code=4072（PRJ_072——删除，上游现行文案）。 */
     private static final String PRJ_072_ERROR_ENVELOPE = """
             {
               "code": 4072,
-              "message": "该通道仍被模型档位引用，先删改这些档位行再删通道",
+              "message": "该通道仍被模型配置或候选行引用，先删改这些配置行（候选随档删）再删通道",
               "data": null,
               "requestId": "req-mps9t0",
               "errors": null
@@ -819,7 +819,7 @@ class AiplatformModelProviderClientContractTest {
         var appService = AiplatformWireTestSupport.modelProviderAppServiceWithErrorTransport(
                 409, PRJ_072_ERROR_ENVELOPE, new String[1]);
 
-        // 悬空引用拦截（先删改挂其下的档位行）：HTTP 409 + 数字业务码 4072
+        // 悬空引用拦截（先删改这些配置行，候选随档删）：HTTP 409 + 数字业务码 4072
         // （PRJ_072＝域码 4×1000＋72）+ provider message 原样——admin 不映射不翻译
         assertThatThrownBy(() -> appService.deleteProvider(PROVIDER_KEY))
                 .isInstanceOf(AiplatformUpstreamException.class)
@@ -828,7 +828,7 @@ class AiplatformModelProviderClientContractTest {
                     assertThat(upstream.httpStatus()).isEqualTo(409);
                     assertThat(upstream.envelopeCode()).isEqualTo(4072);
                     assertThat(upstream.getMessage())
-                            .isEqualTo("该通道仍被模型档位引用，先删改这些档位行再删通道");
+                            .isEqualTo("该通道仍被模型配置或候选行引用，先删改这些配置行（候选随档删）再删通道");
                 });
     }
 

@@ -73,8 +73,8 @@ public class AiplatformModelProviderController {
     @Operation(summary = "通道清单读面（apiKey 一律掩码）——透传 aiplatform",
             description = "全部通道行按键序；apiKey 只出掩码形（尾 4 位，null＝"
                     + "未配置）——provider 已掩码、admin 忠实透传不二次处理不尝试"
-                    + "解掩，接口回显面零明文 key。种子两通道：volcengine 主用"
-                    + "（火山方舟）＋deepseek 官方备胎。换通道、换 key、换 baseUrl "
+                    + "解掩，接口回显面零明文 key。种子单通道：deepseek 官方"
+                    + "（provider V79 收敛后净效果）。换通道、换 key、换 baseUrl "
                     + "皆不发版不重启——下一轮命令构建即生效（模型实例缓存键含"
                     + "通道指纹）。")
     public ApiResponse<List<AiplatformModelProviderResponse>> list() {
@@ -163,9 +163,9 @@ public class AiplatformModelProviderController {
             name = "AI 平台 / 模型供应商删除",
             scope = AdminScopes.ADMIN
     )
-    @Operation(summary = "通道删除（被档位引用即拒）——透传 aiplatform",
-            description = "删除通道行；仍被档位行引用即 409 <strong>PRJ_072</strong>"
-                    + "（数字业务码 4072——先删改挂其下的档位行，悬空引用不留静默坑）。"
+    @Operation(summary = "通道删除（被配置或候选行引用即拒）——透传 aiplatform",
+            description = "删除通道行；仍被模型配置或候选行引用即 409 <strong>PRJ_072</strong>"
+                    + "（数字业务码 4072——先删改这些配置行，候选随档删，悬空引用不留静默坑）。"
                     + "删成落痕（new 全 null，留痕跨行存活）。通道不存在 404 "
                     + "<strong>PRJ_065</strong>（4065）；X-User-Id/X-User-Name 必留痕"
                     + "（缺头 400 <strong>PRJ_034</strong>＝4034）。回执 data＝null"
@@ -187,7 +187,7 @@ public class AiplatformModelProviderController {
                     + "方舟端点实测同形状）并与库内配置对照：条目 trackedConfigKeys 空＝"
                     + "<strong>远端有库里无（建议入库）</strong>；staleConfigs＝<strong>库内"
                     + "指向远端已无（提示过时）</strong>。每次全量真拉无缓存（手动同步"
-                    + "——自动定时同步明确不做）。条目 status 如实转述上游（方舟：无 "
+                    + "——自动定时同步备案未来增强）。条目 status 如实转述上游（方舟：无 "
                     + "status＝活跃、Shutdown/Retiring＝下架/退场中——建议入库时结合"
                     + "判断，接口不代拍）。<strong>只读探测不动库</strong>：勾选入库复用"
                     + "配置创建写口（POST /model-configs，modelName 填所选条目 modelId、"

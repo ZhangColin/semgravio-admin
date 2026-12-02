@@ -39,7 +39,7 @@ import org.springframework.stereotype.Service;
  * <p>admin 作为 BFF：调接口 + DTO 转换，不持业务逻辑、不持项目数据、不记业务审计（审计归
  * aiplatform）。下游错误已由 {@link AiplatformClient} 统一翻译为 {@link AiplatformUpstreamException}
  * （provider 信封原样透传，spec #62 定稿：aiplatform 不做映射），本层不再 try/catch。载荷类字段
- * （对话史 question/closing/attachments、版本 closing、成本 cost map）JSON 原样透传——BFF 不解读
+ * （对话史 question/closing/attachments/quote/failure、版本 closing、成本 cost map）JSON 原样透传——BFF 不解读
  * 载荷内部结构（provider 契约的开放对象）。</p>
  *
  * <p>分页（spec #62 平台分页统一决议目标态）：北向请求 page <strong>1-based</strong>，出站直传
@@ -211,7 +211,7 @@ public class AiplatformProjectAppService {
                 wire.id(), wire.kind(), wire.kindName(),
                 wire.runId(), wire.text(),
                 wire.question(), wire.questionOrdinal(), wire.closing(), wire.attachments(), wire.quote(),
-                wire.answered(), wire.at());
+                wire.failure(), wire.answered(), wire.at());
     }
 
     private static AiplatformVersionResponse toVersion(AiplatformVersionWireResponse wire) {

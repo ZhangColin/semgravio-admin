@@ -1057,7 +1057,8 @@ public class AiplatformClient {
     /**
      * 下载付款凭证内容（透传 aiplatform）——后台核验看证的唯一触字节口：凭证文件字节直出
      * （元数据行上的 fileName/contentType 随行进响应头），<strong>无 ApiResponse 信封</strong>
-     * （真实媒体类型＋Content-Disposition attachment 文件名，先例＝源码包/设计资产包端点）。
+     * （真实媒体类型＋Content-Disposition attachment 文件名，先例＝源码包端点——设计资产包
+     * 端点已随设计线退役）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/payment-vouchers/{voucherId}/content}（#337
      * 已冻结）：经 cartisan-openapi {@link OpenApiClient#download} 取回原始字节 + 响应头——
@@ -2881,7 +2882,8 @@ public class AiplatformClient {
     /**
      * 通道清单读面（透传 aiplatform，模型供应商域读口）——全部通道行按键序；apiKey 只出
      * 掩码形（尾 4 位，null＝未配置）——接口回显面零明文 key，admin 忠实透传掩码值不二次
-     * 处理（spec #101）。种子两通道：volcengine 主用（火山方舟）＋deepseek 官方备胎。
+     * 处理（spec #101）。种子单通道：deepseek 官方（provider V79 收敛后净效果——volcengine
+     * 行已清）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/model-providers}（#367）：返回
      * {@code ApiResponse<List<BackofficeModelProviderResponse>>}——data 为裸 List（通道
@@ -2997,8 +2999,9 @@ public class AiplatformClient {
     }
 
     /**
-     * 通道删除（透传 aiplatform，模型供应商域写口）——删除通道行；仍被档位行引用即 409
-     * PRJ_072（数字业务码 4072——先删改挂其下的档位行，悬空引用不留静默坑）。删成落痕
+     * 通道删除（透传 aiplatform，模型供应商域写口）——删除通道行；仍被模型配置或候选行
+     * 引用即 409 PRJ_072（数字业务码 4072——先删改这些配置行，候选随档删，悬空引用不留
+     * 静默坑）。删成落痕
      * （new 全 null，留痕跨行存活）。操作者经框架透传头落痕（缺头 400 PRJ_034＝4034）。
      *
      * <p>对接 aiplatform {@code DELETE /api/backoffice/model-providers/{providerKey}}（#367）：
@@ -3023,7 +3026,7 @@ public class AiplatformClient {
      * 远端模型清单手动拉取（透传 aiplatform，模型供应商域只读探测）——按通道行真拉远端
      * 模型清单（OpenAI 兼容 GET {baseUrl}/models，方舟端点实测同形状）并与库内配置对照：
      * 条目 trackedConfigKeys 空＝远端有库里无（建议入库）；staleConfigs＝库内指向远端已无
-     * （提示过时）。每次全量真拉无缓存（手动同步——自动定时同步明确不做，ADR-0031）。
+     * （提示过时）。每次全量真拉无缓存（手动同步——自动定时同步备案未来增强，ADR-0031）。
      * 条目 status 如实转述上游（方舟：无 status＝活跃、Shutdown/Retiring＝下架/退场中）。
      * 纯读动作零留痕——「勾选入库」不经此响应回写，复用配置创建写口（POST
      * /model-configs——权限在彼处自然拦截）。

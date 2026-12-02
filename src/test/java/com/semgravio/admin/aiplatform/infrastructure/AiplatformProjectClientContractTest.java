@@ -170,13 +170,16 @@ class AiplatformProjectClientContractTest {
     /**
      * aiplatform GET /api/backoffice/projects/{id}/conversation 的真实成功响应形状（data 裸 List）：
      * 用户发言（带圈注附件）/问答卡（挂起待答，携 questionOrdinal）/收尾卡（run-finish 载荷）/报价卡
-     * （quote 载荷，provider #203 报价感知后新增肢）四条，id 升序＝对话序。kindName 随行——
+     * （quote 载荷，provider #203 报价感知后新增肢）/失败留账（failure 载荷，provider #418 失败片
+     * 落库面——#146 终检补镜）五条，id 升序＝对话序。kindName 随行——
      * aiplatform#186 已落（f01d984），BFF 透传 provider 值。
      *
      * <p>#140 对接 aiplatform #660 第 2 节①（2026-12-01 对照运行实例 swagger）：设计线退役——
      * {@code sessionSource}/{@code sessionSourceName} 会话来源对<strong>已删</strong>；增
      * {@code questionOrdinal}（「第 N 问」序号，kind=3 携带、其余 kind 显式 null——provider 出口
-     * 含 null，与 runId/text 同位随行）。本 fixture 逐字对齐现行 swagger 字段序。</p>
+     * 含 null，与 runId/text 同位随行）。#146 终检（2026-12-02 对照运行实例 swagger）：补
+     * {@code failure}（kind=8 失败留账携带、其余 kind 显式 null——provider 基线实有而本仓漏镜）。
+     * 本 fixture 逐字对齐现行 swagger 字段序。</p>
      */
     private static final String CONVERSATION_ENVELOPE = """
             {
@@ -195,6 +198,8 @@ class AiplatformProjectClientContractTest {
                   "attachments": [
                     {"type": "circle", "note": "这个位置", "dom": {"selector": "div.hero"}}
                   ],
+                  "quote": null,
+                  "failure": null,
                   "answered": false,
                   "at": "2026-09-12T10:00:00"
                 },
@@ -208,6 +213,8 @@ class AiplatformProjectClientContractTest {
                   "questionOrdinal": 1,
                   "closing": null,
                   "attachments": null,
+                  "quote": null,
+                  "failure": null,
                   "answered": false,
                   "at": "2026-09-12T10:01:00"
                 },
@@ -221,6 +228,8 @@ class AiplatformProjectClientContractTest {
                   "questionOrdinal": null,
                   "closing": {"runId": "run-abc123", "summary": "首页轮播图已上线", "commitHash": "%s"},
                   "attachments": null,
+                  "quote": null,
+                  "failure": null,
                   "answered": false,
                   "at": "2026-09-12T11:30:00"
                 },
@@ -235,8 +244,26 @@ class AiplatformProjectClientContractTest {
                   "closing": null,
                   "attachments": null,
                   "quote": {"orderId": "3897654321098765432", "event": "quoted"},
+                  "failure": null,
                   "answered": false,
                   "at": "2026-09-12T12:00:00"
+                },
+                {
+                  "id": "90005",
+                  "kind": 8,
+                  "kindName": "失败留账",
+                  "runId": "run-def456",
+                  "text": null,
+                  "question": null,
+                  "questionOrdinal": null,
+                  "closing": null,
+                  "attachments": null,
+                  "quote": null,
+                  "failure": {"error": "模型响应超时", "durationMs": 183420,
+                    "attempts": [{"attempt": 1, "durationMs": 61200, "modelId": "deepseek-v4-flash",
+                      "llmMs": 58000, "toolsMs": 2000}]},
+                  "answered": false,
+                  "at": "2026-09-12T12:30:00"
                 }
               ],
               "requestId": "req-7a8b9c",
@@ -661,7 +688,7 @@ class AiplatformProjectClientContractTest {
                 "http://stub-aiplatform/api/backoffice/projects/3829492007654321/conversation");
 
         // 全量同序（id 升序＝对话序）
-        assertThat(entries).hasSize(4);
+        assertThat(entries).hasSize(5);
 
         // 用户发言（kind=1）：kindName 中文名随行（aiplatform#186 已落——provider 出口提供，BFF 透传）；
         // id 为 Long（provider Long→JSON string 出口、反序列化回 Long）；圈注附件数组原样；
@@ -713,6 +740,24 @@ class AiplatformProjectClientContractTest {
         assertThat(quote.quote())
                 .containsEntry("orderId", "3897654321098765432")
                 .containsEntry("event", "quoted");
+        assertThat(quote.failure()).isNull();
+
+        // 失败留账（kind=8，provider #418——#146 终检补镜）：failure 载荷 Map 原样透传
+        // （与 run-failed SSE 扩载同载荷——stopped?/error?/durationMs/attempts 跨轮累计；
+        // 平台分析口径前端不渲染，BFF 不解读内部结构）；其余 kind 的 failure 显式 null 照透
+        var failure = entries.get(4);
+        assertThat(failure.kind()).isEqualTo(8);
+        assertThat(failure.kindName()).isEqualTo("失败留账");
+        assertThat(failure.runId()).isEqualTo("run-def456");
+        assertThat(failure.questionOrdinal()).isNull();
+        assertThat(failure.failure())
+                .containsEntry("error", "模型响应超时")
+                .containsEntry("durationMs", 183420);
+        assertThat((List<Map<String, Object>>) failure.failure().get("attempts"))
+                .singleElement()
+                .satisfies(attempt -> assertThat(attempt)
+                        .containsEntry("attempt", 1)
+                        .containsEntry("modelId", "deepseek-v4-flash"));
     }
 
     // ========== PRD（Instant 秒精度）==========

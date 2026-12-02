@@ -17,7 +17,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * 清单；{@code staleConfigs}＝库内指向远端已无（该通道配置行的实际模型名不在远端清单
  * ——提示过时，升版/改指向前处置）。条目 {@code status} 如实转述上游（方舟：无 status＝
  * 活跃、Shutdown/Retiring＝下架/退场中——建议入库时结合判断，接口不代拍）。每次全量
- * 真拉无缓存（手动同步——自动定时同步明确不做，ADR-0031）。纯读动作零留痕。</p>
+ * 真拉无缓存（手动同步——自动定时同步备案未来增强，ADR-0031）。纯读动作零留痕。</p>
  *
  * @since 0.1.0
  */

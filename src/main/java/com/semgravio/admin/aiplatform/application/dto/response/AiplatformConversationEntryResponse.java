@@ -11,12 +11,14 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * （#89 水合载荷），无增删字段、无换型（spec #62 忠实透传）。
  *
  * <p>{@code kind} 为 Integer code（1=用户发言 2=智能体回复 3=问答卡 4=问答作答 5=收尾卡
- * 6=平台轻引导 7=报价卡）+ {@code kindName} 中文名随行（aiplatform#186 已落，provider 出口提供、
+ * 6=平台轻引导 7=报价卡 8=失败留账）+ {@code kindName} 中文名随行（aiplatform#186 已落，provider 出口提供、
  * BFF 透传不臆造映射）。{@code questionOrdinal}「第 N 问」序号（#140 对接 aiplatform #660 第 2 节①
  * ——kind=3 携带、其余 kind 为 null，provider 读口按对话史重算服务端单源，BFF 纯透传）；
  * {@code sessionSource}/{@code sessionSourceName} 会话来源对随设计线退役<strong>已删</strong>
- * （aiplatform #611）。{@code question}/{@code closing}/{@code quote} 为事件载荷 JSON 原样透传；
- * {@code quote} 为报价卡载荷（aiplatform #203 报价感知，视镜语义不含金额——ADR-0017）。</p>
+ * （aiplatform #611）。{@code question}/{@code closing}/{@code quote}/{@code failure} 为事件载荷
+ * JSON 原样透传；{@code quote} 为报价卡载荷（aiplatform #203 报价感知，视镜语义不含金额——ADR-0017）；
+ * {@code failure} 为失败面载荷（kind=8 失败留账携带，aiplatform #418——#146 终检补镜：provider
+ * 基线实有而本仓漏镜的一肢，纯字段补镜零新端点零新码）。</p>
  *
  * @since 0.1.0
  */
@@ -25,7 +27,7 @@ public record AiplatformConversationEntryResponse(
         /** 条目标识（Long；JSON string 出口） */
         Long id,
 
-        /** 条目类型（1=用户发言 2=智能体回复 3=问答卡 4=问答作答 5=收尾卡 6=平台轻引导 7=报价卡） */
+        /** 条目类型（1=用户发言 2=智能体回复 3=问答卡 4=问答作答 5=收尾卡 6=平台轻引导 7=报价卡 8=失败留账） */
         Integer kind,
 
         /** 条目类型中文名（provider 出口提供，aiplatform#186） */
@@ -93,6 +95,17 @@ public record AiplatformConversationEntryResponse(
                 + "状态渲染时取订单当前态）",
                 example = "{\"orderId\":\"3897654321098765432\",\"event\":\"quoted\"}")
         Map<String, Object> quote,
+
+        /** 失败面载荷原样（kind=8 失败留账携带；非失败留账为 null） */
+        @Schema(description = "失败面载荷（kind=8 run_failure 失败留账携带，其余 kind 为 null，"
+                + "aiplatform #418 失败片落库面；#146 终检补镜）：与 run-failed SSE 扩载同载荷——"
+                + "{ stopped?, error?, durationMs, attempts[{attempt,durationMs,modelId,llmMs,toolsMs}] }"
+                + "（可缺省键＝该场无该事实；attempts 跨轮累计——回滚重跑轮不清账。平台分析口径，"
+                + "前端不渲染（同 durationBreakdown））",
+                example = "{\"error\":\"模型响应超时\",\"durationMs\":183420,"
+                        + "\"attempts\":[{\"attempt\":1,\"durationMs\":61200,"
+                        + "\"modelId\":\"deepseek-v4-flash\",\"llmMs\":58000,\"toolsMs\":2000}]}")
+        Map<String, Object> failure,
 
         /** 问答卡是否已作答（非问答卡恒 false） */
         boolean answered,

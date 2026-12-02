@@ -2193,25 +2193,33 @@ class AiplatformBffIntegrationTest {
         when(aiplatformClient.getConversation("3829492007654321")).thenReturn(List.of(
                 new AiplatformConversationEntryWireResponse(
                         90001L, 1, "用户发言", null, "首页加一个轮播图",
-                        null, null, null, List.of(Map.of("type", "circle")), null, false,
+                        null, null, null, List.of(Map.of("type", "circle")), null, null, false,
                         LocalDateTime.of(2026, 9, 12, 10, 0, 0)),
                 new AiplatformConversationEntryWireResponse(
                         90002L, 3, "问答卡", null, null,
-                        Map.of("questionId", "q-77"), 2, null, null, null, false,
+                        Map.of("questionId", "q-77"), 2, null, null, null, null, false,
                         LocalDateTime.of(2026, 9, 12, 10, 1, 0)),
                 new AiplatformConversationEntryWireResponse(
                         90003L, 5, "收尾卡", "run-abc123", null,
-                        null, null, Map.of("runId", "run-abc123", "commitHash", "abc"), null, null, false,
+                        null, null, Map.of("runId", "run-abc123", "commitHash", "abc"), null, null, null, false,
                         LocalDateTime.of(2026, 9, 12, 11, 30, 0)),
                 new AiplatformConversationEntryWireResponse(
                         90004L, 7, "报价卡", null, null,
-                        null, null, null, null, Map.of("orderId", "3897654321098765432", "event", "quoted"), false,
-                        LocalDateTime.of(2026, 9, 12, 12, 0, 0))));
+                        null, null, null, null, Map.of("orderId", "3897654321098765432", "event", "quoted"),
+                        null, false,
+                        LocalDateTime.of(2026, 9, 12, 12, 0, 0)),
+                new AiplatformConversationEntryWireResponse(
+                        90005L, 8, "失败留账", "run-def456", null,
+                        null, null, null, null, null,
+                        Map.of("error", "模型响应超时", "durationMs", 183420L,
+                                "attempts", List.of(Map.of("attempt", 1, "modelId", "deepseek-v4-flash"))),
+                        false,
+                        LocalDateTime.of(2026, 9, 12, 12, 30, 0))));
 
         var entries = projectAppService.getConversation("3829492007654321");
 
         // kind Integer code + kindName 随行（aiplatform#186 provider 出口提供）；载荷 Map/List 原样透传
-        assertThat(entries).hasSize(4);
+        assertThat(entries).hasSize(5);
         var user = entries.get(0);
         assertThat(user.kind()).isEqualTo(1);
         assertThat(user.kindName()).isEqualTo("用户发言");
@@ -2233,6 +2241,14 @@ class AiplatformBffIntegrationTest {
                 .containsEntry("orderId", "3897654321098765432")
                 .containsEntry("event", "quoted");
         assertThat(quote.questionOrdinal()).isNull();
+        assertThat(quote.failure()).isNull();
+        // 失败留账（kind=8，provider #418——#146 终检补镜）：failure 载荷原样透传（BFF 不解读内部结构）
+        var failure = entries.get(4);
+        assertThat(failure.kind()).isEqualTo(8);
+        assertThat(failure.kindName()).isEqualTo("失败留账");
+        assertThat(failure.failure())
+                .containsEntry("error", "模型响应超时")
+                .containsEntry("durationMs", 183420L);
     }
 
     @Test

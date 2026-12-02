@@ -156,7 +156,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *       providerKey 同值由 provider 落定、apiKey 收全量值＝写面唯一明文入口、创建即留痕）、
  *       更新（baseUrl 终态替换；vendor/apiKey/enabled <strong>缺省＝保持现值</strong>——缺省肢
  *       在 wire 请求体上保真不臆造默认值；换 key 携现值掩码形同判保持＝round-trip 安全；
- *       换归一＝显式写新值）、删除（被档位引用 409 PRJ_072）、远端清单拉取（对照结构
+ *       换归一＝显式写新值）、删除（被配置或候选行引用 409 PRJ_072——文案 #146 终检追平上游）、远端清单拉取（对照结构
  *       trackedConfigKeys/staleConfigs、只读探测不动库、勾选入库复用配置创建写口、上游不可用
  *       502 PRJ_077）、留痕（key 快照掩码、append-only 跨行存活）的 summary＋description
  *       逐字镜像 provider——<strong>换 key/换 baseUrl 不重启</strong>（下一轮命令构建即生效
@@ -213,13 +213,13 @@ class AiplatformSpringDocContractIntegrationTest {
     }
 
     @Test
-    @DisplayName("swagger 契约：对话条目四载荷（question/closing/attachments/quote）结构说明＋示例齐备")
-    void given_conversationEntry_when_readPayloads_then_fourPayloadsDocumented() throws Exception {
+    @DisplayName("swagger 契约：对话条目五载荷（question/closing/attachments/quote/failure）结构说明＋示例齐备")
+    void given_conversationEntry_when_readPayloads_then_fivePayloadsDocumented() throws Exception {
         JsonNode entry = schemas().path("AiplatformConversationEntryResponse");
         assertThat(entry.isMissingNode())
                 .as("api-docs 应含 AiplatformConversationEntryResponse（缺 schema 视为契约漂移）")
                 .isFalse();
-        for (String field : List.of("question", "closing", "attachments", "quote")) {
+        for (String field : List.of("question", "closing", "attachments", "quote", "failure")) {
             JsonNode payload = entry.path("properties").path(field);
             assertThat(payload.isMissingNode())
                     .as("AiplatformConversationEntryResponse.%s 缺字段（契约漂移）", field)
@@ -235,6 +235,11 @@ class AiplatformSpringDocContractIntegrationTest {
         assertThat(entry.path("properties").path("quote").path("description").asText(""))
                 .as("quote 载荷说明须注明不含金额")
                 .contains("不含金额");
+        // failure 专项（#146 终检补镜）：kind=8 失败留账携带、其余 kind 为 null——说明须自描述携带口径
+        assertThat(entry.path("properties").path("failure").path("description").asText(""))
+                .as("failure 载荷说明须写明 kind=8 失败留账携带、其余 kind 为 null")
+                .contains("kind=8")
+                .contains("其余 kind 为 null");
         // questionOrdinal 专项（#140 对接 aiplatform #660 第 2 节①）：「第 N 问」序号——说明须自描述
         // kind=3 携带/其余 null 与服务端单源口径，示例为实值序号；sessionSource/sessionSourceName
         // 会话来源对随设计线退役已删——字段不在场（防注解漂移回旧形）
@@ -1993,14 +1998,16 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("换归一")
                 .contains("PRJ_087").contains("4087");
 
-        // 删除：被档位引用即拒（悬空引用不留静默坑）＋删成落痕跨行存活
+        // 删除：被模型配置或候选行引用即拒（悬空引用不留静默坑）＋删成落痕跨行存活
+        // （PRJ_072 文案 #146 终检追平上游——旧称「档位行」不回潮）
         JsonNode delete = paths.path("/api/admin/aiplatform/model-providers/{providerKey}").path("delete");
         assertThat(delete.isMissingNode()).as("api-docs 应含模型供应商删除端点").isFalse();
         assertThat(delete.path("summary").asText(""))
-                .contains("通道删除").contains("被档位引用即拒");
+                .contains("通道删除").contains("被配置或候选行引用即拒");
         assertThat(delete.path("description").asText(""))
                 .contains("PRJ_072").contains("4072")
-                .contains("先删改挂其下的档位行")
+                .contains("先删改这些配置行")
+                .doesNotContain("档位行")
                 .contains("留痕跨行存活")
                 .contains("PRJ_065").contains("4065")
                 .contains("PRJ_034").contains("4034");
@@ -2021,7 +2028,8 @@ class AiplatformSpringDocContractIntegrationTest {
                 .doesNotContain("trackedTierKeys")
                 .doesNotContain("staleTiers")
                 .contains("每次全量真拉无缓存")
-                .contains("自动定时同步明确不做")
+                .contains("自动定时同步备案未来增强")
+                .doesNotContain("自动定时同步明确不做")
                 .contains("只读探测不动库")
                 .contains("复用配置创建写口")
                 .contains("POST /model-configs")
