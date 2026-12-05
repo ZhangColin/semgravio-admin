@@ -12,7 +12,7 @@ package com.semgravio.admin.aiplatform.application.dto.query;
  * （CASE/MODULE/RULE，大小写不敏感——非法 400 KNW_011 带合法取值表，由 provider
  * 裁决、admin 不预校验）；③ {@code status} 状态单选 Integer code（1=在途 2=已激活
  * 3=已拒绝；非整数在 admin 绑定层即 404 框架类型不匹配口径，合法整数但未知 code
- * 由 provider 绑定层 400 带合法取值表——骑框架非 KNW 码）。排序服务端定死＝自荐
+ * 由 provider 绑定层 400 带合法取值表——骑框架非 KNW 码）。排序服务端定死＝创建
  * 时间倒序（id 倒序稳定），无 sort 参数。</p>
  *
  * <p>分页参数 {@code page}/{@code size} 不在此（controller 独立绑定，缺省 1/20 镜像

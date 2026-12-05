@@ -3,7 +3,8 @@ package com.semgravio.admin.aiplatform.application.dto.response;
 /**
  * AI 平台付款凭证内容——北向出口载体（文件字节 + provider 响应头原值）。
  *
- * <p>二进制端点无 {@code ApiResponse} 信封（spec #102，照源码包/设计资产包范式）：
+ * <p>二进制端点无 {@code ApiResponse} 信封（spec #102，照源码包范式——设计资产包端点已随
+ * 设计线退役，先例措辞 #146 终检收口）：
  * provider 以真实媒体类型（application/pdf | image/png | image/jpeg）+
  * {@code Content-Disposition: attachment} 文件名出流，{@code contentType}/
  * {@code contentDisposition} 为 provider 响应头 <strong>raw 值</strong>原样透传

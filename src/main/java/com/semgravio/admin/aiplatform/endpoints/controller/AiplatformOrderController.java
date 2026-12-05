@@ -8,7 +8,6 @@ import com.semgravio.admin.aiplatform.application.dto.command.AiplatformOrderCan
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformOrderQuoteCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformOrderScopeCommand;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformOrderQuery;
-import com.semgravio.admin.aiplatform.application.dto.response.AiplatformDesignPackageResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformOrderDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformOrderResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformOrderSummaryResponse;
@@ -35,8 +34,9 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * AI 平台订单控制器——BFF 读路径（清单/详情/源码包，issue #64）＋写路径四操作
  * （报价/改价、范围录入、运营取消、重试归档——前三者 issue #70、scope issue #108）＋
- * 设计面增量（交付物类型字段对＋设计资产包取件端点，issue #96 镜像 provider #297/#298，
- * #95 设计能力线 T1）＋V37 双版本引用/范围文本三段字段镜像与四态语义重对位
+ * 交付物类型字段对（issue #96 镜像 provider #297/#298，#95 设计能力线 T1——设计资产包取件
+ * 端点已随设计线整条退役拆除，#140 对接 aiplatform #611；交付物类型随 #611 收窄为系统单值）
+ * ＋版本引用三肢（#335 双版本引用＋#629 confirmedVersionNo）/范围文本三段字段镜像与四态语义重对位
  * （issue #108，spec #102 A 批 A5——provider #335/#336/#338）。
  *
  * <p>北向 {@code /api/admin/aiplatform/orders/**} 逐字镜像 aiplatform
@@ -46,7 +46,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 409 PRJ_013→4013 跨域码）。</p>
  *
  * <p>订单状态四态语义重对位（provider #335/#338，#108 文档化——Integer code＋statusName
- * 直通结构零改码、不建 typed enum）：1=待报价（确认 Demo 下单起，双版本随单冻结）、
+ * 直通结构零改码、不建 typed enum）：1=待报价（确认版本下单起，confirmedVersionNo 随单冻结），
  * 2=已报价（后台落定报价后，改价仅限本态）、<strong>3=已支付＝开工条件满足</strong>
  * （合同签署完成＋开工门节点全部到账双门禁判定落定，归 provider KickoffAppService）、
  * <strong>4=已归档＝后台人工终局</strong>（交付完成、尾款核验后不再自动——归档触发只剩
@@ -101,10 +101,11 @@ public class AiplatformOrderController {
                     + "回显 provider 回报值。绑定裁决两段：非整数 code/非法时间在本服务绑定层 400（框架信封）；"
                     + "数值但未知的 code 由 provider 裁决 400 ORD_010（数字业务码 5010）透传。"
                     + "行带 ownerDisplayName（下单账号缺档为 null）＋交付物类型字段对"
-                    + " deliverableType/deliverableTypeName（#96：1=设计 2=系统 3=系统＋设计，"
-                    + "下单冻结自项目终点类型此后不随项目变更——清单加类型列、下载按钮按类型"
-                    + "二选一：设计面走 /{id}/design-package、系统单走 /{id}/source-package；"
-                    + "无类型筛选维度（设计单量小，裁决已备案））。")
+                    + " deliverableType/deliverableTypeName（#297 下单冻结；#611 收窄为<strong>系统单值</strong>"
+                    + " 2=系统——设计线退役后交付物只剩系统一种、存量 1/3 行已收敛为 2，交付物取件走"
+                    + " /{id}/source-package；清单加类型列、无类型筛选维度〔裁决已备案〕）。"
+                    + "清单行不带版本引用——confirmedVersionNo 只在订单详情与四写口回执上（版本引用三肢"
+                    + "见详情端点说明）。")
     public ApiResponse<PageResponse<AiplatformOrderSummaryResponse>> orders(
             @RequestParam(required = false) List<Integer> status,
             @RequestParam(required = false)
@@ -131,11 +132,12 @@ public class AiplatformOrderController {
                     + "重对位〔#108〕：<strong>3=已支付即开工条件满足</strong>〔合同签署完成＋开工门"
                     + "节点全部到账双门禁判定落定，paidAt 即落定刻〕、<strong>4=已归档即后台人工终局"
                     + "</strong>〔交付完成、尾款核验后不再自动——归档触发只剩 retry-archive 后台口〕）、"
-                    + "交付物类型（deliverableType/deliverableTypeName，"
-                    + "#96：1=设计 2=系统 3=系统＋设计——下单冻结自项目终点类型，设计单 PRD 快照"
-                    + "即含设计物清单章）、双版本引用（prdVersionNo/demoVersionNo——#335 随单冻结"
-                    + "的已确认 PRD/Demo 版本号，遗留单 null；#120 详情读面增补对接 aiplatform #391，"
-                    + "provider 发版前窗口 null 如实呈现）、金额+最新备注、范围文本三段（scopeDeliverables/"
+                    + "交付物类型（deliverableType/deliverableTypeName，#297 下单冻结；#611 收窄为"
+                    + "<strong>系统单值</strong> 2=系统——交付物取件走 /{id}/source-package）、"
+                    + "版本引用三肢（confirmedVersionNo——下单冻结的<strong>已确认用户面版本号</strong>，"
+                    + "#629：旧的两套版本引用收敛为一个，null＝遗留单；prdVersionNo/demoVersionNo——"
+                    + "遗留单读值，#629 起新单不写为 null、历史单照读；三肢均为下单冻结事实，BFF 直通"
+                    + "不从 PRD 读面推导）、金额+最新备注、范围文本三段（scopeDeliverables/"
                     + "scopeAcceptance/scopeTimeline——#108：scope 工作副本现值，范围录入端点的"
                     + "读面、合同冻结集底稿，未录入 null）、价目历史（append-only 全量，新→旧，"
                     + "每条带操作者——存量行操作者为空）、PRD 快照正文（下单冻结）、项目名、下单用户昵称、"
@@ -164,34 +166,6 @@ public class AiplatformOrderController {
                 .body(pkg.content());
     }
 
-    // 不挂 @ErrorCodes 同上：ORD_016/PRJ_051 等码以 description 文档化（忠实透传、零加戏）
-    @GetMapping("/{id}/design-package")
-    @RequireAuth
-    @RequirePermission(
-            value = "admin:aiplatform:order:read",
-            name = "AI 平台 / 订单查看",
-            scope = AdminScopes.ADMIN
-    )
-    @Operation(summary = "订单设计资产包（tar.gz 二进制流，下单冻结件直取，无 ApiResponse 信封）——透传 aiplatform",
-            description = "设计面交付取件（#96 镜像 provider #298，对偶源码包端点）：直取该单下单冻结时"
-                    + "物化的设计资产包（选件式 tar：选定稿自包含形态＋DESIGN.md 设计规范＋帧衍生资产，"
-                    + "落选稿不入；系统＋设计单＝统一部件容器）。交付物包按单定格——交付时拿到冻结时的"
-                    + "样子，此后改稿/再定稿不漂移（区别于源码包的实时打包）。<strong>不按支付态门控</strong>："
-                    + "后台是交付与排障面，用户支付门只盖用户面（未支付/已取消照取；取消残留不清理＝"
-                    + "本端点正本）。Content-Type=application/gzip + Content-Disposition 文件名均取"
-                    + " provider 原值透传。守卫序＝订单存在 → 交付物类型 → 冻结件读取：订单不存在"
-                    + "（含畸形 id）404 ORD_001（数字业务码 5001）；系统单交付物不含设计资产包 404"
-                    + " ORD_016（5016，如实——交付物是源码包）；冻结件缺失 404 <strong>PRJ_051</strong>"
-                    + "（4051，跨域码原样透传——不以空产物顶替）；读取失败 500 WSP_002（1002）。"
-                    + "权限复用 order:read（对偶 source-package 同码）。")
-    public ResponseEntity<byte[]> designPackage(@PathVariable String id) {
-        AiplatformDesignPackageResponse pkg = orderAppService.getDesignPackage(id);
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_TYPE, pkg.contentType())
-                .header(HttpHeaders.CONTENT_DISPOSITION, pkg.contentDisposition())
-                .body(pkg.content());
-    }
-
     @PostMapping("/{id}/quote")
     @RequireAuth
     @RequirePermission(
@@ -207,8 +181,9 @@ public class AiplatformOrderController {
                     + "无需区分模式）。命令体逐字镜像 {amount, note}：amount 总价（分，正整数，"
                     + "JSON string——Long 出口口径）；note 报价备注（可空，至多 1000 字，用户面展示）。"
                     + "回执＝OrderResponse（provider 用户面同构：金额/备注取最新价目行＋改价历史"
-                    + "新→旧，价目行五字段无操作者——查全量留痕转后台详情读口；双版本引用 prdVersionNo/"
-                    + "demoVersionNo 与 scope 三段随单在场〔#108〕）。X-User-Id/"
+                    + "新→旧，价目行五字段无操作者——查全量留痕转后台详情读口；版本引用三肢"
+                    + " confirmedVersionNo／prdVersionNo／demoVersionNo 与 scope 三段随单在场〔与详情"
+                    + "同形——四写口回执共用同一响应记录〕）。X-User-Id/"
                     + "X-User-Name 透传头自动落痕价目行（缺头落空）。订单不存在（含畸形 id）"
                     + " 404 ORD_001（数字业务码 5001）；限未支付态：已支付/已终结 409 ORD_007（5007）；"
                     + "金额非正 400 ORD_008（5008）；备注超长 400 ORD_009（5009）。")
@@ -234,8 +209,9 @@ public class AiplatformOrderController {
                     + "订单详情 scope 三段（未录入 null）。工作副本现值语义、provider 无 append-only"
                     + "留痕——操作者不落痕（区别于报价/取消/归档三写操作）。命令体逐字镜像"
                     + " {scopeDeliverables, scopeAcceptance, scopeTimeline}。回执＝OrderResponse"
-                    + "（scope 三段＝刚录入的工作副本现值，双版本引用 prdVersionNo/demoVersionNo"
-                    + " 随单冻结照携）。订单不存在（含畸形 id）404 ORD_001（数字业务码 5001）；"
+                    + "（scope 三段＝刚录入的工作副本现值；版本引用三肢 confirmedVersionNo／"
+                    + "prdVersionNo／demoVersionNo 随单冻结照携——录入不动下单冻结的版本号）。"
+                    + "订单不存在（含畸形 id）404 ORD_001（数字业务码 5001）；"
                     + "三段缺失 400 ORD_029（5029）；超长（每段至多 2000 字）400 ORD_030（5030）；"
                     + "限未支付态：已支付/已终结 409 ORD_033（5033——已支付蕴含合同签署完成、"
                     + "约定已定，不再受理）。独立写码 order:scope（读写分权、与其余三写码互不串"
@@ -260,7 +236,8 @@ public class AiplatformOrderController {
                     + "不建平台机制）；取消时活跃（非终态）合同同事务联动作废留痕。取消原因必填"
                     + "（运营内部口径留档，不呈现任何用户面读面、后台订单详情可见）。命令体逐字镜像 "
                     + "{reason}（必填，至多 1000 字）。回执＝OrderResponse（已取消终态，cancelledAt "
-                    + "落定）。X-User-Id/X-User-Name 透传头自动落痕订单行（缺头落空；联动作废留痕"
+                    + "落定；版本引用三肢 confirmedVersionNo／prdVersionNo／demoVersionNo 随单在场"
+                    + "——取消不动下单冻结的版本号）。X-User-Id/X-User-Name 透传头自动落痕订单行（缺头落空；联动作废留痕"
                     + "溯操作者本人）。订单不存在（含畸形 id）404 ORD_001（数字业务码 5001）；"
                     + "限未支付态：已支付/已归档/已取消 409 ORD_005（5005，退款/售后另议——已支付"
                     + "蕴含签署完成，「已支付不可取消」语义更准、先到先得）；原因缺失 400 ORD_013"
@@ -283,7 +260,8 @@ public class AiplatformOrderController {
                     + "手动补完结——一事务内订单落已归档＋项目归档，成功后补发「已归档」通知并触发"
                     + "知识沉淀（成交 PRD 入知识库，best-effort 不炸主流程）。幂等由 provider 既有"
                     + "守卫保证。<strong>无请求体</strong>。回执＝OrderResponse（已归档终态，"
-                    + "paidAt/archivedAt 双时点）。X-User-Id/X-User-Name 透传头自动落痕订单行"
+                    + "paidAt/archivedAt 双时点；版本引用三肢 confirmedVersionNo／prdVersionNo／"
+                    + "demoVersionNo 随单在场——归档不动下单冻结的版本号）。X-User-Id/X-User-Name 透传头自动落痕订单行"
                     + "（缺头落空；支付链自动归档操作者为空）。订单不存在（含畸形 id）404 ORD_001"
                     + "（数字业务码 5001）；重复触发/非已支付态 409 ORD_012（5012）；项目已归档"
                     + " 409 <strong>PRJ_013</strong>（数字业务码 4013，跨域码原样透传——不产生"

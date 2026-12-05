@@ -13,6 +13,12 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfig
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentToolSlotWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentToolToggleWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentToolWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingActionWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingAdjustParamWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingBalanceAdjustWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingGrantWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingManualTopupWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingReselectSourceWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformEdgeModelConfigWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformEdgeModelUpdateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderCreateWireRequest;
@@ -20,10 +26,14 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProvid
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderUpdateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformRemoteModelCatalogWireResponse;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelTierCreateWireRequest;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelTierTraceWireResponse;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelTierUpdateWireRequest;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelTierWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateCreateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateTraceWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateUpdateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCreateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigTraceWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigUpdateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformConversationEntryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractDetailWireResponse;
@@ -40,6 +50,9 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentReje
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentVerifyWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCostOverviewWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCostWindowWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformFlywheelStatsWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalListWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialListWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialSummaryWireResponse;
@@ -55,11 +68,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPriceEntryR
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPrdWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillAssignWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillDetailWireResponse;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillDraftDetailWireResponse;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillDraftRejectWireRequest;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillDraftSummaryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillInstallWireRequest;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillPrecheckWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillSummaryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillUpdateTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSkillUpdateWireRequest;
@@ -92,6 +101,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformResourceSwe
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUnitPriceEntryRepriceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUnitPriceEntryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUnpricedUsageWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformVectorHealthWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformVersionDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformVersionWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformWorkspaceDetailWireResponse;
@@ -123,8 +133,8 @@ import org.springframework.stereotype.Component;
  * aiplatform 付款计划承接；与既有支付服务 BFF 的 {@code PaymentClient} 不同域勿混读）与
  * 生产承接域（#107 第十域——spec #102 A 批 A4，aiplatform 交付承接）、模型供应商域
  * （#110 第十一域——spec #101 B 批 B1，aiplatform #367/#368 模型通道维护＋远端清单
- * 拉取）与模型档位域（#111 第十二域——spec #101 B 批 B2，aiplatform #367 档位语义键
- * CRUD＋留痕）与沉淀草稿「数据标注」域（issue #124——aiplatform #464 数据飞轮采集层
+ * 拉取）与模型配置域（issue #138——前身 #111 第十二域「模型档位」，aiplatform #554 改名
+ * 后的语义键 CRUD＋留痕）与沉淀草稿「数据标注」域（issue #124——aiplatform #464 数据飞轮采集层
  * 人审口：标注队列＋激活/拒绝/改标签三键，知识域第二面）与「资源面」（issue #128——
  * aiplatform #489 #473/ADR-0045 资源回收通道的观测与手动处置面：resources/overview
  * 大盘＋resources/sweep 手动清扫，回执逐项处置报告）与「时段规则」域（issue #130——
@@ -284,11 +294,6 @@ public class AiplatformClient {
     private static final TypeReference<ApiResponse<AiplatformSlotAssignmentWireResponse>> SLOT_ASSIGNMENT_TYPEREF =
             new TypeReference<>() {};
 
-    // 指派双头预检（#255，技能域第 16 端点）：POST 回执为单对象 {executed, hints[]}——两态
-    // 纪律回执（executed=false＝未执行，非无重叠），hints 恒至少空表（provider 构造器归一）
-    private static final TypeReference<ApiResponse<AiplatformSkillPrecheckWireResponse>> SKILL_PRECHECK_TYPEREF =
-            new TypeReference<>() {};
-
     // 显式更新＋版本留痕（#250 技能线 T4）：POST /update 回执为单对象（from/to＋removedSkillNames
     // ＋终态行集——skills 与清单行共形）；GET /update-traces data 为裸 List（append-only 时间倒序，
     // 有界——同技能清单 List 直出同形）
@@ -296,16 +301,6 @@ public class AiplatformClient {
             new TypeReference<>() {};
 
     private static final TypeReference<ApiResponse<List<AiplatformSkillUpdateTraceWireResponse>>> SKILL_UPDATE_TRACE_LIST_TYPEREF =
-            new TypeReference<>() {};
-
-    // 草稿审核面（#258 自产线，ADR-0022 库制草稿）：GET 清单 data 为裸 List（在途活跃面，不分页
-    // ——人审天然瓶颈，同技能清单 List 直出同形）；GET 详情任意状态可查（终态留档）；晋升回执＝
-    // 技能库清单行（SKILL_SUMMARY_TYPEREF 复用——新库行与清单行同形）；拒绝回执＝终态草稿详情
-    // （与 GET 详情同形——DRAFT_DETAIL_TYPEREF 复用）
-    private static final TypeReference<ApiResponse<List<AiplatformSkillDraftSummaryWireResponse>>> SKILL_DRAFT_LIST_TYPEREF =
-            new TypeReference<>() {};
-
-    private static final TypeReference<ApiResponse<AiplatformSkillDraftDetailWireResponse>> SKILL_DRAFT_DETAIL_TYPEREF =
             new TypeReference<>() {};
 
     // 沉淀草稿「数据标注」域（#464 数据飞轮采集层人审口，issue #124）：队列 data 为 PageResponse
@@ -338,10 +333,10 @@ public class AiplatformClient {
     private static final TypeReference<ApiResponse<AiplatformTimeBandRuleRewindowWireResponse>> TIME_BAND_RULE_REWINDOW_TYPEREF =
             new TypeReference<>() {};
 
-    // 智能体配置域（#251 技能线 T5；#366 边缘四点收编 issue #112 B3）：GET 读面与 PUT 回执
-    // 同形——单对象（生效值＋覆盖标记＋默认预览＋工具开关＋路由强档三件＋最近写者；边缘面
-    // 值面仅档位键 8 件）；GET /traces data 为裸 List（append-only 时间倒序——与技能更新留痕
-    // List 直出同形，不造分页；边缘留痕行与三座同形同 DTO 复用）
+    // 智能体配置域（#251 技能线 T5；#366 边缘调用点收编）：GET 读面与 PUT 回执同形——单对象
+    // （生效值＋覆盖标记＋默认预览＋工具开关＋最近写者 13 件；边缘面值面仅配置键 8 件）；
+    // GET /traces data 为裸 List（append-only 时间倒序——与技能更新留痕 List 直出同形，不造
+    // 分页；边缘留痕行与两座同形同 DTO 复用）
     private static final TypeReference<ApiResponse<AiplatformAgentConfigWireResponse>> AGENT_CONFIG_TYPEREF =
             new TypeReference<>() {};
 
@@ -351,7 +346,7 @@ public class AiplatformClient {
     private static final TypeReference<ApiResponse<List<AiplatformAgentConfigTraceWireResponse>>> AGENT_CONFIG_TRACE_LIST_TYPEREF =
             new TypeReference<>() {};
 
-    // 工具面域（#252 技能线 T6）：GET 清单 data 为裸 List（三槽位有界——main/executor/subagent）；
+    // 工具面域（#252 技能线 T6）：GET 清单 data 为裸 List（有界——当前实行集只有 main 一行）；
     // PUT 开关回执为单工具行（与清单嵌套行同形——provider 回执即该工具行）
     private static final TypeReference<ApiResponse<List<AiplatformAgentToolSlotWireResponse>>> AGENT_TOOL_SLOT_LIST_TYPEREF =
             new TypeReference<>() {};
@@ -362,7 +357,7 @@ public class AiplatformClient {
     // 模型供应商域（#367/#368 通道维护＋清单拉取，issue #110 B1——spec #101 B 批）：清单/单行/
     // 创建/更新回执共形＝ApiResponse<BackofficeModelProviderResponse>（apiKeyMasked 掩码形忠实
     // 透传）；留痕 data 为裸 List（append-only 时间倒序——同智能体配置留痕 List 直出同形）；
-    // 远端清单拉取回执＝单对象（对照结构 remoteModels/staleTiers 嵌套行）；删除回执＝
+    // 远端清单拉取回执＝单对象（对照结构 remoteModels/staleConfigs 嵌套行）；删除回执＝
     // ApiResponse<Void>（data null——同生产承接置位口形制）
     private static final TypeReference<ApiResponse<List<AiplatformModelProviderWireResponse>>> MODEL_PROVIDER_LIST_TYPEREF =
             new TypeReference<>() {};
@@ -379,20 +374,58 @@ public class AiplatformClient {
     private static final TypeReference<ApiResponse<Void>> MODEL_PROVIDER_VOID_TYPEREF =
             new TypeReference<>() {};
 
-    // 模型档位域（#367 档位维护，issue #111 B2——spec #101 B 批）：清单/单行/创建/更新回执共形＝
-    // ApiResponse<BackofficeModelTierResponse>（语义键行五要素：tierKey/providerKey/modelName/
-    // displayName/enabled）；留痕 data 为裸 List（append-only 时间倒序——同通道留痕 List 直出
-    // 同形）；删除回执＝ApiResponse<Void>（data null——同通道删除口形制）
-    private static final TypeReference<ApiResponse<List<AiplatformModelTierWireResponse>>> MODEL_TIER_LIST_TYPEREF =
+    // 模型配置域（#554 改名＋#370 深度思考开关，issue #138——父 spec #137 阶段 1，整体替换 #111 B2
+    // 档位域 /model-tiers 旧路径）：清单/单行/创建/更新回执共形＝ApiResponse<BackofficeModelConfigResponse>
+    // （语义键行六要素：configKey/providerKey/modelName/displayName/enabled/thinkingEnabled）；
+    // 留痕 data 为裸 List（append-only 时间倒序——同通道留痕 List 直出同形）；删除回执＝
+    // ApiResponse<Void>（data null——同通道删除口形制）
+    private static final TypeReference<ApiResponse<List<AiplatformModelConfigWireResponse>>> MODEL_CONFIG_LIST_TYPEREF =
             new TypeReference<>() {};
 
-    private static final TypeReference<ApiResponse<AiplatformModelTierWireResponse>> MODEL_TIER_TYPEREF =
+    private static final TypeReference<ApiResponse<AiplatformModelConfigWireResponse>> MODEL_CONFIG_TYPEREF =
             new TypeReference<>() {};
 
-    private static final TypeReference<ApiResponse<List<AiplatformModelTierTraceWireResponse>>> MODEL_TIER_TRACE_LIST_TYPEREF =
+    private static final TypeReference<ApiResponse<List<AiplatformModelConfigTraceWireResponse>>> MODEL_CONFIG_TRACE_LIST_TYPEREF =
             new TypeReference<>() {};
 
-    private static final TypeReference<ApiResponse<Void>> MODEL_TIER_VOID_TYPEREF =
+    private static final TypeReference<ApiResponse<Void>> MODEL_CONFIG_VOID_TYPEREF =
+            new TypeReference<>() {};
+
+    // 候选队列域（#559，issue #139——父 spec #137 阶段 2，模型配置子资源 /model-configs/{configKey}/
+    // candidates）：清单/增/改/删四端点回执同形＝ApiResponse<List<BackofficeModelConfigCandidateResponse>>
+    // （整队列——编排结果一次可见，删除口亦回 List 而非 void）；留痕 data 为裸 List（append-only
+    // 时间倒序——同模型配置留痕 List 直出同形，不造分页）
+    private static final TypeReference<ApiResponse<List<AiplatformModelConfigCandidateWireResponse>>> MODEL_CONFIG_CANDIDATE_LIST_TYPEREF =
+            new TypeReference<>() {};
+
+    private static final TypeReference<ApiResponse<List<AiplatformModelConfigCandidateTraceWireResponse>>> MODEL_CONFIG_CANDIDATE_TRACE_LIST_TYPEREF =
+            new TypeReference<>() {};
+
+    // 账户运营域（#535，issue #144——父 spec #137 阶段 7）：赠送/手动充值录入/余额调整/扣减源调整
+    // 四写口回执共形＝ApiResponse<BackofficeActionView>（留痕行／流水行／池三个行标识一次带回
+    // 供对账——扣减源调整不动账，后三件 null）
+    private static final TypeReference<ApiResponse<AiplatformBillingActionWireResponse>> BILLING_ACTION_TYPEREF =
+            new TypeReference<>() {};
+
+    // 计费运营参数调整口回执＝ApiResponse<Void>（data null——参数行 UPDATE 自带操作者留痕、非 append-only，
+    // 无回读面：信封即回执，同模型配置删除口形制）
+    private static final TypeReference<ApiResponse<Void>> BILLING_VOID_TYPEREF =
+            new TypeReference<>() {};
+
+    // 飞轮域（#643，issue #145——父 spec #137 阶段 8）：飞轮三个数统计回执＝自定义分页对象
+    // BackofficeFlywheelStatsResponse{items,total,page,size,summary}（非 cartisan PageResponse——
+    // 多 summary 段；total 为 primitive long——cartisan-web 对 Long/long 均注册
+    // ToStringSerializer，出 JSON string，与 PageResponse total 同口径）
+    private static final TypeReference<ApiResponse<AiplatformFlywheelStatsWireResponse>> FLYWHEEL_STATS_TYPEREF =
+            new TypeReference<>() {};
+
+    // 知识观测域（#639，issue #145——父 spec #137 阶段 8）：命中留痕清单＝cartisan PageResponse
+    // （total Long＝JSON string——飞轮 total 虽为 primitive long，cartisan-web 对 long 同注册
+    // ToStringSerializer，同出 JSON string）；向量服务健康＝裸对象三件
+    private static final TypeReference<ApiResponse<PageResponse<AiplatformKnowledgeRetrievalWireResponse>>> KNOWLEDGE_RETRIEVAL_PAGE_TYPEREF =
+            new TypeReference<>() {};
+
+    private static final TypeReference<ApiResponse<AiplatformVectorHealthWireResponse>> VECTOR_HEALTH_TYPEREF =
             new TypeReference<>() {};
 
     // 出站时间参数定长格式（秒恒在场）：LocalDateTime.toString() 会省略零秒（"T00:00"），
@@ -521,37 +554,6 @@ public class AiplatformClient {
     }
 
     /**
-     * 下载订单设计资产包（透传 aiplatform，issue #96 镜像 #298——对偶源码包端点）——tar.gz
-     * 二进制流，<strong>直取下单冻结时物化的设计资产包</strong>（选件式 tar：选定稿自包含
-     * 形态＋DESIGN.md 设计规范＋帧衍生资产，落选稿不入；系统＋设计单＝统一部件容器）——
-     * 交付物包按单定格，此后改稿/再定稿不漂移。
-     *
-     * <p>对接 aiplatform {@code GET /api/backoffice/orders/{id}/design-package}：<strong>无
-     * ApiResponse 信封</strong>（{@code application/gzip} + Content-Disposition 文件名
-     * {@code {orderId}-design.tar.gz}），经 cartisan-openapi {@link OpenApiClient#download}
-     * 取回原始字节 + 响应头——ofByteArray 保全 gzip 字节。内存中转、不落盘。
-     * <strong>不按支付态门控</strong>：后台是交付与排障面，用户支付门只盖用户面（未支付/
-     * 已取消照取）。守卫序＝订单存在 → 交付物类型 → 冻结件读取：订单不存在（含畸形 id）
-     * 404 ORD_001（数字业务码 5001）；系统单交付物不含设计资产包 404 ORD_016（5016，
-     * 如实——交付物是源码包）；冻结件缺失 404 <strong>PRJ_051</strong>（4051，跨域码
-     * 4×1000＋51——不以空产物顶替）；读取失败 500 WSP_002（1002）——错误信封在 body 里，
-     * {@code download} 内部抛 {@link OpenApiClientException}，此处同款翻译透传。</p>
-     *
-     * @param id 订单标识（TSID 十进制字符串，provider 侧 lenient 解析：非数值同 404 ORD_001）
-     * @return 二进制响应载体（HTTP 状态 + 响应头 raw 值 + 原始字节）
-     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 ORD_001/ORD_016/PRJ_051、500 WSP_002 等，不做映射）
-     */
-    public BinaryResponse downloadDesignPackage(String id) {
-        String url = baseUrl + "/api/backoffice/orders/" + encode(id) + "/design-package";
-        log.debug("AiplatformClient.downloadDesignPackage: {}", url);
-        try {
-            return openApiClient.download(url);
-        } catch (OpenApiClientException e) {
-            throw AiplatformUpstreamException.from(e);
-        }
-    }
-
-    /**
      * 提交报价/改价（透传 aiplatform）——「已报价态重复提交＝改价」语义由 provider 承担
      * （待报价态首次提交＝报价→已报价；已报价态重复提交＝改价，状态不变、append-only 价目行
      * 留痕、订单现值取最新行），BFF 不解释不预判。
@@ -590,7 +592,7 @@ public class AiplatformClient {
      * <p>对接 aiplatform {@code POST /api/backoffice/orders/{id}/scope}（#336 后台机机面）：
      * 请求体 {@code {scopeDeliverables, scopeAcceptance, scopeTimeline}} 逐字镜像，返回
      * {@code ApiResponse<OrderResponse>}（用户面同构回执：scope 三段＝刚录入的工作副本
-     * 现值，双版本引用照携）。订单不存在 404 ORD_001（5001）；三段缺失 400 ORD_029
+     * 现值，版本引用三肢 confirmedVersionNo／prdVersionNo／demoVersionNo 照携）。订单不存在 404 ORD_001（5001）；三段缺失 400 ORD_029
      * （5029）；超长（每段至多 2000 字）400 ORD_030（5030）；限未支付态：已支付/已终结
      * 409 ORD_033（5033——已支付蕴含合同签署完成、约定已定，不再受理）——均原样透传。</p>
      *
@@ -735,7 +737,8 @@ public class AiplatformClient {
     /**
      * 为订单创建/重建合同（透传 aiplatform）——撤回/作废后的重建口（新号新合同、旧合同
      * 终态保留），与用户「确认范围并准备合同」共用同一创建正本：冻结集取现值（最新价目行
-     * ＋范围文本工作副本＋PRD/Demo 双版本引用冗余），起步准备中。
+     * ＋范围文本工作副本＋已确认用户面版本号 confirmedVersionNo 冗余〔遗留订单的 PRD/Demo 双版本
+     * 号引用照读〕），起步准备中。
      *
      * <p>对接 aiplatform {@code POST /api/backoffice/contracts/orders/{orderId}}（#336 已冻结）：
      * <strong>无请求体</strong>（provider 端只读路径参数——框架 {@code OpenApiClient.post} 对
@@ -1054,7 +1057,8 @@ public class AiplatformClient {
     /**
      * 下载付款凭证内容（透传 aiplatform）——后台核验看证的唯一触字节口：凭证文件字节直出
      * （元数据行上的 fileName/contentType 随行进响应头），<strong>无 ApiResponse 信封</strong>
-     * （真实媒体类型＋Content-Disposition attachment 文件名，先例＝源码包/设计资产包端点）。
+     * （真实媒体类型＋Content-Disposition attachment 文件名，先例＝源码包端点——设计资产包
+     * 端点已随设计线退役）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/payment-vouchers/{voucherId}/content}（#337
      * 已冻结）：经 cartisan-openapi {@link OpenApiClient#download} 取回原始字节 + 响应头——
@@ -1304,8 +1308,10 @@ public class AiplatformClient {
     }
 
     /**
-     * 读项目版本列表（透传 aiplatform）——正本＝容器内 git log（无库表），每轮编码 run 收口
-     * 自动成版；排序新→旧定死；零版本（尚无收口）＝空列表非错误。
+     * 读项目版本列表（透传 aiplatform）——正本＝容器内 git log（无库表），每轮生成探活通过即自动
+     * 记一个用户面版本；每条带三个标记字段（versionNo 版本号 vN／current 序列首条＝最新交付／
+     * confirmed 项目确认指针所指、已用于签约——下单时冻结为订单的 confirmedVersionNo）；排序
+     * 新→旧定死；零版本（尚无收口）＝空列表非错误。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/projects/{id}/versions}（#162 深读三组，
      * 口径照用户面 #91/#93）：返回 {@code ApiResponse<List<VersionResponse>>}（data 为裸 List）。
@@ -1326,8 +1332,9 @@ public class AiplatformClient {
     }
 
     /**
-     * 读项目版本详情（透传 aiplatform）——版本元数据 + 锚定收尾卡载荷（Run-Id 联接对话史
-     * closing 条目，#88 同载荷；收尾卡缺位时 closing 为 null）。
+     * 读项目版本详情（透传 aiplatform）——版本元数据＋closing 载荷位（<strong>恒 null</strong>：
+     * 版本不挂收尾卡，收尾卡内容在对话史 kind=5 条目；载荷位是开放对象，wire 上携带对象时 Map
+     * 原样透传不解读）。runId＝成版 run 标识（用户面版本携带，旧回滚版本为 null）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/projects/{id}/versions/{ref}}（#162 深读三组）：
      * 返回 {@code ApiResponse<VersionDetailResponse>}。ref＝commit hash（hex 40 位）——非 hash
@@ -1643,7 +1650,9 @@ public class AiplatformClient {
     /**
      * 平台成本全局总览（透传 aiplatform）——全平台跨项目观测模型开销构成：五档总量 + 平台成本
      * （token × 事件时点生效单价，币种分桶直读不折算）+ 分模型 + 分智能体（agentKind 裸维度串
-     * + agentKindName 随行——aiplatform#186 已落）。cost 桶含图片生成成本（#288 按张事件张数 ×
+     * + agentKindName 随行——aiplatform#186 已落）+ 成本观测切片桶 byBucket（#536：1=获客成本
+     * 2=用户费用——按付费状态翻转时点对事件时间戳分桶，未翻转项目全量获客成本桶；按用量产生、
+     * 没用量的桶不出现）。cost 桶含图片生成成本（#288 按张事件张数 ×
      * 时点生效单价〔tokenKind=6 单价行〕，与 token 成本同桶混算不单列——provider 六档档位展开
      * 同一换算公式）；按张事件 token 五档为零，不进 total/byModel/byAgentKind 五档分解
      * （张与 token 并列不混算）。
@@ -1700,9 +1709,10 @@ public class AiplatformClient {
     }
 
     /**
-     * 分页查询项目成本清单（透传 aiplatform，成本降序）——窗口内有 token 用量的各项目成本汇总；
-     * 排序服务端定死成本降序（全未配价项目排后且 allUnpriced=true、同序按 projectId 升序稳定）；
-     * 已删项目的历史花费照列（成本观测不抹历史）。
+     * 分页查询项目成本清单（透传 aiplatform，成本降序）——窗口内有 token 用量的各项目成本汇总
+     * （行内成本观测切片桶 byBucket：未翻转项目全量获客成本桶——该桶 cost 与行 cost 同源相等，
+     * 窗口内无翻转后用量时用户费用桶缺席）；排序服务端定死成本降序（全未配价项目排后且
+     * allUnpriced=true、同序按 projectId 升序稳定）；已删项目的历史花费照列（成本观测不抹历史）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/costs/projects}（#164）：返回
      * {@code ApiResponse<PageResponse<BackofficeProjectCostResponse>>}（page 1-based、total JSON
@@ -2177,10 +2187,11 @@ public class AiplatformClient {
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/skills/assignments/{slot}}（#249）：返回
      * {@code ApiResponse<BackofficeSlotAssignmentResponse>}（{@code {slot, skills[]}}）。{@code slot}
-     * 为字符串路径参数（main/executor/subagent 三把稳定键）原样出站——admin 透传不预校验，
-     * 未知槽位由 provider 判 404 SKL_010（数字业务码 7010）原样透传。</p>
+     * 为字符串路径参数（#140：取值集收为 main/executor 两把稳定键——#638 技能清场后 subagent 槽
+     * 已拆；admin 透传不预校验）原样出站，未知槽位由 provider 判 404 SKL_010（数字业务码 7010）
+     * 原样透传。</p>
      *
-     * @param slot 职能槽位键（main/executor/subagent，admin 不预检）
+     * @param slot 职能槽位键（main/executor，admin 不预检）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 SKL_010 等，不做映射）
      */
     public AiplatformSlotAssignmentWireResponse getSlotAssignments(String slot) {
@@ -2206,11 +2217,11 @@ public class AiplatformClient {
      * <p>对接 aiplatform {@code PUT /api/backoffice/skills/assignments/{slot}}（#249）：请求体
      * {@code {skillIds}} 逐字镜像，HTTP <strong>PUT</strong> 动词——经框架
      * {@link OpenApiClient#put}（与 {@code post} 同走 sendWithBody 序列化＋签名路径），返回
-     * {@code ApiResponse<BackofficeSlotAssignmentResponse>}。{@code slot} 寻址同 GET（未知
-     * 404 SKL_010＝7010）。生效语义＝动态查库：变更后智能体下一轮自然生效、进行中 run
-     * 不定格。</p>
+     * {@code ApiResponse<BackofficeSlotAssignmentResponse>}。{@code slot} 寻址同 GET（两把
+     * main/executor，未知 404 SKL_010＝7010）。生效语义＝动态查库：变更后智能体下一轮自然生效、
+     * 进行中 run 不定格。</p>
      *
-     * @param slot    职能槽位键（main/executor/subagent，admin 不预检）
+     * @param slot    职能槽位键（main/executor，admin 不预检）
      * @param command 指派命令体（由应用层从北向命令映射而来，柄合法性归 provider 指派用例）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（SKL_001/009/010/011 等，不做映射）
      */
@@ -2220,41 +2231,6 @@ public class AiplatformClient {
         try {
             ApiResponse<AiplatformSlotAssignmentWireResponse> resp =
                     openApiClient.put(url, command, SLOT_ASSIGNMENT_TYPEREF);
-            return resp.data();
-        } catch (OpenApiClientException e) {
-            throw AiplatformUpstreamException.from(e);
-        }
-    }
-
-    /**
-     * 指派双头预检（透传 aiplatform，技能域第 16 端点）——PUT 指派提交前的<strong>非阻断</strong>
-     * 方法论重叠检查（只读）：对照双头「该槽位生效工作协议（智能体运营配置生效值）∪ 该槽位
-     * 已指派启用技能 ∪ 候选集内其他技能」，由 provider 侧模型判定（flash 档专用配置键、15s
-     * 超时——BFF 出站默认 read 30s 不会先掐）。回执两件同读：{@code executed}=true 且 hints
-     * 空＝确认无重叠；executed=true 且 hints 非空＝发现重叠（逐条四字段，判定权留管理员）；
-     * executed=false＝<strong>未执行</strong>（判定失败/超时/输出不可解析，hints 恒空）——
-     * 不得当无重叠呈现。非阻断：预检结果不拦 PUT 指派、组件故障不阻塞指派照常提交。全程
-     * 只读不留痕（不落库、不改指派、无操作者头要求——区别于 PUT 指派的 SKL_009）。
-     *
-     * <p>对接 aiplatform {@code POST /api/backoffice/skills/assignments/{slot}/precheck}（#255）：
-     * 请求体复用指派整包替换命令 {@code {skillIds}}（候选终态清单，与 PUT 同形——provider 同款
-     * 复用 {@code SkillSlotAssignCommand}，不另造 Precheck 命令型），经框架 {@code OpenApiClient.post}
-     * （install/update 已立的 bodySink 序列化 seam），返回
-     * {@code ApiResponse<BackofficeSkillPrecheckResponse>}。{@code slot} 寻址同 GET/PUT
-     * （main/executor/subagent 字符串路径参数透传不预校验，未知 404 SKL_010＝7010）。错误族与
-     * PUT 指派同源同码：内置柄 400 SKL_011（7011）、未寻址/畸形 TSID 404 SKL_001（7001）——
-     * 均原样透传。</p>
-     *
-     * @param slot    职能槽位键（main/executor/subagent，admin 不预检）
-     * @param command 指派命令体（候选终态清单——与 PUT 同形复用，柄合法性归 provider 指派用例）
-     * @throws AiplatformUpstreamException aiplatform 错误信封透传（SKL_001/010/011 等，不做映射）
-     */
-    public AiplatformSkillPrecheckWireResponse precheckSlot(String slot, AiplatformSkillAssignWireRequest command) {
-        String url = baseUrl + "/api/backoffice/skills/assignments/" + encode(slot) + "/precheck";
-        log.debug("AiplatformClient.precheckSlot: {}", url);
-        try {
-            ApiResponse<AiplatformSkillPrecheckWireResponse> resp =
-                    openApiClient.post(url, command, SKILL_PRECHECK_TYPEREF);
             return resp.data();
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);
@@ -2319,128 +2295,8 @@ public class AiplatformClient {
     }
 
     /**
-     * 技能草稿在途清单（透传 aiplatform，草稿审核面读口）——智能体自荐技能草稿的
-     * <strong>活跃面</strong>（人审队列）：跨项目全部在途草稿按自荐时间倒序（最近先）——
-     * 终态（已晋升/已拒绝）不列活跃面、详情仍可按 id 查。草稿不参与任何装配（未审内容
-     * 不影响任何 run）。行含血统三件（来源项目 id/run 标识/槽位键）＋写入前静态扫描判定。
-     *
-     * <p>对接 aiplatform {@code GET /api/backoffice/skills/drafts}（#258 自产线）：
-     * <strong>零查询参数</strong>（不分页——provider 有界人审队列天然瓶颈，对齐技能清单
-     * 有界目录先例；ADR-0012 分页决议不适用于无分页端点），返回
-     * {@code ApiResponse<List<BackofficeSkillDraftSummaryResponse>>}——data 为裸 List
-     * （活跃面恒 status=1）。行 {@code id} 为 TSID 十进制串，admin 按字符串透传不解析
-     * 不预校验（spec #79）。</p>
-     *
-     * @throws AiplatformUpstreamException aiplatform 错误信封透传（不做映射）
-     */
-    public List<AiplatformSkillDraftSummaryWireResponse> listSkillDrafts() {
-        String url = baseUrl + "/api/backoffice/skills/drafts";
-        log.debug("AiplatformClient.listSkillDrafts: {}", url);
-        try {
-            ApiResponse<List<AiplatformSkillDraftSummaryWireResponse>> resp =
-                    openApiClient.get(url, SKILL_DRAFT_LIST_TYPEREF);
-            return resp.data();
-        } catch (OpenApiClientException e) {
-            throw AiplatformUpstreamException.from(e);
-        }
-    }
-
-    /**
-     * 查询技能草稿详情（透传 aiplatform，草稿审核面读口）——清单行同形字段＋正文全文
-     * （自荐只有正文——a-only 无 scripts）＋扫描 findings 逐条留档＋终态留痕四字段，
-     * 人审判读承载面（审核口径见 provider 侧 skill-audit-guide：真伪/重叠/description
-     * 三要素/血统可溯）。<strong>任意状态可查</strong>（终态留档——在途留痕四字段恒 null，
-     * 已晋升/已拒绝回填操作者/时刻/拒绝理由）。
-     *
-     * <p>对接 aiplatform {@code GET /api/backoffice/skills/drafts/{id}}（#258）：返回
-     * {@code ApiResponse<BackofficeSkillDraftDetailResponse>}；草稿不存在（含未寻址/畸形
-     * TSID）HTTP 404 + 数字业务码 7015（SKL_015）原样透传。{@code id} 取清单行原值原样
-     * 出站（TSID 十进制串透传不预检）。{@code scanFindings} 为
-     * {@code List<Map<String, Object>>}——provider 源即 untyped（字段名 patternId/
-     * severity/category/file/line/matchText/description 仅存在于描述层），admin 照
-     * untyped 镜像不造 typed record（空列表＝无发现）。</p>
-     *
-     * @param id 草稿柄（TSID 十进制串，admin 不预检）
-     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 SKL_015 等，不做映射）
-     */
-    public AiplatformSkillDraftDetailWireResponse getSkillDraft(String id) {
-        String url = baseUrl + "/api/backoffice/skills/drafts/" + encode(id);
-        log.debug("AiplatformClient.getSkillDraft: {}", url);
-        try {
-            ApiResponse<AiplatformSkillDraftDetailWireResponse> resp =
-                    openApiClient.get(url, SKILL_DRAFT_DETAIL_TYPEREF);
-            return resp.data();
-        } catch (OpenApiClientException e) {
-            throw AiplatformUpstreamException.from(e);
-        }
-    }
-
-    /**
-     * 晋升技能草稿（透传 aiplatform，草稿审核面写口）——人审采纳（ADR-0022 单级晋升）：
-     * 事务＝撞名复查（审核期间技能库新增同名即拒）＋插入启用库行（来源＝3 自产、来源包/
-     * 版本＝固定虚拟值 self、内容原样——审核者不改稿）＋草稿标已晋升＋操作者两处留痕
-     * （库行＝晋升者、草稿＝审结者），任一环失败整体回滚。晋升即入池同权：与安装技能
-     * 同列同套（启停/指派/预检/卸载），<strong>不自动指派</strong>——生效仍走人工指派＋
-     * 预检（入池与生效分离）。
-     *
-     * <p>对接 aiplatform {@code POST /api/backoffice/skills/drafts/{id}/promote}（#258）：
-     * <strong>无请求体</strong>（框架 {@code OpenApiClient.post} 对 null body 发空 body，
-     * provider 端只读路径参数——同启停先例），返回 {@code ApiResponse<
-     * BackofficeSkillSummaryResponse>}——回执＝<strong>技能库清单行</strong>（新库行含
-     * 技能 id＝后续指派寻址柄；SKILL_SUMMARY_TYPEREF 复用——与清单行同形）。操作者身份
-     * 经框架自动带 {@code X-User-Id/X-User-Name} 头（缺头 400 SKL_009＝7009）。错误族：
-     * 撞名 409 SKL_016（7016）、已审结 409 SKL_017（7017）、不存在 404 SKL_015（7015）
-     * ——均原样透传。</p>
-     *
-     * @param id 草稿柄（TSID 十进制串原样出站；在途判定归 provider 晋升用例）
-     * @throws AiplatformUpstreamException aiplatform 错误信封透传（SKL_009/015/016/017 等，不做映射）
-     */
-    public AiplatformSkillSummaryWireResponse promoteSkillDraft(String id) {
-        String url = baseUrl + "/api/backoffice/skills/drafts/" + encode(id) + "/promote";
-        log.debug("AiplatformClient.promoteSkillDraft: {}", url);
-        try {
-            // 回执＝技能库清单行（与技能清单行同形——SKILL_SUMMARY_TYPEREF 复用，同 TypeReference 同形）
-            ApiResponse<AiplatformSkillSummaryWireResponse> resp =
-                    openApiClient.post(url, null, SKILL_SUMMARY_TYPEREF);
-            return resp.data();
-        } catch (OpenApiClientException e) {
-            throw AiplatformUpstreamException.from(e);
-        }
-    }
-
-    /**
-     * 拒绝技能草稿（透传 aiplatform，草稿审核面写口）——人审不采纳：草稿标已拒绝＋操作者
-     * 留痕（操作者/时刻/理由随行留档）。拒绝即终态：不再列活跃面（在途清单）、详情仍可查
-     * （留档）；不改稿不复活——重提只能靠未来会话产生新草稿（已拒绝不占名）。
-     *
-     * <p>对接 aiplatform {@code POST /api/backoffice/skills/drafts/{id}/reject}（#258）：
-     * 请求体 {@code {reason}} 逐字镜像（单字段——BFF 不前置拦截，空白由 provider 手工
-     * 校验出 400 SKL_018＝7018 原样透传；缺 body 同语义），返回
-     * {@code ApiResponse<BackofficeSkillDraftDetailResponse>}——回执＝<strong>终态草稿
-     * 详情</strong>（留痕形状直读，与 GET 详情同形——DRAFT_DETAIL_TYPEREF 复用）。操作者
-     * 透传头口径同 promote（缺头 400 SKL_009＝7009）。草稿须在途（已审结 409 SKL_017
-     * ＝7017）；不存在 404 SKL_015（7015）——均原样透传。</p>
-     *
-     * @param id      草稿柄（TSID 十进制串原样出站；在途判定归 provider 拒绝用例）
-     * @param command 拒绝命令体（由应用层从北向命令映射而来，理由合法性归 provider 拒绝用例）
-     * @throws AiplatformUpstreamException aiplatform 错误信封透传（SKL_009/015/017/018 等，不做映射）
-     */
-    public AiplatformSkillDraftDetailWireResponse rejectSkillDraft(
-            String id, AiplatformSkillDraftRejectWireRequest command) {
-        String url = baseUrl + "/api/backoffice/skills/drafts/" + encode(id) + "/reject";
-        log.debug("AiplatformClient.rejectSkillDraft: {}", url);
-        try {
-            ApiResponse<AiplatformSkillDraftDetailWireResponse> resp =
-                    openApiClient.post(url, command, SKILL_DRAFT_DETAIL_TYPEREF);
-            return resp.data();
-        } catch (OpenApiClientException e) {
-            throw AiplatformUpstreamException.from(e);
-        }
-    }
-
-    /**
      * 分页查询沉淀草稿标注队列（透传 aiplatform，「数据标注」域读口，issue #124）——
-     * 采集层自荐沉淀草稿的人审队列分诊面。
+     * 事后提炼产出的候选沉淀草稿人审队列分诊面。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/sediment-drafts}（#464）：返回
      * {@code ApiResponse<PageResponse<BackofficeSedimentDraftSummaryResponse>>}。三过滤
@@ -2449,7 +2305,7 @@ public class AiplatformClient {
      * provider {@code Tsid.parseOrNull} 归 null 即缺省不过滤，与 kind 非法即 400 有意不同）；
      * {@code kind} 类别单选（CASE/MODULE/RULE 大小写不敏感——非法 400 KNW_011＝数字业务码
      * 2011 带合法取值表）；{@code status} 状态单选 Integer code（1=在途 2=已激活 3=已拒绝
-     * ——未知 code 骑 provider 框架 400 带合法取值表，非 KNW 码）。排序服务端定死＝自荐
+     * ——未知 code 骑 provider 框架 400 带合法取值表，非 KNW 码）。排序服务端定死＝创建
      * 时间倒序（id 倒序稳定）。</p>
      *
      * <p>page 1-based 直传零换算（同订单/项目/素材），provider clamp（page≥1、size∈[1,100]
@@ -2480,9 +2336,9 @@ public class AiplatformClient {
 
     /**
      * 查询沉淀草稿标注详情（透传 aiplatform，「数据标注」域读口，issue #124）——队列行
-     * 同形字段＋正文全文（激活原样升格不改稿——审核面所见即入库内容）＋载荷（untyped
-     * 一期恒空面）＋扫描 findings 逐条留档（untyped map 透传）＋终态留痕四字段（在途
-     * 恒 null）。<strong>任意状态可查</strong>（终态留档）。
+     * 同形字段（含来源回溯四件）＋正文全文（激活原样升格不改稿——审核面所见即入库内容）＋
+     * 载荷（untyped 一期恒空面）＋扫描 findings 逐条留档（untyped map 透传）＋终态留痕四字段
+     * （在途恒 null）。<strong>任意状态可查</strong>（终态留档）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/sediment-drafts/{id}}（#464）：返回
      * {@code ApiResponse<BackofficeSedimentDraftDetailResponse>}；草稿不存在（含未寻址/
@@ -2506,9 +2362,9 @@ public class AiplatformClient {
 
     /**
      * 激活沉淀草稿（透传 aiplatform，「数据标注」三键之一，issue #124）——人审采纳：
-     * 在途翻已激活＋操作者留痕（CAS——并发审结零行命中 409 KNW_009）。激活即出标注
-     * 队列、释放在途名额，升格 knw_materials 归激活链（激活只翻审结终态——「已激活」
-     * ≠「已入库」，素材检索在升格落地前不命中已激活沉淀）。
+     * 在途翻已激活＋操作者留痕（CAS——并发审结零行命中 409 KNW_009）。激活即出标注队列，
+     * 升格 knw_materials 归激活链（激活只翻审结终态——「已激活」≠「已入库」，素材检索在
+     * 升格落地前不命中已激活沉淀）。
      *
      * <p>对接 aiplatform {@code POST /api/backoffice/sediment-drafts/{id}/activate}（#464）：
      * <strong>无请求体</strong>（框架 {@code OpenApiClient.post} 对 null body 发空 body，
@@ -2552,9 +2408,8 @@ public class AiplatformClient {
      * 改标签沉淀草稿（透传 aiplatform，「数据标注」三键之一，issue #124）——在途内调整
      * 类别（纯队列分诊修正：不翻终态、不动正文）。{@code kind} 一期合法取值 CASE/MODULE/
      * RULE（大小写不敏感归一大写稳定键；非法 400 KNW_011＝2011 带合法取值表；同类别
-     * 幂等 no-op）；<strong>占目标类别在途名额</strong>——跨类别占目标类别在途序号最低
-     * 空位（每项目每 kind 上限 3 的结构性约束跨类别生效），目标类别满 409 KNW_012
-     * （数字业务码 2012——前端提示「目标类别在途已满，先审结该类别草稿」）。
+     * 幂等 no-op）；<strong>不占名额</strong>——aiplatform #642 起只调整类别，不检查也
+     * 不占在途位。
      *
      * <p>对接 aiplatform {@code POST /api/backoffice/sediment-drafts/{id}/relabel}（#464）：
      * 请求体 {@code {kind}} 逐字镜像（单字段——BFF 不前置拦截，非法由 provider 用例裁决；
@@ -2564,7 +2419,7 @@ public class AiplatformClient {
      *
      * @param id      草稿柄（TSID 十进制字符串原样出站）
      * @param command 改标签命令体（由应用层从北向命令映射而来，类别合法性归 provider 用例）
-     * @throws AiplatformUpstreamException aiplatform 错误信封透传（KNW_006/008/009/011/012，不做映射）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（KNW_006/008/009/011，不做映射）
      */
     public AiplatformSedimentDraftDetailWireResponse relabelSedimentDraft(
             String id, AiplatformSedimentDraftRelabelWireRequest command) {
@@ -2790,21 +2645,17 @@ public class AiplatformClient {
     }
 
     /**
-     * 智能体配置读面（透传 aiplatform，技能线 T5 读口；B3 issue #112 档位键语义重对位）——
-     * 该智能体生效配置：systemPrompt／模型档位生效值（库覆盖值或枚举默认——装配实取值；
-     * modelId 语义＝档位键 ADR-0031 语义键）＋覆盖标记（现在跑的是覆盖还是默认）＋枚举
-     * 默认预览（清空覆盖即落此值）＋增强工具开关存储态＋路由强档三件（routingStrongModelId
-     * 生效值/routingStrongModelIdOverridden/defaultRoutingStrongModelId——#354 升档落点，
-     * 主档/强档同范式）＋最近写者。无覆盖行＝全回落（覆盖标记 false、写者 null）。
+     * 智能体配置读面（透传 aiplatform，技能线 T5 读口）——该智能体生效配置：systemPrompt／
+     * 模型配置生效值（库覆盖值或枚举默认——装配实取值；modelConfigKey 语义＝模型配置语义键
+     * ADR-0031）＋覆盖标记＋枚举默认预览＋增强工具开关存储态＋最近写者。无覆盖行＝全回落
+     * （覆盖标记 false、写者 null）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/agent-configs/{agentKey}}（#251）：返回
      * {@code ApiResponse<BackofficeAgentConfigResponse>}。{@code agentKey} 为字符串路径参数
-     * （main/executor/designer 三把稳定键）原样出站——admin 透传不预校验，未知键由 provider
-     * 判 404 PRJ_033（数字业务码 4033——边缘调用点走 /edge/{edgeKey}）原样透传。provider
-     * 读面另带路由开关/两阈值六件（#354），B3 票面只点名 routingStrongModelId 一族——六件
-     * 不镜像（Jackson 容错忽略、读面不呈现）。</p>
+     * （main/executor 两把稳定键）原样出站——admin 透传不预校验，未知键由 provider 判 404
+     * PRJ_033（数字业务码 4033——边缘调用点走 /edge/{edgeKey}）原样透传。</p>
      *
-     * @param agentKey 智能体稳定键（main/executor/designer，admin 不预检）
+     * @param agentKey 智能体稳定键（main/executor，admin 不预检）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_033 等，不做映射）
      */
     public AiplatformAgentConfigWireResponse getAgentConfig(String agentKey) {
@@ -2819,31 +2670,27 @@ public class AiplatformClient {
     }
 
     /**
-     * 智能体配置全量写（透传 aiplatform，技能线 T5 写口；B3 issue #112 档位键即时校验＋
-     * 路由强档件）——PUT 全量语义：请求体即该智能体覆盖态终态（systemPrompt/modelId/
-     * routingStrongModelId 全文替换，null/缺省/纯空白＝清空覆盖回落枚举/代码默认；工具开关
-     * 缺省 true＝开）。装配生效＝动态查库（变更后下一轮命令构建自然取新值——智能体工厂
-     * 缓存键含 sysPrompt、模型串与工具面规格，新值即新实例，进行中 run 不定格）。
+     * 智能体配置全量写（透传 aiplatform，技能线 T5 写口）——PUT 全量语义：请求体即该智能体
+     * 覆盖态终态（systemPrompt/modelConfigKey 全文替换，null/缺省/纯空白＝清空覆盖回落枚举
+     * 默认；工具开关缺省 true＝开）。装配生效＝动态查库（变更后下一轮命令构建自然取新值——
+     * 智能体工厂缓存键含 sysPrompt、模型串与工具面规格，新值即新实例，进行中 run 不定格）。
      *
      * <p>对接 aiplatform {@code PUT /api/backoffice/agent-configs/{agentKey}}（#251）：请求体
-     * {@code {systemPrompt, modelId, webSearchEnabled, fetchUrlEnabled, routingStrongModelId}}
-     * 逐字镜像 B3 面（开关两件 Boolean 装箱——null 出站在场＝provider 缺省 true），HTTP
-     * <strong>PUT</strong> 动词——经框架 {@link OpenApiClient#put}（与 {@code post} 同走
-     * sendWithBody 序列化＋签名路径，槽位指派先例），返回
-     * {@code ApiResponse<BackofficeAgentConfigResponse>}（回执与 GET 同形）。变更留痕
-     * append-only（值面有动必落痕——前后全量值快照＋操作者，traces 可查）；同值重写＝幂等
-     * 回执不落痕；回滚＝留痕旧值快照写回（一次新变更、留新痕）。档位键即时校验（aiplatform
-     * #367）：modelId 与 routingStrongModelId 非空时必须在模型档位面有行且启用——<strong>
-     * 缺行 400 PRJ_074</strong>＝4074、<strong>停用 400 PRJ_075</strong>＝4075（错值写不
-     * 进去，不再靠留痕回滚兜底；null＝清空回落缺省不校验）。provider 命令另带路由开关/两
-     * 阈值三件（#354），B3 票面不镜像——三肢不出站＝provider null＝缺省态（BFF 是唯一写面、
-     * 三件从无可设处，结构上恒缺省态）。操作者身份经框架 {@code OpenApiClient} 自动带
-     * {@code X-User-Id/X-User-Name} 头（RequestContext→provider 落痕——配置变更必留痕，
-     * <strong>缺头 400 PRJ_034</strong>＝数字业务码 4034）；寻址同 GET（未知键 404
-     * PRJ_033＝4033）——均原样透传。</p>
+     * {@code {systemPrompt, modelConfigKey, webSearchEnabled, fetchUrlEnabled}} 逐字镜像
+     * （开关两件 Boolean 装箱——null 出站在场＝provider 缺省 true），HTTP <strong>PUT</strong>
+     * 动词——经框架 {@link OpenApiClient#put}（与 {@code post} 同走 sendWithBody 序列化＋
+     * 签名路径，槽位指派先例），返回 {@code ApiResponse<BackofficeAgentConfigResponse>}
+     * （回执与 GET 同形）。变更留痕 append-only（值面有动必落痕——前后全量值快照＋操作者，
+     * traces 可查）；同值重写＝幂等回执不落痕；回滚＝留痕旧值快照写回（一次新变更、留新痕）。
+     * 配置键即时校验（aiplatform #367）：modelConfigKey 非空时必须在模型配置面有行且启用——
+     * <strong>缺行 400 PRJ_074</strong>＝4074、<strong>停用 400 PRJ_075</strong>＝4075（错值写
+     * 不进去，不再靠留痕回滚兜底；null＝清空回落缺省不校验）。操作者身份经框架
+     * {@code OpenApiClient} 自动带 {@code X-User-Id/X-User-Name} 头（RequestContext→provider
+     * 落痕——配置变更必留痕，<strong>缺头 400 PRJ_034</strong>＝数字业务码 4034）；寻址同
+     * GET（未知键 404 PRJ_033＝4033）——均原样透传。</p>
      *
-     * @param agentKey 智能体稳定键（main/executor/designer，admin 不预检）
-     * @param command  配置命令体（由应用层从北向命令映射而来，档位键校验归 provider 写用例）
+     * @param agentKey 智能体稳定键（main/executor，admin 不预检）
+     * @param command  配置命令体（由应用层从北向命令映射而来，配置键校验归 provider 写用例）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_033、400 PRJ_034/074/075 等，不做映射）
      */
     public AiplatformAgentConfigWireResponse updateAgentConfig(
@@ -2860,18 +2707,16 @@ public class AiplatformClient {
     }
 
     /**
-     * 配置变更留痕读面（透传 aiplatform，技能线 T5 读口；B3 issue #112 增路由强档两件）——
-     * 该智能体全部配置变更留痕（变更前后全量值快照 old&#42;/new&#42; 对——prompt/档位/强档
-     * 三件可空，旧值快照即回滚写回依据〔含强档——读面可改就必须可回滚〕），按时间倒序
-     * （最近先）。append-only：留痕不随任何动作删除（历史事实不随配置行消失）。provider
-     * 留痕另带路由开关/两阈值六件（#354），同读面口径不镜像。
+     * 配置变更留痕读面（透传 aiplatform，技能线 T5 读口）——该智能体全部配置变更留痕
+     * （变更前后全量值快照 old&#42;/new&#42; 对——prompt/配置两件可空，旧值快照即回滚写回依据），
+     * 按时间倒序（最近先）。append-only：留痕不随任何动作删除（历史事实不随配置行消失）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/agent-configs/{agentKey}/traces}（#251）：
      * 返回 {@code ApiResponse<List<BackofficeAgentConfigTraceResponse>>}——data 为裸 List
      * （append-only 时间倒序，有界——与技能更新留痕 List 直出同形，不造分页）。寻址同 GET
      * （未知键 404 PRJ_033＝4033）原样透传。</p>
      *
-     * @param agentKey 智能体稳定键（main/executor/designer，admin 不预检）
+     * @param agentKey 智能体稳定键（main/executor，admin 不预检）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_033 等，不做映射）
      */
     public List<AiplatformAgentConfigTraceWireResponse> listAgentConfigTraces(String agentKey) {
@@ -2887,19 +2732,19 @@ public class AiplatformClient {
     }
 
     /**
-     * 边缘调用点档位读面（透传 aiplatform，#366 边缘四点收编——issue #112 B3）——边缘调用点
-     * （一次性轻调用）的模型档位生效值：库覆盖值或代码缺省档位键（各点缺省 flash——轻调用
-     * 不烧重档）＋覆盖标记＋缺省预览＋最近写者。无覆盖行＝全回落（覆盖标记 false、写者
-     * null）。值面仅档位键——无 prompt/工具开关/路由件（字段名对齐三座面）。
+     * 边缘调用点配置读面（透传 aiplatform，#366 边缘调用点收编）——边缘调用点（一次性轻调用）
+     * 的模型配置生效值：库覆盖值或代码缺省配置键（各点缺省 flash——一次性轻调用不默认
+     * 占用较重的配置）＋覆盖标记＋缺省预览＋最近写者。无覆盖行＝全回落（覆盖标记 false、
+     * 写者 null）。值面仅配置键——无 prompt/工具开关（字段名对齐两座面）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/agent-configs/edge/{edgeKey}}（#366）：
      * 返回 {@code ApiResponse<BackofficeEdgeModelConfigResponse>}。{@code edgeKey} 为字符串
      * 路径参数（四把稳定键：naming=项目取名 / compaction=上下文压缩 / classification=入口
-     * 分类 / precheck=技能预检）原样出站——admin 透传不预校验，未知键由 provider 判 404
-     * PRJ_064（数字业务码 4064）原样透传。改档下一轮命令构建即生效（装配动态查库，进行中
-     * run 不定格）。</p>
+     * 分类 / refinement=候选经验提炼）原样出站——admin 透传不预校验，未知键（含已退场的
+     * 技能预检点）由 provider 判 404 PRJ_064（数字业务码 4064）原样透传。改配置下一轮命令
+     * 构建即生效（装配动态查库，进行中 run 不定格）。</p>
      *
-     * @param edgeKey 边缘点稳定键（naming/compaction/classification/precheck，admin 不预检）
+     * @param edgeKey 边缘点稳定键（naming/compaction/classification/refinement，admin 不预检）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_064 等，不做映射）
      */
     public AiplatformEdgeModelConfigWireResponse getEdgeModelConfig(String edgeKey) {
@@ -2915,25 +2760,25 @@ public class AiplatformClient {
     }
 
     /**
-     * 边缘调用点档位写（透传 aiplatform，#366——issue #112 B3 写口）——PUT 全量语义、值面
-     * 仅模型档位键：请求体 {@code {modelId}} 即该边缘点覆盖态终态（null/缺省/纯空白＝清空
-     * 覆盖回落代码缺省 flash）；换档不发版（装配库值优先，下一轮命令构建即生效）。留痕与
-     * 三座全量写同机制：值面有动必落痕（前后快照＋操作者），同值幂等重写不落痕，回滚＝
-     * 旧值快照写回（一次新变更、留新痕）。
+     * 边缘调用点配置写（透传 aiplatform，#366）——PUT 全量语义、值面仅模型配置键：请求体
+     * {@code {modelConfigKey}} 即该边缘点覆盖态终态（null/缺省/纯空白＝清空覆盖回落代码缺省
+     * flash）；换配置不发版（装配库值优先，下一轮命令构建即生效）。留痕与两座全量写同机制：
+     * 值面有动必落痕（前后快照＋操作者），同值幂等重写不落痕，回滚＝旧值快照写回（一次新
+     * 变更、留新痕）。
      *
      * <p>对接 aiplatform {@code PUT /api/backoffice/agent-configs/edge/{edgeKey}}（#366）：
-     * 请求体 {@code {modelId}} 单字段逐字镜像 {@code EdgeModelUpdateCommand}（窄形拒绝误带
-     * ——边缘点无 prompt/开关/路由语义），HTTP <strong>PUT</strong> 动词——经框架
-     * {@link OpenApiClient#put}（与三座全量写同走 sendWithBody 序列化＋签名路径），返回
-     * {@code ApiResponse<BackofficeEdgeModelConfigResponse>}（回执与 GET 同形）。档位键即时
-     * 校验与三座同口径（#367：非空须在模型档位面有行且启用——缺行 400 <strong>PRJ_074</strong>
+     * 请求体 {@code {modelConfigKey}} 单字段逐字镜像 {@code EdgeModelUpdateCommand}（窄形
+     * 拒绝误带——边缘点无 prompt/开关语义），HTTP <strong>PUT</strong> 动词——经框架
+     * {@link OpenApiClient#put}（与两座全量写同走 sendWithBody 序列化＋签名路径），返回
+     * {@code ApiResponse<BackofficeEdgeModelConfigResponse>}（回执与 GET 同形）。配置键即时
+     * 校验与两座同口径（#367：非空须在模型配置面有行且启用——缺行 400 <strong>PRJ_074</strong>
      * ＝4074、停用 400 <strong>PRJ_075</strong>＝4075，错值写不进去；null＝清空回落缺省
      * 不校验）。操作者身份经框架 {@code OpenApiClient} 自动带 {@code X-User-Id/X-User-Name}
      * 头（provider 落痕——配置变更必留痕，缺头 400 PRJ_034＝4034）；寻址同 GET（未知键
      * 404 PRJ_064＝4064）——均原样透传。</p>
      *
-     * @param edgeKey 边缘点稳定键（naming/compaction/classification/precheck，admin 不预检）
-     * @param command 边缘档位命令体（由应用层从北向命令映射而来，档位键校验归 provider 写用例）
+     * @param edgeKey 边缘点稳定键（naming/compaction/classification/refinement，admin 不预检）
+     * @param command 边缘配置命令体（由应用层从北向命令映射而来，配置键校验归 provider 写用例）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_064、400 PRJ_034/074/075 等，不做映射）
      */
     public AiplatformEdgeModelConfigWireResponse updateEdgeModel(
@@ -2950,18 +2795,17 @@ public class AiplatformClient {
     }
 
     /**
-     * 边缘调用点档位留痕读面（透传 aiplatform，#366——issue #112 B3 读口）——该边缘点全部
-     * 配置变更留痕，按时间倒序（最近先）。快照列与三座同形（provider 同 DTO 复用）——边缘
-     * 行档位列之外的快照件恒缺省态：prompt null、开关 true、路由件缺省态（provider 边缘写
-     * 把非档位覆盖列结构性归缺省）。回滚＝把某痕旧值快照的 modelId PUT 回写（即一次新变更、
-     * 留新痕，不做版本树）。
+     * 边缘调用点配置留痕读面（透传 aiplatform，#366）——该边缘点全部配置变更留痕，按时间
+     * 倒序（最近先）。快照列与两座同形（provider 同 DTO 复用）——边缘行配置列之外的快照件
+     * 恒缺省态：prompt null、开关 true（provider 边缘写把非配置覆盖列结构性归缺省）。回滚＝
+     * 把某痕旧值快照的 modelConfigKey PUT 回写（即一次新变更、留新痕，不做版本树）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/agent-configs/edge/{edgeKey}/traces}
      * （#366）：返回 {@code ApiResponse<List<BackofficeAgentConfigTraceResponse>>}——data 为
-     * 裸 List（append-only 时间倒序、有界，不造分页；与三座留痕读面同形）。寻址同 GET
+     * 裸 List（append-only 时间倒序、有界，不造分页；与两座留痕读面同形）。寻址同 GET
      * （未知键 404 PRJ_064＝4064）原样透传。</p>
      *
-     * @param edgeKey 边缘点稳定键（naming/compaction/classification/precheck，admin 不预检）
+     * @param edgeKey 边缘点稳定键（naming/compaction/classification/refinement，admin 不预检）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_064 等，不做映射）
      */
     public List<AiplatformAgentConfigTraceWireResponse> listEdgeModelTraces(String edgeKey) {
@@ -2978,14 +2822,13 @@ public class AiplatformClient {
 
     /**
      * 工具面清单读面（透传 aiplatform，技能线 T6 读口）——按职能槽位（main=主智能体 /
-     * executor=run 执行体 / subagent=子智能体，与技能槽位同键）列当前挂载工具。三呈现源：
-     * 平台资产（骨架/增强——增强 enabled 按运营配置生效态，false＝在册但退出装配面）、
-     * harness 内建编码工具（executor 槽，不可开关；main 只读面结构性无）、子智能体声明
-     * 工具面。呈现序 provider 定死（平台资产在前、harness 内建在后），admin 原样保序透传。
+     * executor=run 执行体，与技能槽位同键；当前实行集只有 main）列当前挂载工具。呈现源：
+     * 平台资产（骨架/增强——增强 enabled 按运营配置生效态，false＝在册但退出装配面）。
+     * 呈现序 provider 定死，admin 原样保序透传。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/agent-tools}（#252）：返回
-     * {@code ApiResponse<List<BackofficeAgentToolSlotResponse>>}——data 为裸 List（三槽位
-     * 有界，List 直出同形不造分页）。清单读面即工具全集（PUT 开关按注册名寻址的正本）。</p>
+     * {@code ApiResponse<List<BackofficeAgentToolSlotResponse>>}——data 为裸 List（有界，
+     * List 直出同形不造分页）。清单读面即工具全集（PUT 开关按注册名寻址的正本）。</p>
      *
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（不做映射）
      */
@@ -3039,7 +2882,8 @@ public class AiplatformClient {
     /**
      * 通道清单读面（透传 aiplatform，模型供应商域读口）——全部通道行按键序；apiKey 只出
      * 掩码形（尾 4 位，null＝未配置）——接口回显面零明文 key，admin 忠实透传掩码值不二次
-     * 处理（spec #101）。种子两通道：volcengine 主用（火山方舟）＋deepseek 官方备胎。
+     * 处理（spec #101）。种子单通道：deepseek 官方（provider V79 收敛后净效果——volcengine
+     * 行已清）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/model-providers}（#367）：返回
      * {@code ApiResponse<List<BackofficeModelProviderResponse>>}——data 为裸 List（通道
@@ -3086,16 +2930,18 @@ public class AiplatformClient {
     /**
      * 通道创建（透传 aiplatform，模型供应商域写口）——新建接入通道：键名（＝协议路由
      * 前缀，OpenAI 兼容统一接、SDK 内置前缀走原生 provider）随体、已存在 409 PRJ_067
-     * （数字业务码 4067）；baseUrl 必填（400 PRJ_069＝4069）；apiKey 收全量值（写面唯一
-     * 明文入口——null/空白＝暂不配置，装配按 PRJ_063 明确报错）；enabled 缺省 true。
+     * （数字业务码 4067）；baseUrl 必填（400 PRJ_069＝4069）；vendor 归一供应商缺省＝
+     * providerKey 同值（显式值受控值校验 400 PRJ_087＝4087——均归 provider 裁决，admin
+     * 不代填）；apiKey 收全量值（写面唯一明文入口——null/空白＝暂不配置，装配按 PRJ_063
+     * 明确报错）；enabled 缺省 true。
      * 回执 apiKey 已掩码（尾 4 位忠实透传）。创建即落痕（old 全 null）。
      *
      * <p>对接 aiplatform {@code POST /api/backoffice/model-providers}（#367）：请求体
-     * {@code {providerKey, baseUrl, apiKey, enabled}} 逐字镜像 {@code ModelProviderCreateCommand}
-     * （enabled Boolean 装箱——null 出站在场＝provider 缺省 true），返回
-     * {@code ApiResponse<BackofficeModelProviderResponse>}（回执与 GET 同形）。操作者身份经
-     * 框架 {@code OpenApiClient} 自动带 {@code X-User-Id/X-User-Name} 头（创建即留痕，
-     * <strong>缺头 400 PRJ_034</strong>＝数字业务码 4034）——均原样透传。</p>
+     * {@code {providerKey, vendor, baseUrl, apiKey, enabled}} 逐字镜像
+     * {@code ModelProviderCreateCommand}（vendor/enabled 可空肢——null 出站在场＝provider
+     * 缺省），返回 {@code ApiResponse<BackofficeModelProviderResponse>}（回执与 GET 同形）。
+     * 操作者身份经框架 {@code OpenApiClient} 自动带 {@code X-User-Id/X-User-Name} 头（创建
+     * 即留痕，<strong>缺头 400 PRJ_034</strong>＝数字业务码 4034）——均原样透传。</p>
      *
      * @param command 创建命令体（由应用层从北向命令映射而来，字段合法性归 provider 写用例）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（409 PRJ_067、400 PRJ_069/034 等，不做映射）
@@ -3115,19 +2961,21 @@ public class AiplatformClient {
 
     /**
      * 通道更新（透传 aiplatform，模型供应商域写口）——PUT 全量语义：baseUrl 终态替换；
-     * apiKey 与 enabled <strong>缺省＝保持现值</strong>（apiKey 读面只出掩码、缺省清空＝
-     * 读一次即丢 key；enabled 缺省翻转会把停用通道在换 key 时意外复启——两肢皆显式写
-     * 才动）。<strong>缺省肢语义在 wire 请求体上保真</strong>（spec #101）：可空肢 null
-     * 在场＝保持现值，不臆造默认值。换 key 携全量新值（写面唯一明文入口）；清除 key 无
-     * 写面（下线通道走 enabled=false）。换 key/换 baseUrl 下一轮命令构建即生效（模型
-     * 实例缓存键含通道指纹——同模型串换 key 换地址＝新实例，进行中 run 不定格）。值面
-     * 无动＝幂等回执不落痕；回滚＝留痕旧值快照写回（换 key 回滚＝操作者重输旧 key 全量
-     * 值——留痕只出掩码，不作密钥找回面）。
+     * vendor、apiKey 与 enabled <strong>缺省＝保持现值</strong>（vendor 是计量与单价匹配的
+     * 维度腿；apiKey 读面只出掩码、缺省清空＝读一次即丢 key；enabled 缺省翻转会把停用
+     * 通道在换 key 时意外复启——三肢皆显式写才动）。<strong>缺省肢语义在 wire 请求体上
+     * 保真</strong>（spec #101）：可空肢 null 在场＝保持现值，不臆造默认值。换 key 携全量
+     * 新值（写面唯一明文入口）；换归一携显式新值（受控值校验 400 PRJ_087＝4087，归
+     * provider 裁决）；清除 key 无写面（下线通道走 enabled=false）。换 key/换 baseUrl
+     * 下一轮命令构建即生效（模型实例缓存键含通道指纹——同模型串换 key 换地址＝新实例，
+     * 进行中 run 不定格）。值面无动＝幂等回执不落痕；回滚＝留痕旧值快照写回（换 key
+     * 回滚＝操作者重输旧 key 全量值——留痕只出掩码，不作密钥找回面）。
      *
      * <p>对接 aiplatform {@code PUT /api/backoffice/model-providers/{providerKey}}（#367）：
-     * 请求体 {@code {baseUrl, apiKey, enabled}} 逐字镜像 {@code ModelProviderUpdateCommand}
-     * （apiKey/enabled 可空肢——null 出站在场＝保持现值；携现值掩码形同判保持＝掩码回显
-     * 的 round-trip 安全），HTTP <strong>PUT</strong> 动词——经框架 {@link OpenApiClient#put}
+     * 请求体 {@code {vendor, baseUrl, apiKey, enabled}} 逐字镜像
+     * {@code ModelProviderUpdateCommand}（vendor/apiKey/enabled 可空肢——null 出站在场＝
+     * 保持现值；携现值掩码形同判保持＝掩码回显的 round-trip 安全），HTTP
+     * <strong>PUT</strong> 动词——经框架 {@link OpenApiClient#put}
      * （与 {@code post} 同走 sendWithBody 序列化＋签名路径，智能体配置先例），返回
      * {@code ApiResponse<BackofficeModelProviderResponse>}（回执与 GET 同形）。操作者身份
      * 经框架自动带 {@code X-User-Id/X-User-Name} 头（更新必留痕，<strong>缺头 400
@@ -3151,8 +2999,9 @@ public class AiplatformClient {
     }
 
     /**
-     * 通道删除（透传 aiplatform，模型供应商域写口）——删除通道行；仍被档位行引用即 409
-     * PRJ_072（数字业务码 4072——先删改挂其下的档位行，悬空引用不留静默坑）。删成落痕
+     * 通道删除（透传 aiplatform，模型供应商域写口）——删除通道行；仍被模型配置或候选行
+     * 引用即 409 PRJ_072（数字业务码 4072——先删改这些配置行，候选随档删，悬空引用不留
+     * 静默坑）。删成落痕
      * （new 全 null，留痕跨行存活）。操作者经框架透传头落痕（缺头 400 PRJ_034＝4034）。
      *
      * <p>对接 aiplatform {@code DELETE /api/backoffice/model-providers/{providerKey}}（#367）：
@@ -3175,17 +3024,17 @@ public class AiplatformClient {
 
     /**
      * 远端模型清单手动拉取（透传 aiplatform，模型供应商域只读探测）——按通道行真拉远端
-     * 模型清单（OpenAI 兼容 GET {baseUrl}/models，方舟端点实测同形状）并与库内档位对照：
-     * 条目 trackedTierKeys 空＝远端有库里无（建议入库）；staleTiers＝库内指向远端已无
-     * （提示过时）。每次全量真拉无缓存（手动同步——自动定时同步明确不做，ADR-0031）。
+     * 模型清单（OpenAI 兼容 GET {baseUrl}/models，方舟端点实测同形状）并与库内配置对照：
+     * 条目 trackedConfigKeys 空＝远端有库里无（建议入库）；staleConfigs＝库内指向远端已无
+     * （提示过时）。每次全量真拉无缓存（手动同步——自动定时同步备案未来增强，ADR-0031）。
      * 条目 status 如实转述上游（方舟：无 status＝活跃、Shutdown/Retiring＝下架/退场中）。
-     * 纯读动作零留痕——「勾选入库」不经此响应回写，复用档位创建写口（POST
-     * /model-tiers——权限在彼处自然拦截）。
+     * 纯读动作零留痕——「勾选入库」不经此响应回写，复用配置创建写口（POST
+     * /model-configs——权限在彼处自然拦截）。
      *
      * <p>对接 aiplatform {@code POST /api/backoffice/model-providers/{providerKey}/remote-models}
      * （#368）：无请求体（null body 发空 body，同重试归档先例），返回
      * {@code ApiResponse<BackofficeRemoteModelCatalogResponse>}——对照结构（remoteModels
-     * 嵌套行含 trackedTierKeys、staleTiers 嵌套行）逐字镜像。上游不可用明确报错不静默
+     * 嵌套行含 trackedConfigKeys、staleConfigs 嵌套行）逐字镜像。上游不可用明确报错不静默
      * （502 PRJ_077＝数字业务码 4077 带理由）；通道 key 空 400 PRJ_076（4076——无凭证
      * 不打上游）；停用通道可拉（巡检语义）；未知键 404 PRJ_065（4065）——均原样透传。</p>
      *
@@ -3231,26 +3080,26 @@ public class AiplatformClient {
         }
     }
 
-    // ---------- 模型档位域（issue #111 B2，spec #101 B 批——provider aiplatform #367）----------
+    // ---------- 模型配置域（issue #138，父 spec #137 阶段 1——provider aiplatform #554 改名，替换 #111 B2 档位域）----------
 
     /**
-     * 档位清单读面（透传 aiplatform，模型档位域读口）——全部档位行按语义键序：语义键/
-     * 实际模型名/所属通道/显示名/启用态＋最近写者。清单 {@code enabled=true} 键集＝绑定
-     * 下拉数据源与改档写口即时校验放行值域（agent-configs 面的 modelId 语义即档位键）。
-     * 种子三档：flash/pro（火山 GA 对齐版）/doubao-flagship（备选档）。
+     * 配置清单读面（透传 aiplatform，模型配置域读口）——全部配置行按语义键序：语义键/
+     * 实际模型名/所属通道/显示名/启用态/深度思考开关＋最近写者。清单 {@code enabled=true}
+     * 键集＝绑定下拉数据源与改配置写口即时校验放行值域（agent-configs 面的
+     * modelConfigKey 语义即配置键）。
      *
-     * <p>对接 aiplatform {@code GET /api/backoffice/model-tiers}（#367）：返回
-     * {@code ApiResponse<List<BackofficeModelTierResponse>>}——data 为裸 List（档位行
+     * <p>对接 aiplatform {@code GET /api/backoffice/model-configs}（#554）：返回
+     * {@code ApiResponse<List<BackofficeModelConfigResponse>>}——data 为裸 List（配置行
      * 有界，List 直出同形不造分页）。</p>
      *
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（不做映射）
      */
-    public List<AiplatformModelTierWireResponse> listTiers() {
-        String url = baseUrl + "/api/backoffice/model-tiers";
-        log.debug("AiplatformClient.listTiers: {}", url);
+    public List<AiplatformModelConfigWireResponse> listConfigs() {
+        String url = baseUrl + "/api/backoffice/model-configs";
+        log.debug("AiplatformClient.listConfigs: {}", url);
         try {
-            ApiResponse<List<AiplatformModelTierWireResponse>> resp =
-                    openApiClient.get(url, MODEL_TIER_LIST_TYPEREF);
+            ApiResponse<List<AiplatformModelConfigWireResponse>> resp =
+                    openApiClient.get(url, MODEL_CONFIG_LIST_TYPEREF);
             return resp.data();
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);
@@ -3258,22 +3107,22 @@ public class AiplatformClient {
     }
 
     /**
-     * 档位单行读面（透传 aiplatform，模型档位域读口）——该档位行。{@code tierKey} 为
-     * 字符串路径参数（寻址键即绑定引用腿——flash/pro/doubao-flagship 这类运营短名）
-     * 原样出站，admin 透传不解析不预校验。
+     * 配置单行读面（透传 aiplatform，模型配置域读口）——该配置行。{@code configKey} 为
+     * 字符串路径参数（寻址键即绑定引用腿——flash/pro 这类运营短名）原样出站，admin 透传
+     * 不解析不预校验。
      *
-     * <p>对接 aiplatform {@code GET /api/backoffice/model-tiers/{tierKey}}（#367）：返回
-     * {@code ApiResponse<BackofficeModelTierResponse>}。未知键 404 PRJ_066（数字业务码
+     * <p>对接 aiplatform {@code GET /api/backoffice/model-configs/{configKey}}（#554）：返回
+     * {@code ApiResponse<BackofficeModelConfigResponse>}。未知键 404 PRJ_066（数字业务码
      * 4066）原样透传。</p>
      *
-     * @param tierKey 档位语义键（admin 不预检）
+     * @param configKey 配置语义键（admin 不预检）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_066 等，不做映射）
      */
-    public AiplatformModelTierWireResponse getTier(String tierKey) {
-        String url = baseUrl + "/api/backoffice/model-tiers/" + encode(tierKey);
-        log.debug("AiplatformClient.getTier: {}", url);
+    public AiplatformModelConfigWireResponse getConfig(String configKey) {
+        String url = baseUrl + "/api/backoffice/model-configs/" + encode(configKey);
+        log.debug("AiplatformClient.getConfig: {}", url);
         try {
-            ApiResponse<AiplatformModelTierWireResponse> resp = openApiClient.get(url, MODEL_TIER_TYPEREF);
+            ApiResponse<AiplatformModelConfigWireResponse> resp = openApiClient.get(url, MODEL_CONFIG_TYPEREF);
             return resp.data();
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);
@@ -3281,18 +3130,18 @@ public class AiplatformClient {
     }
 
     /**
-     * 档位创建（透传 aiplatform，模型档位域写口）——新建档位：语义键随体（已存在 409
+     * 配置创建（透传 aiplatform，模型配置域写口）——新建配置：语义键随体（已存在 409
      * PRJ_068＝数字业务码 4068，语义键唯一——改既有档走 PUT）；所属通道必须已有行
-     * （400 PRJ_071＝4071——先建通道行再挂档位）；实际模型名必填（400 PRJ_070＝4070）；
-     * 显示名可空（＝回落语义键）；enabled 缺省 true。创建即落痕（old 全 null）；建行即可
-     * 被绑定（绑定即时校验放行）。<strong>「勾选入库」复用本写口</strong>（远端清单建议
-     * 入库条：modelName 填所选条目 modelId、语义键人工命名——B1 remote-models 只读探测
-     * 的落库正路）。
+     * （400 PRJ_071＝4071——先建通道行再挂配置）；实际模型名必填（400 PRJ_070＝4070）；
+     * 显示名可空（＝回落语义键）；enabled 缺省 true、thinkingEnabled 缺省 false。创建即落痕
+     * （old 全 null）；建行即可被绑定（绑定即时校验放行）。<strong>「勾选入库」复用本写口
+     * </strong>（远端清单建议入库条：modelName 填所选条目 modelId、语义键人工命名——
+     * remote-models 只读探测的落库正路）。
      *
-     * <p>对接 aiplatform {@code POST /api/backoffice/model-tiers}（#367）：请求体
-     * {@code {tierKey, providerKey, modelName, displayName, enabled}} 逐字镜像
-     * {@code ModelTierCreateCommand}（enabled Boolean 装箱——null 出站在场＝provider
-     * 缺省 true），返回 {@code ApiResponse<BackofficeModelTierResponse>}（回执与 GET
+     * <p>对接 aiplatform {@code POST /api/backoffice/model-configs}（#554）：请求体
+     * {@code {configKey, providerKey, modelName, displayName, enabled, thinkingEnabled}}
+     * 逐字镜像 {@code ModelConfigCreateCommand}（两开关 Boolean 装箱——null 出站在场＝
+     * provider 缺省），返回 {@code ApiResponse<BackofficeModelConfigResponse>}（回执与 GET
      * 同形）。操作者身份经框架 {@code OpenApiClient} 自动带 {@code X-User-Id/X-User-Name}
      * 头（创建即留痕，<strong>缺头 400 PRJ_034</strong>＝数字业务码 4034）——均原样
      * 透传。</p>
@@ -3300,12 +3149,12 @@ public class AiplatformClient {
      * @param command 创建命令体（由应用层从北向命令映射而来，字段合法性归 provider 写用例）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（409 PRJ_068、400 PRJ_070/071/034 等，不做映射）
      */
-    public AiplatformModelTierWireResponse createTier(AiplatformModelTierCreateWireRequest command) {
-        String url = baseUrl + "/api/backoffice/model-tiers";
-        log.debug("AiplatformClient.createTier: {}", url);
+    public AiplatformModelConfigWireResponse createConfig(AiplatformModelConfigCreateWireRequest command) {
+        String url = baseUrl + "/api/backoffice/model-configs";
+        log.debug("AiplatformClient.createConfig: {}", url);
         try {
-            ApiResponse<AiplatformModelTierWireResponse> resp =
-                    openApiClient.post(url, command, MODEL_TIER_TYPEREF);
+            ApiResponse<AiplatformModelConfigWireResponse> resp =
+                    openApiClient.post(url, command, MODEL_CONFIG_TYPEREF);
             return resp.data();
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);
@@ -3313,36 +3162,36 @@ public class AiplatformClient {
     }
 
     /**
-     * 档位更新（透传 aiplatform，模型档位域写口）——PUT 全量语义：providerKey/modelName/
-     * displayName 终态替换（displayName null/空白＝清显示名回落语义键）；enabled
-     * <strong>缺省＝保持现值</strong>（终态字段不因缺省翻转——停用档换模型名/换通道不被
-     * 意外复启，显式 true/false 才翻转）。<strong>缺省肢语义在 wire 请求体上保真</strong>
-     * （spec #101）：可空肢 null 在场＝保持现值，不臆造默认值。换通道/升模型版本/停启用
-     * 皆此一处改指向——全部引用自动跟上（改指向下一轮命令构建即生效，装配动态查库）。
-     * 停用＝既有绑定装配报错 PRJ_061、新绑定被即时校验拒绝 PRJ_075（临时下线用停用不删行）。
-     * 值面无动＝幂等回执不落痕；回滚＝留痕旧值快照写回（行在＝PUT、行已删＝按旧值重建行，
-     * 皆一次新变更留新痕）。
+     * 配置更新（透传 aiplatform，模型配置域写口）——PUT 全量语义：providerKey/modelName/
+     * displayName 终态替换（displayName null/空白＝清显示名回落语义键）；enabled/
+     * thinkingEnabled <strong>缺省＝保持现值</strong>（终态字段不因缺省翻转——停用档换
+     * 模型名/换通道不被意外复启、开思考的档换模型名不被意外关，显式 true/false 才翻转）。
+     * <strong>缺省肢语义在 wire 请求体上保真</strong>：可空肢 null 在场＝保持现值，不臆造
+     * 默认值。换通道/升模型版本/停启用/开思考皆此一处改指向——全部引用自动跟上（改指向
+     * 下一轮命令构建即生效，装配动态查库）。停用＝既有绑定装配报错 PRJ_061、新绑定被
+     * 即时校验拒绝 PRJ_075（临时下线用停用不删行）。值面无动＝幂等回执不落痕；回滚＝
+     * 留痕旧值快照写回（行在＝PUT、行已删＝按旧值重建行，皆一次新变更留新痕）。
      *
-     * <p>对接 aiplatform {@code PUT /api/backoffice/model-tiers/{tierKey}}（#367）：请求体
-     * {@code {providerKey, modelName, displayName, enabled}} 逐字镜像
-     * {@code ModelTierUpdateCommand}，HTTP <strong>PUT</strong> 动词——经框架
+     * <p>对接 aiplatform {@code PUT /api/backoffice/model-configs/{configKey}}（#554）：请求体
+     * {@code {providerKey, modelName, displayName, enabled, thinkingEnabled}} 逐字镜像
+     * {@code ModelConfigUpdateCommand}，HTTP <strong>PUT</strong> 动词——经框架
      * {@link OpenApiClient#put}（与 {@code post} 同走 sendWithBody 序列化＋签名路径，通道
-     * 更新先例），返回 {@code ApiResponse<BackofficeModelTierResponse>}（回执与 GET 同形）。
+     * 更新先例），返回 {@code ApiResponse<BackofficeModelConfigResponse>}（回执与 GET 同形）。
      * 操作者身份经框架自动带 {@code X-User-Id/X-User-Name} 头（更新必留痕，<strong>缺头
      * 400 PRJ_034</strong>＝4034）；未知键 404 PRJ_066（4066）；所属通道不存在 400
      * PRJ_071（4071）；字段不完整 400 PRJ_070（4070）——均原样透传。</p>
      *
-     * @param tierKey 档位语义键（admin 不预检）
+     * @param configKey 配置语义键（admin 不预检）
      * @param command 更新命令体（由应用层从北向命令映射而来——缺省肢保真直通，合法性归 provider 写用例）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_066、400 PRJ_070/071/034 等，不做映射）
      */
-    public AiplatformModelTierWireResponse updateTier(
-            String tierKey, AiplatformModelTierUpdateWireRequest command) {
-        String url = baseUrl + "/api/backoffice/model-tiers/" + encode(tierKey);
-        log.debug("AiplatformClient.updateTier: {}", url);
+    public AiplatformModelConfigWireResponse updateConfig(
+            String configKey, AiplatformModelConfigUpdateWireRequest command) {
+        String url = baseUrl + "/api/backoffice/model-configs/" + encode(configKey);
+        log.debug("AiplatformClient.updateConfig: {}", url);
         try {
-            ApiResponse<AiplatformModelTierWireResponse> resp =
-                    openApiClient.put(url, command, MODEL_TIER_TYPEREF);
+            ApiResponse<AiplatformModelConfigWireResponse> resp =
+                    openApiClient.put(url, command, MODEL_CONFIG_TYPEREF);
             return resp.data();
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);
@@ -3350,51 +3199,438 @@ public class AiplatformClient {
     }
 
     /**
-     * 档位删除（透传 aiplatform，模型档位域写口）——删除档位行；仍被智能体运营配置绑定
-     * （{@code model_id}/{@code routing_strong_model_id} 任一＝该语义键）即 409 PRJ_073
-     * （数字业务码 4073——先改绑或清空绑定再删，悬空引用不留静默坑；临时下线用停用不
-     * 删行）。删成落痕（new 全 null，留痕跨行存活）。操作者经框架透传头落痕（缺头 400
-     * PRJ_034＝4034）。
+     * 配置删除（透传 aiplatform，模型配置域写口）——删除配置行；仍被智能体运营配置绑定
+     * （{@code model_config_key}＝该语义键）即 409 PRJ_073（数字业务码 4073——先改绑或
+     * 清空绑定再删，悬空引用不留静默坑；临时下线用停用不删行）。删成落痕（new 全 null，
+     * 留痕跨行存活）。操作者经框架透传头落痕（缺头 400 PRJ_034＝4034）。
      *
-     * <p>对接 aiplatform {@code DELETE /api/backoffice/model-tiers/{tierKey}}（#367）：
+     * <p>对接 aiplatform {@code DELETE /api/backoffice/model-configs/{configKey}}（#554）：
      * 无请求体，返回 {@code ApiResponse<Void>}（data null——信封即回执，同通道删除口
      * 形制）。HTTP <strong>DELETE</strong> 动词——经框架 {@link OpenApiClient#delete}
      * （通道删除先例）。未知键 404 PRJ_066（4066）原样透传。</p>
      *
-     * @param tierKey 档位语义键（admin 不预检）
+     * @param configKey 配置语义键（admin 不预检）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_066、409 PRJ_073、400 PRJ_034 等，不做映射）
      */
-    public void deleteTier(String tierKey) {
-        String url = baseUrl + "/api/backoffice/model-tiers/" + encode(tierKey);
-        log.debug("AiplatformClient.deleteTier: {}", url);
+    public void deleteConfig(String configKey) {
+        String url = baseUrl + "/api/backoffice/model-configs/" + encode(configKey);
+        log.debug("AiplatformClient.deleteConfig: {}", url);
         try {
-            openApiClient.delete(url, MODEL_TIER_VOID_TYPEREF);
+            openApiClient.delete(url, MODEL_CONFIG_VOID_TYPEREF);
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);
         }
     }
 
     /**
-     * 档位变更留痕读面（透传 aiplatform，模型档位域读口）——该档位全部变更留痕按时间
+     * 配置变更留痕读面（透传 aiplatform，模型配置域读口）——该配置全部变更留痕按时间
      * 倒序（最近先）。每痕＝一次实际变更（幂等重写不落痕）：前后全量值快照＋操作者＋
      * 时刻。创建痕 old 全 null、删除痕 new 全 null；newDisplayName null＝本次清空回落
      * 语义键。append-only 跨行存活——行删除后留痕仍可读。<strong>留痕读面不要求行存在
      * </strong>——未知键空清单 200 非 404（空清单＝从未有行，行读面负责 404 判别）；
      * 回滚＝把某痕旧值快照写回（行在＝PUT、行已删＝按旧值重建行）。
      *
-     * <p>对接 aiplatform {@code GET /api/backoffice/model-tiers/{tierKey}/traces}（#367）：
-     * 返回 {@code ApiResponse<List<BackofficeModelTierTraceResponse>>}——data 为裸 List
+     * <p>对接 aiplatform {@code GET /api/backoffice/model-configs/{configKey}/traces}（#554）：
+     * 返回 {@code ApiResponse<List<BackofficeModelConfigTraceResponse>>}——data 为裸 List
      * （append-only 时间倒序，有界——同通道留痕 List 直出同形，不造分页）。</p>
      *
-     * @param tierKey 档位语义键（admin 不预检——留痕跨行存活，删行键照查）
+     * @param configKey 配置语义键（admin 不预检——留痕跨行存活，删行键照查）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（不做映射）
      */
-    public List<AiplatformModelTierTraceWireResponse> listTierTraces(String tierKey) {
-        String url = baseUrl + "/api/backoffice/model-tiers/" + encode(tierKey) + "/traces";
-        log.debug("AiplatformClient.listTierTraces: {}", url);
+    public List<AiplatformModelConfigTraceWireResponse> listConfigTraces(String configKey) {
+        String url = baseUrl + "/api/backoffice/model-configs/" + encode(configKey) + "/traces";
+        log.debug("AiplatformClient.listConfigTraces: {}", url);
         try {
-            ApiResponse<List<AiplatformModelTierTraceWireResponse>> resp =
-                    openApiClient.get(url, MODEL_TIER_TRACE_LIST_TYPEREF);
+            ApiResponse<List<AiplatformModelConfigTraceWireResponse>> resp =
+                    openApiClient.get(url, MODEL_CONFIG_TRACE_LIST_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    // ---------- 候选队列域（issue #139，父 spec #137 阶段 2——provider aiplatform #559，模型配置子资源）----------
+
+    /**
+     * 候选清单读面（透传 aiplatform，候选队列域读口）——该配置全部候选行按队列序（priority
+     * 升序＝队列序，含停用行——启停过滤是装配语义）：队列序/通道/实际模型名/行级启停＋最近写者。
+     * 主备＝队列前两名；配置行现列恒＝队列头（priority 1 镜像不变式）。{@code configKey} 为
+     * 字符串路径参数原样出站，admin 透传不解析不预校验。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/model-configs/{configKey}/candidates}（#559）：
+     * 返回 {@code ApiResponse<List<BackofficeModelConfigCandidateResponse>>}——data 为裸 List
+     * （候选行有界，List 直出同形不造分页）。配置不存在 404 PRJ_066（数字业务码 4066）原样透传。</p>
+     *
+     * @param configKey 配置语义键（admin 不预检）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_066 等，不做映射）
+     */
+    public List<AiplatformModelConfigCandidateWireResponse> listConfigCandidates(String configKey) {
+        String url = baseUrl + "/api/backoffice/model-configs/" + encode(configKey) + "/candidates";
+        log.debug("AiplatformClient.listConfigCandidates: {}", url);
+        try {
+            ApiResponse<List<AiplatformModelConfigCandidateWireResponse>> resp =
+                    openApiClient.get(url, MODEL_CONFIG_CANDIDATE_LIST_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 候选编排留痕读面（透传 aiplatform，候选队列域读口）——该配置候选全部编排留痕按时间倒序
+     * （最近先）。身份轴 diff：新增痕 old 全 null、删除痕 new 全 null、移动/启停痕同身份
+     * priority/enabled 两侧前后可见（换指向＝旧身份删除痕＋新身份新增痕两痕成对）。append-only
+     * 跨行存活；<strong>留痕读面不要求配置存在</strong>——未知键空清单 200 非 404（swagger 错误码
+     * 只列 401；空清单＝从未编排过，行读面负责 404 判别）。回滚＝按痕旧值写回（重排/重建候选＝
+     * 一次新编排留新痕）。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/model-configs/{configKey}/candidates/traces}
+     * （#559）：返回 {@code ApiResponse<List<BackofficeModelConfigCandidateTraceResponse>>}——data
+     * 为裸 List（append-only 时间倒序，有界——同模型配置留痕 List 直出同形，不造分页）。</p>
+     *
+     * @param configKey 配置语义键（admin 不预检——留痕跨行存活，删行键照查）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（不做映射）
+     */
+    public List<AiplatformModelConfigCandidateTraceWireResponse> listConfigCandidateTraces(String configKey) {
+        String url = baseUrl + "/api/backoffice/model-configs/" + encode(configKey) + "/candidates/traces";
+        log.debug("AiplatformClient.listConfigCandidateTraces: {}", url);
+        try {
+            ApiResponse<List<AiplatformModelConfigCandidateTraceWireResponse>> resp =
+                    openApiClient.get(url, MODEL_CONFIG_CANDIDATE_TRACE_LIST_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 候选增（透传 aiplatform，候选队列域写口）——新候选入队：priority 缺省＝追加队尾、显式
+     * 1..队尾+1＝插位（既有候选顺移，越界 400 PRJ_090）；候选身份＝通道×实际模型名，队列内唯一
+     * （重复 409 PRJ_091——同故障物理单元无备胎价值）；通道须已有行（400 PRJ_071）；
+     * providerKey/modelName 必填（400 PRJ_088）。配置无候选行时配置行现列即隐式首选候选（先进
+     * 队列再插新行不被顶掉）。<strong>回执＝整队列</strong>（编排结果一次可见）。变更下一轮命令
+     * 构建即生效（resolve 动态查库）。
+     *
+     * <p>对接 aiplatform {@code POST /api/backoffice/model-configs/{configKey}/candidates}（#559）：
+     * 请求体 {@code {providerKey, modelName, priority, enabled}} 逐字镜像
+     * {@code ModelConfigCandidateCreateCommand}（priority Integer/enabled Boolean 装箱——null 出站
+     * 在场＝provider 缺省追加队尾/启用），返回 {@code ApiResponse<List<BackofficeModelConfigCandidateResponse>>}
+     * （整队列）。操作者身份经框架 {@code OpenApiClient} 自动带 {@code X-User-Id/X-User-Name}
+     * 头（入队即留痕，<strong>缺头 400 PRJ_034</strong>＝数字业务码 4034）——均原样透传。</p>
+     *
+     * @param configKey 配置语义键（admin 不预检）
+     * @param command   创建命令体（由应用层从北向命令映射而来，字段合法性归 provider 写用例）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_066、400 PRJ_088/090/071/034、409 PRJ_091 等，不做映射）
+     */
+    public List<AiplatformModelConfigCandidateWireResponse> addConfigCandidate(
+            String configKey, AiplatformModelConfigCandidateCreateWireRequest command) {
+        String url = baseUrl + "/api/backoffice/model-configs/" + encode(configKey) + "/candidates";
+        log.debug("AiplatformClient.addConfigCandidate: {}", url);
+        try {
+            ApiResponse<List<AiplatformModelConfigCandidateWireResponse>> resp =
+                    openApiClient.post(url, command, MODEL_CONFIG_CANDIDATE_LIST_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 候选改（透传 aiplatform，候选队列域写口）——寻址＝队列序（无行 404 PRJ_089）：
+     * providerKey/modelName 各自缺省＝保持现值（换指向即换候选身份——留痕＝旧身份删除痕＋
+     * 新身份新增痕，撞既有身份 409 PRJ_091、通道不存在 400 PRJ_071）；enabled 缺省＝保持、显式
+     * true/false 才翻转（行级启停——false＝读面剔除不参队）；priority 缺省＝原地（与增的「缺省
+     * ＝队尾」不同属——改是寻址动词缺省不动位），显式值＝移动目标队列序（区间候选顺移补位
+     * ——排序即此，越界 400 PRJ_090）。动到队列头（priority 1）＝配置行现列镜像跟随。值面无动
+     * ＝幂等回执不落痕。<strong>缺省肢语义在 wire 请求体上保真</strong>：四肢皆可空，null 在场
+     * ＝保持现值，不臆造默认值。<strong>回执＝整队列</strong>。
+     *
+     * <p>对接 aiplatform {@code PUT /api/backoffice/model-configs/{configKey}/candidates/{priority}}
+     * （#559）：请求体 {@code {providerKey, modelName, enabled, priority}} 逐字镜像
+     * {@code ModelConfigCandidateUpdateCommand}（字段序 priority 在 enabled 之后——与创建命令体
+     * 序不同，逐字镜像不归一），HTTP <strong>PUT</strong> 动词——经框架 {@link OpenApiClient#put}
+     * （与 {@code post} 同走 sendWithBody 序列化＋签名路径，模型配置更新先例），返回
+     * {@code ApiResponse<List<BackofficeModelConfigCandidateResponse>>}（整队列）。{@code priority}
+     * 队列序 int 路径参数直接拼入 URL（寻址键不编码）。操作者身份经框架自动带
+     * {@code X-User-Id/X-User-Name} 头（改必留痕，<strong>缺头 400 PRJ_034</strong>＝4034）；
+     * 配置不存在 404 PRJ_066（4066）——均原样透传。</p>
+     *
+     * @param configKey 配置语义键（admin 不预检）
+     * @param priority  队列序寻址（admin 不预检——无行由 provider 判 404 PRJ_089）
+     * @param command   更新命令体（由应用层从北向命令映射而来——缺省肢保真直通，合法性归 provider 写用例）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_066/089、400 PRJ_090/071/034、409 PRJ_091 等，不做映射）
+     */
+    public List<AiplatformModelConfigCandidateWireResponse> updateConfigCandidate(
+            String configKey, int priority, AiplatformModelConfigCandidateUpdateWireRequest command) {
+        String url = baseUrl + "/api/backoffice/model-configs/" + encode(configKey)
+                + "/candidates/" + priority;
+        log.debug("AiplatformClient.updateConfigCandidate: {}", url);
+        try {
+            ApiResponse<List<AiplatformModelConfigCandidateWireResponse>> resp =
+                    openApiClient.put(url, command, MODEL_CONFIG_CANDIDATE_LIST_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 候选删（透传 aiplatform，候选队列域写口）——删该队列序的候选（无行 404 PRJ_089）：后续
+     * 候选顺移补位（priority 密集无空洞——补位候选各留同身份移动痕）。最后一个候选不可删
+     * （409 PRJ_092——配置供给定义非空，整队下线走配置停用不删空）。删成留痕 new 全 null。
+     * <strong>回执＝整队列</strong>（压实结果一次可见——<strong>区别于模型配置删除口的
+     * {@code ApiResponse<Void>}</strong>，删除口亦按 List 反序列化）。
+     *
+     * <p>对接 aiplatform {@code DELETE /api/backoffice/model-configs/{configKey}/candidates/{priority}}
+     * （#559）：无请求体，返回 {@code ApiResponse<List<BackofficeModelConfigCandidateResponse>>}
+     * （整队列）。HTTP <strong>DELETE</strong> 动词——经框架 {@link OpenApiClient#delete}（通道/
+     * 配置删除先例）。{@code priority} 队列序 int 路径参数直接拼入 URL。操作者身份经框架自动带
+     * {@code X-User-Id/X-User-Name} 头（删必留痕，<strong>缺头 400 PRJ_034</strong>＝4034）；
+     * 配置不存在 404 PRJ_066（4066）——均原样透传。</p>
+     *
+     * @param configKey 配置语义键（admin 不预检）
+     * @param priority  队列序寻址（admin 不预检——无行由 provider 判 404 PRJ_089）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_066/089、409 PRJ_092、400 PRJ_034 等，不做映射）
+     */
+    public List<AiplatformModelConfigCandidateWireResponse> deleteConfigCandidate(String configKey, int priority) {
+        String url = baseUrl + "/api/backoffice/model-configs/" + encode(configKey)
+                + "/candidates/" + priority;
+        log.debug("AiplatformClient.deleteConfigCandidate: {}", url);
+        try {
+            ApiResponse<List<AiplatformModelConfigCandidateWireResponse>> resp =
+                    openApiClient.delete(url, MODEL_CONFIG_CANDIDATE_LIST_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    // ---------- 账户运营域（issue #144，父 spec #137 阶段 7——provider aiplatform #535 计费⑤／ADR-0047）----------
+
+    /**
+     * 赠送（透传 aiplatform，账户运营域写口）——入账＋流水＋动作留痕三行同事务；目标账户与项目
+     * 恰选其一（账户池为缺省去向；向项目池入账即选定该项目扣减源——动作即选择）。
+     *
+     * <p>对接 aiplatform {@code POST /api/backoffice/billing/grant}（#535）：请求体
+     * {@code {accountId, projectId, amountFen, note}} 逐字镜像 {@code GrantCommand}，返回
+     * {@code ApiResponse<BackofficeActionView>}（动作回执六件）。操作者身份经框架
+     * {@code OpenApiClient} 自动带 {@code X-User-Id/X-User-Name} 头（<strong>缺头落空 NULL</strong>
+     * ——provider 账户运营面无操作者守卫，区别于 PRJ 域写口的 PRJ_034）。目标不恰一 400 BILL_001
+     * （数字业务码 8001）、金额缺省/非正 400 BILL_002（8002）、备注超 500 字 400 BILL_006（8006
+     * ——源码实有，swagger 端点错误清单漏列）——均原样透传。</p>
+     *
+     * @param command 赠送命令体（由应用层从北向命令映射而来——null 肢保真直通，合法性归 provider 写用例）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 BILL_001/002/006 等，不做映射）
+     */
+    public AiplatformBillingActionWireResponse grant(AiplatformBillingGrantWireRequest command) {
+        String url = baseUrl + "/api/backoffice/billing/grant";
+        log.debug("AiplatformClient.grant: {}", url);
+        try {
+            ApiResponse<AiplatformBillingActionWireResponse> resp =
+                    openApiClient.post(url, command, BILLING_ACTION_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 手动充值录入（透传 aiplatform，账户运营域写口）——对公转账的仿凭证核验留痕：实到金额/到账
+     * 时间/依据三字段必填（任一缺失即拒 400 BILL_021、零副作用——必填即拒单一口径），核验字段随
+     * 动作明细（detail JSONB）落痕；入账口径与赠送同（项目池入账即选定该项目扣减源）。
+     *
+     * <p>对接 aiplatform {@code POST /api/backoffice/billing/manual-topups}（#535）：请求体
+     * {@code {accountId, projectId, receivedAmountFen, receivedAt, evidence, note}} 逐字镜像
+     * {@code ManualTopupCommand}（receivedAt Instant 出站 ISO-8601 UTC 带 Z），返回
+     * {@code ApiResponse<BackofficeActionView>}（动作回执六件）。操作者经框架自动带
+     * {@code X-User-Id/X-User-Name} 头（缺头落空 NULL——同赠送口）。凭证字段不完整 400 BILL_021
+     * （数字业务码 8021）、实到金额显式非正 400 BILL_002（8002）、目标不恰一 400 BILL_001（8001）、
+     * 备注超 500 字 400 BILL_006（8006——源码实有，swagger 端点错误清单漏列）——均原样透传。</p>
+     *
+     * @param command 手动充值命令体（由应用层从北向命令映射而来——null 肢保真直通，合法性归 provider 写用例）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 BILL_001/002/006/021 等，不做映射）
+     */
+    public AiplatformBillingActionWireResponse recordManualTopup(AiplatformBillingManualTopupWireRequest command) {
+        String url = baseUrl + "/api/backoffice/billing/manual-topups";
+        log.debug("AiplatformClient.recordManualTopup: {}", url);
+        try {
+            ApiResponse<AiplatformBillingActionWireResponse> resp =
+                    openApiClient.post(url, command, BILLING_ACTION_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 余额调整（透传 aiplatform，账户运营域写口）——平台故障退款返还与运营纠错的同载体：目标池
+     * 必须已存在（从未入账 404 BILL_022——调整不是入账，先走入账）；调整额非零带符号（正＝补入/
+     * 返还、负＝追回），原因必填。池变动＋流水调整行＋动作留痕三行同事务。
+     *
+     * <p>对接 aiplatform {@code POST /api/backoffice/billing/adjustments}（#535）：请求体
+     * {@code {accountId, projectId, delta, reason}} 逐字镜像 {@code BalanceAdjustCommand}，返回
+     * {@code ApiResponse<BackofficeActionView>}（动作回执六件）。操作者经框架自动带
+     * {@code X-User-Id/X-User-Name} 头（缺头落空 NULL——同赠送口）。目标不恰一 400 BILL_001
+     * （数字业务码 8001）、池不存在 404 BILL_022（8022）、调整额缺省/0 400 BILL_003（8003）、
+     * 原因缺失 400 BILL_005（8005）、原因超 500 字 400 BILL_006（8006——源码实有，swagger 端点
+     * 错误清单漏列）——均原样透传。</p>
+     *
+     * @param command 余额调整命令体（由应用层从北向命令映射而来——null 肢保真直通，合法性归 provider 写用例）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 BILL_001/003/005/006、404 BILL_022 等，不做映射）
+     */
+    public AiplatformBillingActionWireResponse adjustBalance(AiplatformBillingBalanceAdjustWireRequest command) {
+        String url = baseUrl + "/api/backoffice/billing/adjustments";
+        log.debug("AiplatformClient.adjustBalance: {}", url);
+        try {
+            ApiResponse<AiplatformBillingActionWireResponse> resp =
+                    openApiClient.post(url, command, BILLING_ACTION_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 扣减源调整（透传 aiplatform，账户运营域写口）——用户选错池的后台救济通道：覆盖既有选定＋
+     * 操作者留痕（计费态行源列＋动作行旧/新源快照）。源调整<strong>不动账</strong>：回执里流水/池/
+     * 余额三件 null。
+     *
+     * <p>对接 aiplatform {@code POST /api/backoffice/billing/projects/{projectId}/deduction-source}
+     * （#535）：请求体 {@code {source, accountId}} 逐字镜像 {@code ReselectSourceCommand}（source
+     * Integer code 1=账户余额 2=项目余额），返回 {@code ApiResponse<BackofficeActionView>}。
+     * {@code projectId} Long 路径参数直接拼入 URL（admin 不预检）。操作者经框架自动带
+     * {@code X-User-Id/X-User-Name} 头（缺头落空 NULL——同赠送口）。源码缺失/未知 400 BILL_024
+     * （数字业务码 8024）、选账户余额缺账户定格（所选账户 id）400 BILL_009（8009）——均原样透传。</p>
+     *
+     * @param projectId 项目寻址（admin 不预检）
+     * @param command   扣减源调整命令体（由应用层从北向命令映射而来，合法性归 provider 写用例）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 BILL_009/024 等，不做映射）
+     */
+    public AiplatformBillingActionWireResponse reselectDeductionSource(
+            Long projectId, AiplatformBillingReselectSourceWireRequest command) {
+        String url = baseUrl + "/api/backoffice/billing/projects/" + projectId + "/deduction-source";
+        log.debug("AiplatformClient.reselectDeductionSource: {}", url);
+        try {
+            ApiResponse<AiplatformBillingActionWireResponse> resp =
+                    openApiClient.post(url, command, BILLING_ACTION_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 计费运营参数调整（透传 aiplatform，账户运营域写口）——全局折算率等计费运营参数的值调整：
+     * 参数行 UPDATE 自带操作者留痕（bil_params 非 append-only——参数非流水）；调整只影响此后结算
+     * （扣减行带快照不漂移）。
+     *
+     * <p>对接 aiplatform {@code POST /api/backoffice/billing/params/{paramKey}}（#535）：请求体
+     * {@code {value}} 逐字镜像 {@code AdjustParamCommand}（value BigDecimal 出站 JSON 明文小数——
+     * WRITE_BIGDECIMAL_AS_PLAIN），返回 {@code ApiResponse<Void>}（data null——信封即回执，无回读面；
+     * 同模型配置删除口形制）。{@code paramKey} 字符串路径参数原样出站（admin 不预校验）。操作者
+     * 经框架自动带 {@code X-User-Id/X-User-Name} 头（缺头落空 NULL——同赠送口）。键不存在 404
+     * BILL_015（数字业务码 8015）、值非正 400 BILL_016（8016）——均原样透传。</p>
+     *
+     * @param paramKey 参数自然键（admin 不预检——未知键由 provider 判 404 BILL_015）
+     * @param command  调参命令体（由应用层从北向命令映射而来，合法性归 provider 聚合守卫）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 BILL_015、400 BILL_016 等，不做映射）
+     */
+    public void adjustParam(String paramKey, AiplatformBillingAdjustParamWireRequest command) {
+        String url = baseUrl + "/api/backoffice/billing/params/" + encode(paramKey);
+        log.debug("AiplatformClient.adjustParam: {}", url);
+        try {
+            openApiClient.post(url, command, BILLING_VOID_TYPEREF);
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 飞轮三个数统计（透传 aiplatform，飞轮域唯一读口）——只看趋势、不打分不设目标：每个项目
+     * 一行（修改轮数＝用户面版本 v2、v3……条数／没做对轮数——同一轮多条只算一轮／命中次数／
+     * 最近命中时间——从未命中 null／是否有命中——检索成功但 0 条与降级都算无命中）＋ summary
+     * 有命中／无命中两组项目数与两组平均（全量项目口径，不随分页变化；组内零项目平均值为 0）。
+     * 没有版本或没有提炼记录的项目返回 0；空数据返回零值，不报错。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/flywheel-stats}（#643）：返回
+     * {@code ApiResponse<BackofficeFlywheelStatsResponse>}——自定义分页对象（非 cartisan
+     * PageResponse，多 summary 段；total 为 primitive long——cartisan-web 对 Long/long 均注册
+     * ToStringSerializer，JSON string 出口）。行序服务端
+     * 定死＝项目 id 倒序（sort 参数不镜像——排序不开放）；page 1-based 直传零换算，provider
+     * clamp（page≥1、size∈[1,100] 默认 20）行为透传、本客户端不重复夹取。只读不写表。</p>
+     *
+     * @param page 页码，<strong>1-based</strong>（北向原样直传）
+     * @param size 每页大小
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 框架信封等，不做映射）
+     */
+    public AiplatformFlywheelStatsWireResponse getFlywheelStats(int page, int size) {
+        String url = baseUrl + "/api/backoffice/flywheel-stats?page=" + page + "&size=" + size;
+        log.debug("AiplatformClient.getFlywheelStats: {}", url);
+        try {
+            ApiResponse<AiplatformFlywheelStatsWireResponse> resp =
+                    openApiClient.get(url, FLYWHEEL_STATS_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 分页查询命中留痕清单（透传 aiplatform，知识观测域读口）——主智能体开场检索留痕：每次
+     * 检索一条（项目／时间／命中条目〔类别、来源项目展示名、标题、片段〕／是否降级），检索
+     * 成功但 0 条也记（hits 空、degraded=false）——「真没有」与「服务挂了」（degraded=true）
+     * 可区分。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/knowledge-retrievals}（#639）：返回
+     * {@code ApiResponse<PageResponse<BackofficeKnowledgeRetrievalResponse>>}（page 1-based、
+     * total JSON string——cartisan-web 全局 Long→ToStringSerializer）。两过滤维度可组合、均可
+     * 缺省（缺省＝全量；null 肢不出站）：projectId 精确（查无＝空清单 200）＋ from/to 检索
+     * 时间<strong>闭区间</strong>（含两端，Instant 出站 {@code Instant.toString()}——ISO-8601
+     * UTC 带 Z，provider {@code @RequestParam Instant} 同形解析）。排序服务端定死＝检索时间
+     * 倒序（id 倒序稳定——sort 参数不镜像）；page 1-based 直传零换算，provider clamp
+     * （page≥1、size∈[1,100] 默认 20）行为透传、本客户端不重复夹取。只读不写表。</p>
+     *
+     * @param filter wire 层过滤参数（由应用层从 {@code AiplatformKnowledgeRetrievalQuery} 映射而来）
+     * @param page   页码，<strong>1-based</strong>（北向原样直传）
+     * @param size   每页大小
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 框架信封等，不做映射）
+     */
+    public PageResponse<AiplatformKnowledgeRetrievalWireResponse> listKnowledgeRetrievals(
+            AiplatformKnowledgeRetrievalListWireRequest filter, int page, int size) {
+        StringBuilder url = new StringBuilder(baseUrl)
+                .append("/api/backoffice/knowledge-retrievals?page=").append(page)
+                .append("&size=").append(size);
+        appendParam(url, "projectId", filter.projectId());
+        appendParam(url, "from", filter.from());
+        appendParam(url, "to", filter.to());
+        log.debug("AiplatformClient.listKnowledgeRetrievals: {}", url);
+        try {
+            ApiResponse<PageResponse<AiplatformKnowledgeRetrievalWireResponse>> resp =
+                    openApiClient.get(url.toString(), KNOWLEDGE_RETRIEVAL_PAGE_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 向量服务健康探活（透传 aiplatform，知识观测域读口，当次结果）——探活本机向量小服务
+     * （走服务已有健康路径、短超时），返回 available 可用／不可用、checkedAt 检查时间、
+     * elapsedMs 耗时（primitive long——cartisan-web 对 Long/long 均注册 ToStringSerializer，
+     * JSON string 出口）。探活失败只报不可用
+     * （available=false 照常 200），不影响检索或入库。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/knowledge-health}（#639）：返回
+     * {@code ApiResponse<BackofficeVectorHealthResponse>}；无查询参数。只读。</p>
+     *
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 框架信封等，不做映射）
+     */
+    public AiplatformVectorHealthWireResponse getVectorHealth() {
+        String url = baseUrl + "/api/backoffice/knowledge-health";
+        log.debug("AiplatformClient.getVectorHealth: {}", url);
+        try {
+            ApiResponse<AiplatformVectorHealthWireResponse> resp =
+                    openApiClient.get(url, VECTOR_HEALTH_TYPEREF);
             return resp.data();
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);

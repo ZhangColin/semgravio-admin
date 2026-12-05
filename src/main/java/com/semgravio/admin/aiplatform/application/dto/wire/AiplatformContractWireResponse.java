@@ -4,13 +4,15 @@ import java.time.LocalDateTime;
 
 /**
  * aiplatform 合同全字段（用户面预览卡＋后台承接共用同构）的 wire 镜像——与 aiplatform
- * {@code ContractResponse}（#336 已冻结）字段同构、字段序一致（23 字段）。详情内嵌
- * {@code contract} 段与创建重建回执共用本镜像。
+ * {@code ContractResponse}（#336 已冻结；#629 增 confirmedVersionNo）字段同构、字段序一致
+ * （24 字段）。详情内嵌 {@code contract} 段与七写口回执（创建重建/推进/失败/撤回/作废/签署
+ * 标记/草稿重录）共用本镜像。
  *
  * <p>类型口径：{@code status} Integer code（六态）+ {@code statusName}；{@code needsUpdate}
  * boolean（「需更新」派生标志——草稿态且冻结集与订单现值不一致，非草稿恒 false）；
  * {@code version} primitive int；{@code amount} Long（分，JSON string）；
- * {@code prdVersionNo}/{@code demoVersionNo} Integer（#335/#15 冻结集双版本引用）；
+ * 版本引用三肢 {@code prdVersionNo}/{@code demoVersionNo}/{@code confirmedVersionNo} Integer
+ * （#335/#15 冻结集双版本引用＋#629 收敛后的单版本号）；
  * 双方签署位 boolean + 落签时点（未签 null）。四个后台录入预览字段
  * （partyA/partyB/projectScope/paymentPlan）未录入 null 在场。</p>
  *
@@ -66,11 +68,14 @@ public record AiplatformContractWireResponse(
         /** 币种（v1 恒 CNY） */
         String currency,
 
-        /** PRD 确认版本号（下单冻结集冗余） */
+        /** PRD 确认版本号（下单冻结集冗余；#629 起新合同 null——历史合同照读） */
         Integer prdVersionNo,
 
-        /** Demo 确认版本号引用（下单冻结集） */
+        /** Demo 确认版本号引用（下单冻结集；#629 起新合同 null——历史合同照读） */
         Integer demoVersionNo,
+
+        /** 已确认用户面版本号（#629：旧两套版本引用收敛为一个——新合同冻结此值；遗留合同 null） */
+        Integer confirmedVersionNo,
 
         /** 甲方签署位（未签/已签——不自动迁移状态，推进归 advance 显式动作） */
         boolean partyASigned,

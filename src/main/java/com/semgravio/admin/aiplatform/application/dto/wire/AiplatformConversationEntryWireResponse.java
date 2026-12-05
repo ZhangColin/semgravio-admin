@@ -10,17 +10,19 @@ import java.util.Map;
  * 过程明细（解说段/动作卡流水）不在其中。
  *
  * <p>{@code kind} 为 <strong>Integer code</strong>（1=用户发言 2=智能体回复 3=问答卡 4=问答作答
- * 5=收尾卡 6=平台轻引导 7=报价卡）+ {@code kindName} 中文名随行（aiplatform#186 已落——2026-09-15 对照
+ * 5=收尾卡 6=平台轻引导 7=报价卡 8=失败留账）+ {@code kindName} 中文名随行（aiplatform#186 已落——2026-09-15 对照
  * provider 源码 f01d984 核实：backoffice 出口已配 *Name，BFF 透传 provider 值、不做本地映射；
  * 2026-09-23 对照 provider 800ad9e（#203 报价感知）补 {@code quote} 载荷肢）。
- * {@code sessionSource}/{@code sessionSourceName} 会话来源对（2026-10-08 对照 provider #298 补——
- * 2=设计会话〔每设计物一个独立会话流〕；判据＝收尾卡携 {@code drafts} 稿清单〔首产/改稿/定稿收尾卡〕；
- * null＝主会话缺省——含作用域改稿发言〔无结构标记不标注〕；设计会话完整稿本在智能体会话存储
- * 〔与主会话存储不同构的降级口径〕；用户面前端可忽略此字段）。provider 读口按结构标记推导
- * （设计收尾卡 ⇔ 2），null 是缺省态非标识值位——照透不臆造默认值。
- * {@code question}/{@code closing}/{@code quote} 为事件载荷 JSON 原样（{@code Map} 逐字透传、
- * BFF 不解读）；{@code closing} 是版本详情锚定的权威事实（#88 同载荷）；{@code quote} 为
- * 报价卡载荷（仅事件＋订单引用，不含金额——视镜语义，aiplatform ADR-0017）。</p>
+ * {@code questionOrdinal}（#140，2026-12-01 对照运行实例 swagger——对接 aiplatform #660 第 2 节①）
+ * ＝「第 N 问」序号：kind=3 问答卡携带（缺口首次出现序 1..k，同缺口重派复用旧号、挂起卡也占号；
+ * provider 读口按对话史重算，服务端单源），其余 kind 为 null（provider 出口显式 null）。Integer 装箱
+ * 保真，BFF 不复算不臆造。设计线退役后 {@code sessionSource}/{@code sessionSourceName} 会话来源对
+ * <strong>已删</strong>（aiplatform #611）。
+ * {@code question}/{@code closing}/{@code quote}/{@code failure} 为事件载荷 JSON 原样（{@code Map}
+ * 逐字透传、BFF 不解读）；{@code closing} 是版本详情锚定的权威事实（#88 同载荷）；{@code quote} 为
+ * 报价卡载荷（仅事件＋订单引用，不含金额——视镜语义，aiplatform ADR-0017）；{@code failure} 为
+ * 失败面载荷（kind=8 失败留账携带，aiplatform #418——2026-12-02 对照运行实例 swagger 补镜：
+ * provider 基线实有而本仓漏镜的一肢，#146 终检裁决补，纯字段零新端点零新码）。</p>
  *
  * @since 0.1.0
  */
@@ -29,22 +31,11 @@ public record AiplatformConversationEntryWireResponse(
         /** 条目标识（Long；provider Long→JSON string 出口，反序列化回 Long） */
         Long id,
 
-        /** 条目类型（1=用户发言 2=智能体回复 3=问答卡 4=问答作答 5=收尾卡 6=平台轻引导 7=报价卡） */
+        /** 条目类型（1=用户发言 2=智能体回复 3=问答卡 4=问答作答 5=收尾卡 6=平台轻引导 7=报价卡 8=失败留账） */
         Integer kind,
 
         /** 条目类型中文名（provider 出口提供，aiplatform#186） */
         String kindName,
-
-        /**
-         * 会话来源标识（provider #298）：2=设计会话（每设计物一个——判据＝收尾卡携 drafts 稿清单：
-         * 首产/改稿/定稿收尾卡）、null=主会话缺省（作用域改稿发言无结构标记不标注、设计会话
-         * 完整稿本在智能体会话存储——存储不同构降级口径）。后台对话史按来源分组或标注；
-         * 用户面前端可忽略。
-         */
-        Integer sessionSource,
-
-        /** 会话来源中文名（provider 出口提供，sessionSource=null 时同 null） */
-        String sessionSourceName,
 
         /** 锚定编码 run（用户发言/收尾卡等无 run 语境为 null） */
         String runId,
@@ -55,6 +46,9 @@ public record AiplatformConversationEntryWireResponse(
         /** 问答卡载荷原样（question-raised 事件；answered=false 即挂起待答；非问答卡为 null） */
         Map<String, Object> question,
 
+        /** 「第 N 问」序号（kind=3 携带；其余 kind 为 null——provider 出口显式 null 照透） */
+        Integer questionOrdinal,
+
         /** 收尾卡载荷原样（run-finish 收口扩载，#88 同载荷；非收尾卡为 null） */
         Map<String, Object> closing,
 
@@ -63,6 +57,9 @@ public record AiplatformConversationEntryWireResponse(
 
         /** 报价卡载荷原样（仅事件＋订单引用，不含金额——视镜语义 ADR-0017；非报价卡为 null） */
         Map<String, Object> quote,
+
+        /** 失败面载荷原样（kind=8 失败留账携带——与 run-failed SSE 扩载同载荷；非失败留账为 null） */
+        Map<String, Object> failure,
 
         /** 问答卡是否已作答（非问答卡恒 false） */
         boolean answered,

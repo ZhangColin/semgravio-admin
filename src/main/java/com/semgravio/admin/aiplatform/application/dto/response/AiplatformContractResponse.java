@@ -6,12 +6,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * AI 平台合同全字段——北向出口，逐字镜像 aiplatform {@code ContractResponse}
- * （#336：用户面合同预览卡＋后台承接口共用同构 DTO），无增删字段、无换型
- * （spec #102 忠实透传）。详情 {@code contract} 段与创建重建回执共用。
+ * （#336：用户面合同预览卡＋后台承接口共用同构 DTO；#629 增 confirmedVersionNo），无增删
+ * 字段、无换型（spec #102 忠实透传）。详情 {@code contract} 段与七写口回执（创建重建/推进/
+ * 失败/撤回/作废/签署标记/草稿重录）共用。
  *
  * <p>类型口径：{@code status} Integer code（六态）+ {@code statusName} 中文名（前端直读
  * *Name）；{@code needsUpdate} boolean；{@code version} int；{@code amount} Long（分）；
- * 双版本引用 Integer；双方签署位 boolean＋落签时点（未签 null）。</p>
+ * 版本引用三肢 Integer；双方签署位 boolean＋落签时点（未签 null）。</p>
  *
  * @since 0.1.0
  */
@@ -76,11 +77,23 @@ public record AiplatformContractResponse(
         /** 币种（v1 恒 CNY） */
         String currency,
 
-        /** PRD 确认版本号（下单冻结集冗余） */
+        /** PRD 确认版本号（下单冻结集冗余；#629 起新合同 null——历史合同照读） */
+        @Schema(description = "PRD 确认版本号（下单冻结集冗余；#629 起新合同 null——历史合同照读）",
+                example = "3")
         Integer prdVersionNo,
 
-        /** Demo 确认版本号引用（下单冻结集） */
+        /** Demo 确认版本号引用（下单冻结集；#629 起新合同 null——历史合同照读） */
+        @Schema(description = "Demo 确认版本号引用（下单冻结集；#629 起新合同 null——历史合同照读）",
+                example = "2")
         Integer demoVersionNo,
+
+        /**
+         * 已确认用户面版本号（#629：旧的两套版本引用收敛为一个——新合同冻结此值，
+         * 遗留合同 null）。
+         */
+        @Schema(description = "已确认用户面版本号（#629：旧的两套版本引用收敛为一个；遗留合同 null）",
+                example = "4")
+        Integer confirmedVersionNo,
 
         /** 甲方签署位（未签/已签——签署标记落位不自动迁移状态，「签署完成」由推进显式达成） */
         boolean partyASigned,

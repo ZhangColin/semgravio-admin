@@ -31,24 +31,26 @@ import com.cartisan.web.response.PageResponse;
  *       scanFindings＋终态留痕四件；三键回执共形＝详情单对象（激活/拒绝回终态、改标签回
  *       现值——与 GET 详情同形）。</li>
  *   <li>行字段：{@code id} String（TSID 十进制串）；{@code kind} 类别稳定键（CASE/MODULE/
- *       RULE）；血统三件 projectId/runId/slot；{@code scanVerdict} SAFE/CAUTION 字符串透传；
- *       {@code inflightSlot} 在途序号 1-3 Integer；{@code status} Integer code（1=在途
- *       2=已激活 3=已拒绝）＋{@code statusName} 中文名随行；{@code createdAt} LocalDateTime
- *       （无 Z 后缀）；{@code payload}/{@code scanFindings} untyped Map/List 透传（一期恒
- *       空面/逐条 patternId-severity-category-file-line-matchText-description）。</li>
+ *       RULE）；血统三件 projectId/runId/slot（槽位 main/executor/refinement）；来源回溯
+ *       四件 sourceProjectName/sourceVersionNo/sourceCommitHash/sourceSentence（Integer
+ *       版本号＋三 String；存量行 null——aiplatform #641 加列无回填，issue #142 对接
+ *       aiplatform #660 第 2 节⑦）；{@code scanVerdict} SAFE/CAUTION 字符串透传；
+ *       {@code status} Integer code（1=在途 2=已激活 3=已拒绝）＋{@code statusName} 中文名
+ *       随行；{@code createdAt} LocalDateTime（无 Z 后缀）；{@code payload}/
+ *       {@code scanFindings} untyped Map/List 透传（一期恒空面/逐条 patternId-severity-
+ *       category-file-line-matchText-description）。</li>
  *   <li>队列三过滤可组合、均可缺省（null 出站省略）：projectId <strong>宽松</strong>（畸形值
  *       provider {@code Tsid.parseOrNull} 归 null 即缺省不过滤——与 kind 非法即 400 有意
  *       不同，admin 原样透传不代判）、kind 类别单选（非法 400 KNW_011 带合法取值表）、
  *       status 状态单选 Integer code（未知 code 骑 provider 框架 400 带合法取值表）；排序
- *       服务端定死＝自荐时间倒序（id 倒序稳定）；page 1-based 直传，provider clamp 行为
+ *       服务端定死＝创建时间倒序（id 倒序稳定）；page 1-based 直传，provider clamp 行为
  *       透传。</li>
  *   <li>激活<strong>无请求体</strong>（{@code post(url, null, …)} 发空 body）；拒绝/改标签
  *       单字段命令体可选绑定不前置拦截（缺 body 由 provider 裁决同码）。</li>
  *   <li>错误透传（数字业务码＝KNW 域码 2×1000＋序号）：KNW_006→2006（400，操作者不能为空
  *       ——缺 X-User-Id/X-User-Name 出站头必被拦，标注动作必留痕）、KNW_008→2008（404，
  *       沉淀草稿不存在——含畸形 id）、KNW_009→2009（409，已审结重按——三键一律要求在途）、
- *       KNW_010→2010（400，拒绝理由空白）、KNW_011→2011（400，类别非法）、KNW_012→2012
- *       （409，目标类别在途满 3）。</li>
+ *       KNW_010→2010（400，拒绝理由空白）、KNW_011→2011（400，类别非法）。</li>
  * </ul>
  *
  * <p>本测试 <strong>不</strong> mock {@code AiplatformClient}（方法边界 mock 会绕过 wire
@@ -59,18 +61,21 @@ import com.cartisan.web.response.PageResponse;
  */
 class AiplatformSedimentDraftClientContractTest {
 
-    /** 标注队列首行（在途待审代表面）：inflightSlot=1、status=1、终态留痕不在清单行。 */
+    /** 标注队列首行（在途待审代表面）：事后提炼新行——来源回溯四件俱全、status=1，终态留痕不在清单行。 */
     private static final String QUEUE_ROW_PENDING = """
             {
               "id": "3853000001111111",
               "kind": "CASE",
               "title": "排课冲突处理案例",
               "summary": "两名教师同时段占用同一教室的冲突调解流程",
-              "slot": "executor",
+              "slot": "refinement",
               "projectId": "3829492007654321",
               "runId": "run-7c31ab",
+              "sourceProjectName": "校园排课系统",
+              "sourceVersionNo": 3,
+              "sourceCommitHash": "a3f9c1d7e5b2",
+              "sourceSentence": "两位老师同时段排课时要能提示冲突并给出调课建议",
               "scanVerdict": "SAFE",
-              "inflightSlot": 1,
               "status": 1,
               "statusName": "在途",
               "createdAt": "2026-11-10T09:15:30"
@@ -79,8 +84,9 @@ class AiplatformSedimentDraftClientContractTest {
 
     /**
      * aiplatform GET /api/backoffice/sediment-drafts 的真实成功响应形状（信封＋PageResponse）：
-     * 自荐时间倒序两行——首行在途（SAFE），次行已激活终态（终态留档可查：队列缺省含终态行
-     * ——待办视角须显式 status=1；inflightSlot=2 代表跨类别占位）。total 为 JSON string。
+     * 创建时间倒序两行——首行在途（SAFE，事后提炼新行），次行已激活终态（终态留档可查：队列
+     * 缺省含终态行——待办视角须显式 status=1；加列前存量行：来源回溯四列 V93 加列
+     * 时无回填，全 null 如实出）。total 为 JSON string。
      */
     private static final String QUEUE_PAGE_ENVELOPE = """
             {
@@ -97,8 +103,11 @@ class AiplatformSedimentDraftClientContractTest {
                     "slot": "main",
                     "projectId": "3829492005555444",
                     "runId": "run-9f22e1",
+                    "sourceProjectName": null,
+                    "sourceVersionNo": null,
+                    "sourceCommitHash": null,
+                    "sourceSentence": null,
                     "scanVerdict": "CAUTION",
-                    "inflightSlot": 2,
                     "status": 2,
                     "statusName": "已激活",
                     "createdAt": "2026-11-08T14:00:00"
@@ -115,8 +124,9 @@ class AiplatformSedimentDraftClientContractTest {
 
     /**
      * aiplatform GET /api/backoffice/sediment-drafts/{id} 的真实成功响应形状（在途代表面）：
-     * 队列行同形字段＋正文全文＋payload（一期恒空面）＋scanFindings 逐条留档（line 为数字
-     * ——untyped Object 绑定混合类型在场）＋终态留痕四字段在途恒 null（如实绑定）。
+     * 队列行同形字段（含来源回溯四件）＋正文全文＋payload（一期恒空面）＋scanFindings 逐条
+     * 留档（line 为数字——untyped Object 绑定混合类型在场）＋终态留痕四字段在途恒 null
+     * （如实绑定）。
      */
     private static final String DETAIL_PENDING_ENVELOPE = """
             {
@@ -127,11 +137,14 @@ class AiplatformSedimentDraftClientContractTest {
                 "kind": "CASE",
                 "title": "排课冲突处理案例",
                 "summary": "两名教师同时段占用同一教室的冲突调解流程",
-                "slot": "executor",
+                "slot": "refinement",
                 "projectId": "3829492007654321",
                 "runId": "run-7c31ab",
+                "sourceProjectName": "校园排课系统",
+                "sourceVersionNo": 3,
+                "sourceCommitHash": "a3f9c1d7e5b2",
+                "sourceSentence": "两位老师同时段排课时要能提示冲突并给出调课建议",
                 "scanVerdict": "SAFE",
-                "inflightSlot": 1,
                 "status": 1,
                 "statusName": "在途",
                 "createdAt": "2026-11-10T09:15:30",
@@ -161,7 +174,7 @@ class AiplatformSedimentDraftClientContractTest {
     /**
      * aiplatform POST /api/backoffice/sediment-drafts/{id}/reject 的真实成功响应形状（终态
      * 代表面——三键回执共形＝详情）：已拒绝终态、留痕四字段回填直读（操作者/时刻/理由随行
-     * 留档）、inflightSlot 已释放为 null。
+     * 留档）、来源回溯四件随行带到。
      */
     private static final String REJECT_TERMINAL_ENVELOPE = """
             {
@@ -172,11 +185,14 @@ class AiplatformSedimentDraftClientContractTest {
                 "kind": "CASE",
                 "title": "排课冲突处理案例",
                 "summary": "两名教师同时段占用同一教室的冲突调解流程",
-                "slot": "executor",
+                "slot": "refinement",
                 "projectId": "3829492007654321",
                 "runId": "run-7c31ab",
+                "sourceProjectName": "校园排课系统",
+                "sourceVersionNo": 3,
+                "sourceCommitHash": "a3f9c1d7e5b2",
+                "sourceSentence": "两位老师同时段排课时要能提示冲突并给出调课建议",
                 "scanVerdict": "SAFE",
-                "inflightSlot": null,
                 "status": 3,
                 "statusName": "已拒绝",
                 "createdAt": "2026-11-10T09:15:30",
@@ -250,17 +266,6 @@ class AiplatformSedimentDraftClientContractTest {
             }
             """;
 
-    /** 目标类别在途满 3：HTTP 409＋信封 code=2012（KNW_012）。 */
-    private static final String KNW_012_ERROR_ENVELOPE = """
-            {
-              "code": 2012,
-              "message": "目标类别在途草稿已满 3 条——先审结该类别在途草稿再改标签",
-              "data": null,
-              "requestId": "req-ks12p",
-              "errors": null
-            }
-            """;
-
     // ========== 队列（三过滤透传＋1-based 分页）==========
 
     @Test
@@ -308,29 +313,37 @@ class AiplatformSedimentDraftClientContractTest {
         assertThat(page.page()).isEqualTo(1);
         assertThat(page.size()).isEqualTo(20);
 
-        // 首行（最近自荐·在途待审）：kind 类别稳定键＋血统三件＋扫描判定 SAFE＋在途序号
-        // inflightSlot 1-3（每项目每 kind 上限 3 的结构性承载）＋status Integer code＋
-        // statusName 中文名随行＋createdAt LocalDateTime（无 Z）
+        // 首行（最近创建·在途待审，事后提炼新行）：kind 类别稳定键＋血统三件＋来源回溯四件
+        // （项目名快照 String／版本号 Integer／提交哈希／原句——原样透传不解析）＋扫描判定
+        // SAFE＋status Integer code＋statusName 中文名随行＋createdAt LocalDateTime（无 Z）
         var pending = page.items().get(0);
         assertThat(pending.id()).isEqualTo(DRAFT_ID);
         assertThat(pending.kind()).isEqualTo("CASE");
         assertThat(pending.title()).isEqualTo("排课冲突处理案例");
         assertThat(pending.summary()).isEqualTo("两名教师同时段占用同一教室的冲突调解流程");
-        assertThat(pending.slot()).isEqualTo("executor");
+        assertThat(pending.slot()).isEqualTo("refinement");
         assertThat(pending.projectId()).isEqualTo("3829492007654321");
         assertThat(pending.runId()).isEqualTo("run-7c31ab");
+        assertThat(pending.sourceProjectName()).isEqualTo("校园排课系统");
+        assertThat(pending.sourceVersionNo()).isEqualTo(3);
+        assertThat(pending.sourceCommitHash()).isEqualTo("a3f9c1d7e5b2");
+        assertThat(pending.sourceSentence()).isEqualTo("两位老师同时段排课时要能提示冲突并给出调课建议");
         assertThat(pending.scanVerdict()).isEqualTo("SAFE");
-        assertThat(pending.inflightSlot()).isEqualTo(1);
         assertThat(pending.status()).isEqualTo(1);
         assertThat(pending.statusName()).isEqualTo("在途");
         assertThat(pending.createdAt()).isEqualTo(LocalDateTime.of(2026, 11, 10, 9, 15, 30));
 
-        // 次行（终态行代表面）：队列缺省含终态行——status=2 已激活照常绑定（终态留档可查）
+        // 次行（终态行代表面，加列前存量行）：队列缺省含终态行——status=2 已激活照常
+        // 绑定（终态留档可查）；来源回溯四件存量 null 如实透传（版本号 Integer 装箱不臆造 0）
         var activated = page.items().get(1);
         assertThat(activated.id()).isEqualTo("3853000002222222");
         assertThat(activated.kind()).isEqualTo("RULE");
+        assertThat(activated.slot()).isEqualTo("main");
+        assertThat(activated.sourceProjectName()).isNull();
+        assertThat(activated.sourceVersionNo()).isNull();
+        assertThat(activated.sourceCommitHash()).isNull();
+        assertThat(activated.sourceSentence()).isNull();
         assertThat(activated.scanVerdict()).isEqualTo("CAUTION");
-        assertThat(activated.inflightSlot()).isEqualTo(2);
         assertThat(activated.status()).isEqualTo(2);
         assertThat(activated.statusName()).isEqualTo("已激活");
     }
@@ -361,6 +374,12 @@ class AiplatformSedimentDraftClientContractTest {
         assertThat(detail.kind()).isEqualTo("CASE");
         assertThat(detail.status()).isEqualTo(1);
         assertThat(detail.statusName()).isEqualTo("在途");
+        // 来源回溯四件与清单行同形随行＋槽位第三把 refinement（候选经验提炼）字符串透传
+        assertThat(detail.slot()).isEqualTo("refinement");
+        assertThat(detail.sourceProjectName()).isEqualTo("校园排课系统");
+        assertThat(detail.sourceVersionNo()).isEqualTo(3);
+        assertThat(detail.sourceCommitHash()).isEqualTo("a3f9c1d7e5b2");
+        assertThat(detail.sourceSentence()).isEqualTo("两位老师同时段排课时要能提示冲突并给出调课建议");
         assertThat(detail.content()).startsWith("# 排课冲突处理");
         assertThat(detail.content()).contains("\n\n## 调解流程\n\n1. 查双方可调剂时段");
         // payload 一期恒空面（untyped Map 逐字透传不做形状断言）
@@ -381,18 +400,24 @@ class AiplatformSedimentDraftClientContractTest {
     // ========== 三键（激活无体／拒绝 reason／改标签 kind）==========
 
     @Test
-    void given_draftId_when_activate_then_wireUrlMirrorsProviderAndNoBody() {
+    void given_draftId_when_activate_then_wireUrlMirrorsProviderNoBodyAndReceiptBound() {
         String[] wireUrl = new String[1];
         String[] wireBody = new String[1];
         var appService = AiplatformWireTestSupport.sedimentDraftAppServiceWithStubTransport(
                 DETAIL_PENDING_ENVELOPE, wireUrl, wireBody);
 
-        appService.activate(DRAFT_ID);
+        AiplatformSedimentDraftDetailResponse receipt = appService.activate(DRAFT_ID);
 
         assertThat(wireUrl[0]).isEqualTo(
                 "http://stub-aiplatform/api/backoffice/sediment-drafts/" + DRAFT_ID + "/activate");
         // 无请求体（provider 端只读路径参数——同技能草稿晋升先例）
         assertThat(wireBody[0]).isNull();
+        // 回执＝详情同形：来源回溯四件随行带到（激活不改稿不动血统——回执即留档形状直读）
+        assertThat(receipt.slot()).isEqualTo("refinement");
+        assertThat(receipt.sourceProjectName()).isEqualTo("校园排课系统");
+        assertThat(receipt.sourceVersionNo()).isEqualTo(3);
+        assertThat(receipt.sourceCommitHash()).isEqualTo("a3f9c1d7e5b2");
+        assertThat(receipt.sourceSentence()).isEqualTo("两位老师同时段排课时要能提示冲突并给出调课建议");
     }
 
     @Test
@@ -411,30 +436,41 @@ class AiplatformSedimentDraftClientContractTest {
         assertThat(wireBody[0])
                 .isEqualTo("{\"reason\":\"与已激活知识「排课冲突案例」内容重叠，无增量价值\"}");
         // 回执＝终态详情：status=3 已拒绝、留痕四字段回填直读（操作者/时刻/理由随行留档）、
-        // 在途名额已释放（inflightSlot null）
+        // 来源回溯四件随行带到（三键回执与 GET 详情同形）
         assertThat(receipt.status()).isEqualTo(3);
         assertThat(receipt.statusName()).isEqualTo("已拒绝");
+        assertThat(receipt.slot()).isEqualTo("refinement");
+        assertThat(receipt.sourceProjectName()).isEqualTo("校园排课系统");
+        assertThat(receipt.sourceVersionNo()).isEqualTo(3);
+        assertThat(receipt.sourceCommitHash()).isEqualTo("a3f9c1d7e5b2");
+        assertThat(receipt.sourceSentence()).isEqualTo("两位老师同时段排课时要能提示冲突并给出调课建议");
         assertThat(receipt.operatorId()).isEqualTo("3829492001234567");
         assertThat(receipt.operatorName()).isEqualTo("数据标注运营");
         assertThat(receipt.reviewedAt()).isEqualTo(LocalDateTime.of(2026, 11, 12, 10, 30, 0));
         assertThat(receipt.rejectReason()).isEqualTo("与已激活知识「排课冲突案例」内容重叠，无增量价值");
-        assertThat(receipt.inflightSlot()).isNull();
         assertThat(receipt.scanFindings()).isEmpty();
     }
 
     @Test
-    void given_relabelCommand_when_relabel_then_wireBodyMirrorsProvider() {
+    void given_relabelCommand_when_relabel_then_wireBodyMirrorsProviderAndReceiptBound() {
         String[] wireUrl = new String[1];
         String[] wireBody = new String[1];
         var appService = AiplatformWireTestSupport.sedimentDraftAppServiceWithStubTransport(
                 DETAIL_PENDING_ENVELOPE, wireUrl, wireBody);
 
-        appService.relabel(DRAFT_ID, new AiplatformSedimentDraftRelabelCommand("MODULE"));
+        AiplatformSedimentDraftDetailResponse receipt = appService.relabel(
+                DRAFT_ID, new AiplatformSedimentDraftRelabelCommand("MODULE"));
 
         assertThat(wireUrl[0]).isEqualTo(
                 "http://stub-aiplatform/api/backoffice/sediment-drafts/" + DRAFT_ID + "/relabel");
         // 命令体逐字镜像：单字段 {kind}（非法取值由 provider 裁决 400 KNW_011——admin 不预校验）
         assertThat(wireBody[0]).isEqualTo("{\"kind\":\"MODULE\"}");
+        // 回执＝详情同形：来源回溯四件随行带到（改标签只调整类别——血统与来源回溯不动）
+        assertThat(receipt.slot()).isEqualTo("refinement");
+        assertThat(receipt.sourceProjectName()).isEqualTo("校园排课系统");
+        assertThat(receipt.sourceVersionNo()).isEqualTo(3);
+        assertThat(receipt.sourceCommitHash()).isEqualTo("a3f9c1d7e5b2");
+        assertThat(receipt.sourceSentence()).isEqualTo("两位老师同时段排课时要能提示冲突并给出调课建议");
     }
 
     @Test
@@ -539,25 +575,6 @@ class AiplatformSedimentDraftClientContractTest {
                     assertThat(upstream.envelopeCode()).isEqualTo(2011);
                     assertThat(upstream.getMessage())
                             .isEqualTo("沉淀物类别非法，合法取值：CASE（需求案例）/MODULE（功能模块）/RULE（业务规则）");
-                });
-    }
-
-    @Test
-    void given_knw012ErrorEnvelope_when_relabelTargetKindFull_then_passThroughWithoutMapping() {
-        var appService = AiplatformWireTestSupport.sedimentDraftAppServiceWithErrorTransport(
-                409, KNW_012_ERROR_ENVELOPE, new String[1]);
-
-        // 目标类别在途满 3（改标签跨类别占目标类别在途名额——结构性约束跨类别生效）：
-        // HTTP 409＋数字业务码 2012
-        assertThatThrownBy(() -> appService.relabel(DRAFT_ID,
-                new AiplatformSedimentDraftRelabelCommand("MODULE")))
-                .isInstanceOf(AiplatformUpstreamException.class)
-                .satisfies(e -> {
-                    var upstream = (AiplatformUpstreamException) e;
-                    assertThat(upstream.httpStatus()).isEqualTo(409);
-                    assertThat(upstream.envelopeCode()).isEqualTo(2012);
-                    assertThat(upstream.getMessage())
-                            .isEqualTo("目标类别在途草稿已满 3 条——先审结该类别在途草稿再改标签");
                 });
     }
 }

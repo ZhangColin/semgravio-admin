@@ -33,7 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
  * （未审核草稿不参与任何检索）；三键终态语义照技能草稿审核先例（ADR-0022）：CAS、
  * 已审结拒、拒绝理由必填、操作者必留痕。错误经 {@code AiplatformUpstreamErrorAdvice}
  * 原样透传（KNW 域码 2×1000＋序号：KNW_006→2006、KNW_008→2008、KNW_009→2009、
- * KNW_010→2010、KNW_011→2011、KNW_012→2012）。</p>
+ * KNW_010→2010、KNW_011→2011）。</p>
  *
  * <p>权限码四枚（照 skill-draft 三码先例——连字符子域、每写操作一码）：读
  * {@code sediment-draft:read} 一码挂队列/详情两读端点（读写不串）；写码
@@ -68,19 +68,19 @@ public class AiplatformSedimentDraftController {
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "标注队列（按项目/类别/状态过滤，分页）——透传 aiplatform",
-            description = "「数据标注」人审队列（#464）：采集层自荐的沉淀草稿，三过滤"
-                    + "维度可组合、均可缺省（缺省＝全量<strong>含终态行</strong>——终态"
+            description = "「数据标注」人审队列（#464）：事后提炼产出的候选沉淀草稿，"
+                    + "三过滤维度可组合、均可缺省（缺省＝全量<strong>含终态行</strong>——终态"
                     + "留档可查；待办视角须显式 status=1）：① projectId 来源项目 id 精确"
                     + "（<strong>宽松口径</strong>：畸形值＝provider 缺省不过滤返回全量，"
                     + "与 kind 非法即 400 有意不同）；② kind 类别单选（CASE/MODULE/RULE，"
                     + "大小写不敏感——非法 400 KNW_011＝数字业务码 2011 带合法取值表）；"
                     + "③ status 状态单选 Integer code（1=在途 2=已激活 3=已拒绝；非整数"
                     + "在本服务绑定层 404 框架类型不匹配口径；合法整数但未知 code 由 "
-                    + "provider 绑定层骑框架 400 带合法取值表）。排序服务端定死＝自荐时间"
-                    + "倒序（id 倒序稳定）。行字段：类别/标题/摘要＋血统三件（来源项目/"
-                    + "run/槽位）＋扫描判定（SAFE/CAUTION——DANGEROUS 写入口已拒收不落库）"
-                    + "＋在途序号 inflightSlot 1-3（每项目每 kind 在途上限 3 的结构性承载"
-                    + "——队列拥挤度可视化锚）＋状态＋自荐时刻；正文与扫描 findings 在详情。"
+                    + "provider 绑定层骑框架 400 带合法取值表）。排序服务端定死＝创建时间"
+                    + "倒序（id 倒序稳定）。行字段：类别/标题/摘要＋来源回溯四件（来源项目名"
+                    + "快照/版本号/提交哈希/原句——存量行 null 如实）＋血统三件（来源项目/run/"
+                    + "槽位）＋扫描判定（SAFE/CAUTION——DANGEROUS 写入口已拒收不落库）＋状态"
+                    + "＋创建时刻；正文与扫描 findings 在详情。"
                     + "page 1 基（缺省 1）、size 缺省 20（provider 上界 100），clamp 由 "
                     + "provider 执行、回显 provider 回报值。")
     public ApiResponse<PageResponse<AiplatformSedimentDraftSummaryResponse>> queue(
@@ -102,7 +102,8 @@ public class AiplatformSedimentDraftController {
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "标注详情（正文＋载荷＋扫描回执＋终态留痕，审核面）——透传 aiplatform",
-            description = "草稿全文按数据标注口径判读（#464）：队列行同形字段＋正文全文"
+            description = "草稿全文按数据标注口径判读（#464）：队列行同形字段（含来源回溯四件）"
+                    + "＋正文全文"
                     + "（激活<strong>原样升格不改稿</strong>——审核面所见即入库内容）＋"
                     + "载荷 payload（一期恒空面；kind 开放生长面，untyped 逐字透传不做"
                     + "形状断言）＋扫描 findings 逐条留档（patternId/severity/category/"
@@ -128,7 +129,7 @@ public class AiplatformSedimentDraftController {
     @Operation(summary = "激活草稿（人审采纳，原样升格不改稿）——透传 aiplatform",
             description = "「数据标注」三键之一（#464）：在途翻已激活＋操作者留痕"
                     + "（CAS——并发审结零行命中 409 KNW_009＝数字业务码 2009）。激活即"
-                    + "出标注队列、释放在途名额，并升格 knw_materials（kind 随草稿、正文"
+                    + "出标注队列，并升格 knw_materials（kind 随草稿、正文"
                     + "段落级分块入库、与来源项目脱钩成孤儿沉淀）。<strong>语义陷阱</strong>："
                     + "「已激活」≠「已入库」——升格落地前素材检索不命中已激活沉淀，标注面"
                     + "文案不得暗示「激活即可被检索」。草稿须在途（已审结 409 KNW_009——"
@@ -164,7 +165,7 @@ public class AiplatformSedimentDraftController {
         return ApiResponse.ok(sedimentDraftAppService.reject(id, command));
     }
 
-    // 不挂 @ErrorCodes（同上）：KNW_006/008/009/011/012 以 description 文档化。
+    // 不挂 @ErrorCodes（同上）：KNW_006/008/009/011 以 description 文档化。
     @PostMapping("/{id}/relabel")
     @RequireAuth
     @RequirePermission(
@@ -172,16 +173,14 @@ public class AiplatformSedimentDraftController {
             name = "AI 平台 / 数据标注改标签",
             scope = AdminScopes.ADMIN
     )
-    @Operation(summary = "改标签（在途内调整类别，占目标类别在途名额）——透传 aiplatform",
+    @Operation(summary = "改标签（在途内调整类别，不占名额）——透传 aiplatform",
             description = "「数据标注」三键之一（#464）：在途草稿调整类别（一期合法取值 "
                     + "CASE/MODULE/RULE——非法 400 KNW_011＝数字业务码 2011 带合法取值表；"
-                    + "同类别幂等 no-op）；<strong>占目标类别在途名额</strong>（跨类别占"
-                    + "目标类别在途序号最低空位——每项目每 kind 上限 3 的结构性约束跨类别"
-                    + "生效），目标类别满 409 KNW_012＝数字业务码 2012（前端提示「目标类别"
-                    + "在途已满，先审结该类别草稿」）。不翻终态、不动正文——纯队列分诊修正。"
+                    + "同类别幂等 no-op）；<strong>不占名额</strong>——只调整类别，不检查也"
+                    + "不占在途位。不翻终态、不动正文——纯队列分诊修正。"
                     + "草稿须在途（已审结 409 KNW_009＝2009）；草稿不存在 404 KNW_008"
                     + "（2008）；缺操作者 400 KNW_006（2006，标注动作必留痕）。body 仅 "
-                    + "kind 单字段。回执＝详情（新类别直读）。")
+                    + "kind 单字段。回执＝详情（新类别直读，与 GET 详情同形）。")
     public ApiResponse<AiplatformSedimentDraftDetailResponse> relabel(
             @PathVariable String id,
             @RequestBody(required = false) AiplatformSedimentDraftRelabelCommand command) {

@@ -39,7 +39,7 @@ import org.springframework.stereotype.Service;
  * <p>admin 作为 BFF：调接口 + DTO 转换，不持业务逻辑、不持项目数据、不记业务审计（审计归
  * aiplatform）。下游错误已由 {@link AiplatformClient} 统一翻译为 {@link AiplatformUpstreamException}
  * （provider 信封原样透传，spec #62 定稿：aiplatform 不做映射），本层不再 try/catch。载荷类字段
- * （对话史 question/closing/attachments、版本 closing、成本 cost map）JSON 原样透传——BFF 不解读
+ * （对话史 question/closing/attachments/quote/failure、版本 closing、成本 cost map）JSON 原样透传——BFF 不解读
  * 载荷内部结构（provider 契约的开放对象）。</p>
  *
  * <p>分页（spec #62 平台分页统一决议目标态）：北向请求 page <strong>1-based</strong>，出站直传
@@ -82,10 +82,10 @@ public class AiplatformProjectAppService {
 
     /**
      * 项目对话史（透传 aiplatform）——对话面全量同序（id 升序＝对话序），kind Integer code +
-     * kindName 中文名（provider 出口提供，aiplatform#186）随行；sessionSource 会话来源对随行
-     * （aiplatform #298——对话史含设计会话）：2=设计会话（判据＝收尾卡携 drafts 稿清单）、
-     * null=主会话缺省照透（含作用域改稿发言——无结构标记不标注；存储不同构降级口径归 provider
-     * 读口单点，BFF 不推导）。
+     * kindName 中文名（provider 出口提供，aiplatform#186）随行；questionOrdinal「第 N 问」序号
+     * 随行（#140 对接 aiplatform #660 第 2 节①——kind=3 携带、其余 kind 为 null，provider 读口
+     * 按对话史重算服务端单源，BFF 纯透传不复算）。sessionSource 会话来源对随设计线退役已删
+     * （aiplatform #611）。
      */
     public List<AiplatformConversationEntryResponse> getConversation(String id) {
         return aiplatformClient.getConversation(id).stream()
@@ -103,7 +103,9 @@ public class AiplatformProjectAppService {
     }
 
     /**
-     * 项目版本列表（透传 aiplatform）——git log 即版本序列，新→旧定死；零版本＝空列表非错误。
+     * 项目版本列表（透传 aiplatform）——git log 即版本序列，新→旧定死；每条带三个标记字段
+     * （versionNo 版本号 vN／current 序列首条＝最新交付／confirmed 项目确认指针所指、已用于签约——
+     * 下单时冻结为订单的 confirmedVersionNo）；零版本＝空列表非错误。
      */
     public List<AiplatformVersionResponse> listVersions(String id) {
         return aiplatformClient.listVersions(id).stream()
@@ -112,8 +114,9 @@ public class AiplatformProjectAppService {
     }
 
     /**
-     * 项目版本详情（透传 aiplatform）——版本元数据 + 锚定收尾卡载荷（Run-Id 联接对话史 closing
-     * 条目，#88 同载荷）；ref＝commit hash（hex 40 位）。
+     * 项目版本详情（透传 aiplatform）——版本元数据＋closing 载荷位（恒 null：版本不挂收尾卡，
+     * 收尾卡内容在对话史 kind=5 条目；载荷位是开放对象，携带对象时 Map 原样透传不解读）；
+     * ref＝commit hash（hex 40 位）。
      */
     public AiplatformVersionDetailResponse getVersion(String id, String ref) {
         return toVersionDetail(aiplatformClient.getVersion(id, ref));
@@ -205,15 +208,16 @@ public class AiplatformProjectAppService {
     private static AiplatformConversationEntryResponse toConversationEntry(
             AiplatformConversationEntryWireResponse wire) {
         return new AiplatformConversationEntryResponse(
-                wire.id(), wire.kind(), wire.kindName(), wire.sessionSource(), wire.sessionSourceName(),
+                wire.id(), wire.kind(), wire.kindName(),
                 wire.runId(), wire.text(),
-                wire.question(), wire.closing(), wire.attachments(), wire.quote(),
-                wire.answered(), wire.at());
+                wire.question(), wire.questionOrdinal(), wire.closing(), wire.attachments(), wire.quote(),
+                wire.failure(), wire.answered(), wire.at());
     }
 
     private static AiplatformVersionResponse toVersion(AiplatformVersionWireResponse wire) {
         return new AiplatformVersionResponse(
-                wire.commitHash(), wire.subject(), wire.runId(), wire.rollbackFrom(), wire.committedAt());
+                wire.commitHash(), wire.subject(), wire.versionNo(), wire.runId(), wire.rollbackFrom(),
+                wire.committedAt(), wire.current(), wire.confirmed());
     }
 
     private static AiplatformVersionDetailResponse toVersionDetail(AiplatformVersionDetailWireResponse wire) {

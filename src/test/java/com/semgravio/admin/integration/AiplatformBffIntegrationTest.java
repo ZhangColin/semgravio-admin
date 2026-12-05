@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -11,6 +13,7 @@ import java.math.BigDecimal;
 import java.net.http.HttpHeaders;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -23,11 +26,15 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 
 import com.semgravio.admin.aiplatform.application.AiplatformAccountAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformAgentConfigAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformBillingAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformContractAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformCostAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformFlywheelAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformKnowledgeAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformMaterialAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformModelProviderAppService;
-import com.semgravio.admin.aiplatform.application.AiplatformModelTierAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformModelConfigAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformModelConfigCandidateAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformOrderAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformPaymentAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformProductionAppService;
@@ -36,12 +43,19 @@ import com.semgravio.admin.aiplatform.application.AiplatformProjectAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformUpstreamException;
 import com.semgravio.admin.aiplatform.application.AiplatformWorkspaceAppService;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformAgentConfigUpdateCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformBillingAdjustParamCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformBillingBalanceAdjustCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformBillingGrantCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformBillingManualTopupCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformBillingReselectSourceCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformContractActionCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformEdgeModelUpdateCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelProviderCreateCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelProviderUpdateCommand;
-import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelTierCreateCommand;
-import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelTierUpdateCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelConfigCreateCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelConfigUpdateCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelConfigCandidateCreateCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelConfigCandidateUpdateCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformPaymentNodesCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformPaymentRejectCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProductionActionCommand;
@@ -56,16 +70,20 @@ import com.semgravio.admin.aiplatform.application.dto.command.AiplatformOrderSco
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformPriceEntryRepriceCommand;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformCostQuery;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformContractQuery;
+import com.semgravio.admin.aiplatform.application.dto.query.AiplatformKnowledgeRetrievalQuery;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformMaterialQuery;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformOrderQuery;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformPriceEntryQuery;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformProjectQuery;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformWorkspaceQuery;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformAccountProfileResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformBillingActionResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformContractDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformContractResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformContractSummaryResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformCostOverviewResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformFlywheelStatsResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformKnowledgeRetrievalResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformMaterialDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformMaterialSummaryResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformOrderResponse;
@@ -75,6 +93,7 @@ import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProject
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformUnitPriceEntryRepriceResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformUnitPriceEntryResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformUnpricedUsageResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformVectorHealthResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProjectDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProjectSummaryResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformWorkspaceDetailResponse;
@@ -83,11 +102,20 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAccountProf
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigUpdateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingActionWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingAdjustParamWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingBalanceAdjustWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingGrantWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingManualTopupWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingReselectSourceWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCostOverviewWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCostWindowWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformConversationEntryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformEdgeModelConfigWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformEdgeModelUpdateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformFlywheelStatsWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalListWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialListWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialSummaryWireResponse;
@@ -96,10 +124,14 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProvid
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderUpdateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformRemoteModelCatalogWireResponse;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelTierCreateWireRequest;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelTierTraceWireResponse;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelTierUpdateWireRequest;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelTierWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCreateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigTraceWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigUpdateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateCreateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateTraceWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateUpdateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractActionWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractListWireRequest;
@@ -133,6 +165,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformTokenUsageW
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUnitPriceEntryRepriceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUnitPriceEntryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUnpricedUsageWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformVectorHealthWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPrdWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProjectCostDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProjectCostWireResponse;
@@ -147,6 +180,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformWorkspaceDe
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformWorkspaceListWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformWorkspaceSummaryWireResponse;
 import com.semgravio.admin.aiplatform.infrastructure.AiplatformClient;
+import com.cartisan.core.context.RequestContext;
 import com.cartisan.openapi.client.BinaryResponse;
 import com.cartisan.openapi.client.OpenApiClientException;
 import com.cartisan.web.response.PageResponse;
@@ -157,9 +191,10 @@ import com.cartisan.web.response.PageResponse;
  * 清单/详情/停用⇄启用/删除 + #70 订单写路径报价/改价/取消/重试归档 + #71 项目文件区
  * 文件树/文件内容/文件包 + #104 合同域清单/详情/创建重建 + #105 合同域六态推进写口
  * advance/fail/withdraw/void/sign/record + #106 付款核验域计划详情/节点录入/核验/打回/
- * 凭证二进制 + #107 生产承接域详情/整组更新/推进/需用户补充 + #110 模型供应商域通道
- * CRUD/远端清单拉取/留痕 + #112 agent-configs 档位化与边缘点——routingStrongModelId
- * 字段对映射＋边缘调用点读/写/留痕）——mock {@link AiplatformClient}，
+ * 凭证二进制 + #107 生产承接域详情/整组更新/推进/需用户补充 + #144 账户运营五写口（命令/回执映射＋
+ * 缺头不拦＋错误信封透传）+ #110 模型供应商域通道
+ * CRUD/远端清单拉取/留痕 + 智能体配置域——读面 13 件/全量写 4 件/变更留痕 12 件
+ * wire→北向逐字段映射＋边缘调用点读/写/留痕 + #145 飞轮三个数/命中留痕/向量健康三读口）——mock {@link AiplatformClient}，
  * 验证 AppService 在 Spring 上下文
  * 中的完整接线（DI、query→wire 映射、wire→response DTO 映射、分页 1-based 透传、二进制载体
  * 保全、下游错误透传不映射）。
@@ -216,10 +251,22 @@ class AiplatformBffIntegrationTest {
     private AiplatformModelProviderAppService modelProviderAppService;
 
     @Autowired
-    private AiplatformModelTierAppService modelTierAppService;
+    private AiplatformModelConfigAppService modelConfigAppService;
+
+    @Autowired
+    private AiplatformModelConfigCandidateAppService candidateAppService;
+
+    @Autowired
+    private AiplatformBillingAppService billingAppService;
 
     @Autowired
     private AiplatformAgentConfigAppService agentConfigAppService;
+
+    @Autowired
+    private AiplatformFlywheelAppService flywheelAppService;
+
+    @Autowired
+    private AiplatformKnowledgeAppService knowledgeAppService;
 
     @MockBean
     private AiplatformClient aiplatformClient;
@@ -268,7 +315,7 @@ class AiplatformBffIntegrationTest {
                 new PageResponse<>(List.of(
                         new AiplatformOrderSummaryWireResponse(
                                 "3829492001234567", "3829492007654321", "英语学习助手", "auth0|65f2c8a1", "文野",
-                                3, "已支付", 3, "系统＋设计", 1999000L, "CNY",
+                                3, "已支付", 2, "系统", 1999000L, "CNY",
                                 LocalDateTime.of(2026, 9, 10, 14, 20, 0),
                                 LocalDateTime.of(2026, 9, 11, 9, 0, 0))), 42, 3, 20));
 
@@ -296,9 +343,9 @@ class AiplatformBffIntegrationTest {
         assertThat(row.id()).isEqualTo("3829492001234567");
         assertThat(row.status()).isEqualTo(3);
         assertThat(row.statusName()).isEqualTo("已支付");
-        // 交付物类型字段对（#96）：wire → response 逐字段（Integer code + 中文名）
-        assertThat(row.deliverableType()).isEqualTo(3);
-        assertThat(row.deliverableTypeName()).isEqualTo("系统＋设计");
+        // 交付物类型字段对（#96；#611 收窄为系统单值）：wire → response 逐字段（Integer code + 中文名）
+        assertThat(row.deliverableType()).isEqualTo(2);
+        assertThat(row.deliverableTypeName()).isEqualTo("系统");
         assertThat(row.amount()).isEqualTo(1999000L);
         assertThat(row.currency()).isEqualTo("CNY");
         assertThat(row.createdAt()).isEqualTo(LocalDateTime.of(2026, 9, 10, 14, 20, 0));
@@ -342,26 +389,6 @@ class AiplatformBffIntegrationTest {
         assertThat(pkg.contentDisposition()).isEqualTo("attachment; filename=\"3829492001234567-source.tar.gz\"");
     }
 
-    // ========== 设计资产包 · 二进制载体保全（#96，对偶源码包）==========
-
-    @Test
-    void given_tarGzFromDownstream_when_getDesignPackage_then_bytesAndRawHeadersPreserved() {
-        byte[] tarGz = {(byte) 0x1f, (byte) 0x8b, 0x08, 0x00, (byte) 0xff, 0x41, 0x00};
-        HttpHeaders providerHeaders = HttpHeaders.of(Map.of(
-                "Content-Type", List.of("application/gzip"),
-                "Content-Disposition", List.of("attachment; filename=\"3829492001234567-design.tar.gz\"")),
-                (a, b) -> true);
-        when(aiplatformClient.downloadDesignPackage("3829492001234567"))
-                .thenReturn(new BinaryResponse(200, providerHeaders, tarGz));
-
-        var pkg = orderAppService.getDesignPackage("3829492001234567");
-
-        // 字节逐位保全 + provider 响应头 raw 值透传（design 后缀区别于 source——下单冻结件直取）
-        assertThat(pkg.content()).containsExactly(tarGz);
-        assertThat(pkg.contentType()).isEqualTo("application/gzip");
-        assertThat(pkg.contentDisposition()).isEqualTo("attachment; filename=\"3829492001234567-design.tar.gz\"");
-    }
-
     // ========== 写路径三操作 · 命令映射 + 用户面同构回执映射 ==========
 
     @Test
@@ -389,12 +416,14 @@ class AiplatformBffIntegrationTest {
         // 价目历史五字段（无操作者留痕——用户面同构回执）
         assertThat(receipt.status()).isEqualTo(2);
         assertThat(receipt.statusName()).isEqualTo("已报价");
-        // 交付物类型字段对（#96）：写回执 OrderResponse 同步镜像
-        assertThat(receipt.deliverableType()).isEqualTo(3);
-        assertThat(receipt.deliverableTypeName()).isEqualTo("系统＋设计");
-        // 双版本引用＋范围文本三段（#108：provider #335/#336——OrderResponse 20 字段镜像）
-        assertThat(receipt.prdVersionNo()).isEqualTo(3);
-        assertThat(receipt.demoVersionNo()).isEqualTo(2);
+        // 交付物类型字段对（#96；#611 收窄为系统单值）：写回执 OrderResponse 同步镜像
+        assertThat(receipt.deliverableType()).isEqualTo(2);
+        assertThat(receipt.deliverableTypeName()).isEqualTo("系统");
+        // 版本引用三肢（#335 双版本＋#629 confirmedVersionNo）＋范围文本三段（#108：provider
+        // #335/#336/#629——OrderResponse 21 字段镜像）：新单只冻结 confirmedVersionNo、双版本 null
+        assertThat(receipt.confirmedVersionNo()).isEqualTo(4);
+        assertThat(receipt.prdVersionNo()).isNull();
+        assertThat(receipt.demoVersionNo()).isNull();
         assertThat(receipt.scopeDeliverables()).isEqualTo("交付清单：管理后台＋小程序（含 5 个核心页面）");
         assertThat(receipt.scopeAcceptance()).isEqualTo("验收方式：按 PRD v3 逐项验收");
         assertThat(receipt.scopeTimeline()).isEqualTo("工期口径：4 周（含 1 周联调）");
@@ -434,6 +463,8 @@ class AiplatformBffIntegrationTest {
         assertThat(receipt.cancelledAt()).isEqualTo(LocalDateTime.of(2026, 9, 16, 15, 0, 0));
         assertThat(receipt.amount()).isEqualTo(2199000L);
         assertThat(receipt.priceEntries()).hasSize(1);
+        // 四写口回执共用同一响应记录：下单冻结的 confirmedVersionNo 在取消回执上照携
+        assertThat(receipt.confirmedVersionNo()).isEqualTo(4);
     }
 
     @Test
@@ -451,6 +482,8 @@ class AiplatformBffIntegrationTest {
         assertThat(receipt.archivedAt()).isEqualTo(LocalDateTime.of(2026, 9, 16, 9, 30, 0));
         assertThat(receipt.cancelledAt()).isNull();
         assertThat(receipt.priceEntries()).isEmpty();
+        // 归档不动冻结事实：下单冻结的 confirmedVersionNo 在归档回执上照携
+        assertThat(receipt.confirmedVersionNo()).isEqualTo(4);
     }
 
     @Test
@@ -476,14 +509,13 @@ class AiplatformBffIntegrationTest {
                 "验收方式：按 PRD v3 逐项验收",
                 "工期口径：4 周（含 1 周联调）"));
 
-        // wire → response：scope 三段＝工作副本现值回显、双版本引用照携、报价事实不动（工作副本
+        // wire → response：scope 三段＝工作副本现值回显、版本引用照携、报价事实不动（工作副本
         // 录入不改金额/价目行/状态）
         assertThat(receipt.status()).isEqualTo(2);
         assertThat(receipt.scopeDeliverables()).isEqualTo("交付清单：管理后台＋小程序（含 5 个核心页面）");
         assertThat(receipt.scopeAcceptance()).isEqualTo("验收方式：按 PRD v3 逐项验收");
         assertThat(receipt.scopeTimeline()).isEqualTo("工期口径：4 周（含 1 周联调）");
-        assertThat(receipt.prdVersionNo()).isEqualTo(3);
-        assertThat(receipt.demoVersionNo()).isEqualTo(2);
+        assertThat(receipt.confirmedVersionNo()).isEqualTo(4);
         assertThat(receipt.amount()).isEqualTo(2199000L);
         assertThat(receipt.priceEntries()).hasSize(1);
     }
@@ -508,8 +540,9 @@ class AiplatformBffIntegrationTest {
 
     /**
      * 四写操作共用回执 wire 工厂：按动作后的终态（status/时点组）参数化，固定订单标识、
-     * 报价事实（金额/备注取最新价目行、quotedAt 首次报价时点）、双版本引用（#335：3/2）
-     * 与范围文本三段（#336 工作副本现值）。paidAt/cancelledAt/archivedAt 全参数化——
+     * 报价事实（金额/备注取最新价目行、quotedAt 首次报价时点）、版本引用三肢（新单只冻结
+     * confirmedVersionNo＝4、双版本引用 #335 为 null）与范围文本三段（#336 工作副本现值）。
+     * paidAt/cancelledAt/archivedAt 全参数化——
      * 各终态只落自己的时点（改价/取消单未支付 paidAt=null，归档单双时点俱全）。
      */
     private static AiplatformOrderWireResponse orderReceiptWire(
@@ -518,7 +551,7 @@ class AiplatformBffIntegrationTest {
             List<AiplatformOrderWireResponse.PriceEntry> priceEntries) {
         return new AiplatformOrderWireResponse(
                 "3829492001234567", "3829492007654321", status, statusName,
-                3, "系统＋设计", 3, 2,
+                2, "系统", null, null, 4,
                 2199000L, "CNY", "含加急费用",
                 "交付清单：管理后台＋小程序（含 5 个核心页面）",
                 "验收方式：按 PRD v3 逐项验收",
@@ -582,7 +615,7 @@ class AiplatformBffIntegrationTest {
                                 "语义引力（上海）科技有限公司", "文野",
                                 "对公官网建设：企业门户＋产品展示", "签约后 3 日内付 50%，验收后付 50%",
                                 "交付清单：管理后台＋小程序", "验收方式：按 PRD v3 验收", "工期口径：4 周",
-                                128000L, "CNY", 3, 2,
+                                128000L, "CNY", null, null, 4,
                                 true, LocalDateTime.of(2026, 10, 20, 10, 0, 0),
                                 false, null,
                                 LocalDateTime.of(2026, 10, 18, 9, 30, 0)),
@@ -594,15 +627,18 @@ class AiplatformBffIntegrationTest {
 
         AiplatformContractDetailResponse detail = contractAppService.getDetail("3829493004444444");
 
-        // 三段逐字段映射：contract 全字段（含 needsUpdate/范围快照冻结面/双方签署位）
+        // 三段逐字段映射：contract 全字段（含 needsUpdate/范围快照冻结面/版本引用三肢/双方签署位）
         var contract = detail.contract();
         assertThat(contract.contractNo()).isEqualTo("SG-l5d3vt0h4b");
         assertThat(contract.status()).isEqualTo(3);
         assertThat(contract.needsUpdate()).isFalse();
         assertThat(contract.partyA()).isEqualTo("语义引力（上海）科技有限公司");
         assertThat(contract.scopeDeliverables()).isEqualTo("交付清单：管理后台＋小程序");
-        assertThat(contract.prdVersionNo()).isEqualTo(3);
-        assertThat(contract.demoVersionNo()).isEqualTo(2);
+        // 版本引用三肢（#335 双版本＋#629 confirmedVersionNo）：新合同只冻结 confirmedVersionNo、
+        // 双版本引用 null 在场——不从两肢推导
+        assertThat(contract.confirmedVersionNo()).isEqualTo(4);
+        assertThat(contract.prdVersionNo()).isNull();
+        assertThat(contract.demoVersionNo()).isNull();
         assertThat(contract.partyASigned()).isTrue();
         assertThat(contract.partyBSignedAt()).isNull();
         // PRD 全文冗余拷贝直通；留痕行逐字段直通（动作/两侧状态/依据/操作者两肢）
@@ -623,13 +659,14 @@ class AiplatformBffIntegrationTest {
                         1, "准备中", 1, false,
                         null, null, null, null,
                         "交付清单：管理后台＋小程序", "验收方式：按 PRD v3 验收", "工期口径：4 周",
-                        128000L, "CNY", 3, 2,
+                        128000L, "CNY", null, null, 4,
                         false, null, false, null,
                         LocalDateTime.of(2026, 10, 23, 9, 0, 0)));
 
         AiplatformContractResponse receipt = contractAppService.createForOrder("3829492007777777");
 
         // 创建回执映射：准备中起步、四预览字段 null 直通（BFF 不代填）、冻结集已取现值
+        // （新合同只冻结 confirmedVersionNo）
         assertThat(receipt.status()).isEqualTo(1);
         assertThat(receipt.statusName()).isEqualTo("准备中");
         assertThat(receipt.version()).isEqualTo(1);
@@ -637,6 +674,7 @@ class AiplatformBffIntegrationTest {
         assertThat(receipt.paymentPlan()).isNull();
         assertThat(receipt.scopeDeliverables()).isEqualTo("交付清单：管理后台＋小程序");
         assertThat(receipt.amount()).isEqualTo(128000L);
+        assertThat(receipt.confirmedVersionNo()).isEqualTo(4);
         assertThat(receipt.partyASigned()).isFalse();
     }
 
@@ -668,7 +706,7 @@ class AiplatformBffIntegrationTest {
                 "语义引力（上海）科技有限公司", "文野",
                 "对公官网建设：企业门户＋产品展示", "签约后 3 日内付 50%，验收后付 50%",
                 "交付清单：管理后台＋小程序", "验收方式：按 PRD v3 验收", "工期口径：4 周",
-                128000L, "CNY", 3, 2,
+                128000L, "CNY", null, null, 4,
                 partyASigned, partyASigned ? LocalDateTime.of(2026, 10, 20, 10, 0, 0) : null,
                 partyBSigned, partyBSigned ? LocalDateTime.of(2026, 10, 21, 9, 5, 0) : null,
                 LocalDateTime.of(2026, 10, 18, 9, 30, 0));
@@ -767,7 +805,7 @@ class AiplatformBffIntegrationTest {
                         "张三", "语义引力科技有限公司",
                         "管理后台＋小程序", "开工款 50%，验收 50%",
                         "交付清单：管理后台＋小程序", "验收方式：按 PRD v3 验收", "工期口径：4 周",
-                        99000L, "CNY", 3, 2,
+                        99000L, "CNY", null, null, 4,
                         false, null, false, null,
                         LocalDateTime.of(2026, 10, 22, 9, 0, 0)));
 
@@ -960,7 +998,7 @@ class AiplatformBffIntegrationTest {
         var content = paymentAppService.getVoucherContent("3829497000000001");
 
         // 字节逐位保全（含 0xff/NUL——ofString 解码损坏的回归锚点）+ provider 响应头 raw 值透传
-        // （真实媒体类型＋attachment 文件名——照源码包/设计资产包范式）
+        // （真实媒体类型＋attachment 文件名——照源码包范式）
         assertThat(content.content()).containsExactly(pdf);
         assertThat(content.contentType()).isEqualTo("application/pdf");
         assertThat(content.contentDisposition()).isEqualTo("attachment; filename=\"receipt-1.pdf\"");
@@ -1118,7 +1156,7 @@ class AiplatformBffIntegrationTest {
     /** 模型供应商 wire 工厂：读面/回执共形——掩码两面（null＝未配置/尾 4 位＝已配置）按参数出。 */
     private static AiplatformModelProviderWireResponse modelProviderWire(String apiKeyMasked) {
         return new AiplatformModelProviderWireResponse(
-                "volcengine", "https://ark.cn-beijing.volces.com/api/v3", apiKeyMasked, true,
+                "volcengine", "volcengine", "https://ark.cn-beijing.volces.com/api/v3", apiKeyMasked, true,
                 "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 2, 15, 20, 0));
     }
 
@@ -1126,7 +1164,7 @@ class AiplatformBffIntegrationTest {
     void given_providerWires_when_listAndDetail_then_maskedKeyMirroredAsIs() {
         when(aiplatformClient.listModelProviders()).thenReturn(List.of(
                 new AiplatformModelProviderWireResponse(
-                        "deepseek", "https://api.deepseek.com", null, true,
+                        "deepseek-2", "deepseek", "https://api.deepseek.com", null, true,
                         null, null, LocalDateTime.of(2026, 10, 20, 10, 0, 0)),
                 modelProviderWire("****cd12")));
         when(aiplatformClient.getModelProvider("volcengine")).thenReturn(modelProviderWire("****cd12"));
@@ -1134,11 +1172,16 @@ class AiplatformBffIntegrationTest {
         var providers = modelProviderAppService.listProviders();
         var detail = modelProviderAppService.getProvider("volcengine");
 
-        // wire → 北向逐字段：掩码值忠实透传（不二次处理不尝试解掩）——null＝未配置如实在场
+        // wire → 北向逐字段：掩码值忠实透传（不二次处理不尝试解掩）——null＝未配置如实在场；
+        // vendor 归一供应商原样透传（同供应商多账号行 deepseek-2 与 providerKey 不同值——
+        // 逐位映射不串位、不从 providerKey 推导）
         assertThat(providers).hasSize(2);
+        assertThat(providers.get(0).providerKey()).isEqualTo("deepseek-2");
+        assertThat(providers.get(0).vendor()).isEqualTo("deepseek");
         assertThat(providers.get(0).apiKeyMasked()).isNull();
         assertThat(providers.get(1).apiKeyMasked()).isEqualTo("****cd12");
         assertThat(detail.providerKey()).isEqualTo("volcengine");
+        assertThat(detail.vendor()).isEqualTo("volcengine");
         assertThat(detail.baseUrl()).isEqualTo("https://ark.cn-beijing.volces.com/api/v3");
         assertThat(detail.apiKeyMasked()).isEqualTo("****cd12");
         assertThat(detail.enabled()).isTrue();
@@ -1152,14 +1195,15 @@ class AiplatformBffIntegrationTest {
                 .thenReturn(modelProviderWire("****9f2c"));
 
         var receipt = modelProviderAppService.createProvider(new AiplatformModelProviderCreateCommand(
-                "moonshot", "https://api.moonshot.cn/v1", "sk-real-secret-key-9f2c", null));
+                "deepseek-2", "deepseek", "https://api.deepseek.com", "sk-real-secret-key-9f2c", null));
 
-        // 北向四字段 → wire 四字段逐字段映射（enabled 装箱 null 透传＝provider 缺省 true）
+        // 北向五字段 → wire 五字段逐字段映射（vendor 归一供应商原样透传不从 providerKey
+        // 推导；enabled 装箱 null 透传＝provider 缺省 true）
         ArgumentCaptor<AiplatformModelProviderCreateWireRequest> createCaptor =
                 ArgumentCaptor.forClass(AiplatformModelProviderCreateWireRequest.class);
         verify(aiplatformClient).createModelProvider(createCaptor.capture());
         assertThat(createCaptor.getValue()).isEqualTo(new AiplatformModelProviderCreateWireRequest(
-                "moonshot", "https://api.moonshot.cn/v1", "sk-real-secret-key-9f2c", null));
+                "deepseek-2", "deepseek", "https://api.deepseek.com", "sk-real-secret-key-9f2c", null));
 
         // 创建回执映射：apiKey 已掩码（provider 单点掩码——admin 全链零明文 key 回显）
         assertThat(receipt.apiKeyMasked()).isEqualTo("****9f2c");
@@ -1172,15 +1216,15 @@ class AiplatformBffIntegrationTest {
                 .thenReturn(modelProviderWire("****cd12"));
 
         var receipt = modelProviderAppService.updateProvider("volcengine",
-                new AiplatformModelProviderUpdateCommand("https://ark.cn-beijing.volces.com/api/v4", null, null));
+                new AiplatformModelProviderUpdateCommand(null, "https://ark.cn-beijing.volces.com/api/v4", null, null));
 
-        // 缺省肢保真：北向 null → wire null（apiKey/enabled＝保持现值——不臆造默认值，
+        // 缺省肢保真：北向 null → wire null（vendor/apiKey/enabled＝保持现值——不臆造默认值，
         // 判定全在 provider 侧）
         ArgumentCaptor<AiplatformModelProviderUpdateWireRequest> updateCaptor =
                 ArgumentCaptor.forClass(AiplatformModelProviderUpdateWireRequest.class);
         verify(aiplatformClient).updateModelProvider(eq("volcengine"), updateCaptor.capture());
         assertThat(updateCaptor.getValue()).isEqualTo(new AiplatformModelProviderUpdateWireRequest(
-                "https://ark.cn-beijing.volces.com/api/v4", null, null));
+                null, "https://ark.cn-beijing.volces.com/api/v4", null, null));
 
         // 更新回执映射（更新后现值——掩码照实）
         assertThat(receipt.apiKeyMasked()).isEqualTo("****cd12");
@@ -1209,23 +1253,23 @@ class AiplatformBffIntegrationTest {
                                 new AiplatformRemoteModelCatalogWireResponse.RemoteModelEntryWireResponse(
                                         "doubao-seed-1-6-250615", "Doubao Seed 1.6",
                                         "Shutdown", "LLM", List.of())),
-                        List.of(new AiplatformRemoteModelCatalogWireResponse.StaleTierWireResponse(
+                        List.of(new AiplatformRemoteModelCatalogWireResponse.StaleConfigWireResponse(
                                 "deepseek-v3", "deepseek-v3-0324", "DeepSeek V3（退场版）", false))));
 
         var catalog = modelProviderAppService.pullRemoteModels("volcengine");
 
-        // 对照结构逐字镜像：trackedTierKeys 空/非空两态＋status 如实转述＋staleTiers 过时行
+        // 对照结构逐字镜像：trackedConfigKeys 空/非空两态＋status 如实转述＋staleConfigs 过时行
         // （实际模型名不在远端清单——对照语义的定义判据）
         assertThat(catalog.providerKey()).isEqualTo("volcengine");
         assertThat(catalog.pulledAt()).isEqualTo(LocalDateTime.of(2026, 11, 3, 9, 0, 0));
         assertThat(catalog.remoteModels()).hasSize(3);
-        assertThat(catalog.remoteModels().get(0).trackedTierKeys()).containsExactly("flash");
-        assertThat(catalog.remoteModels().get(1).trackedTierKeys()).isEmpty();
+        assertThat(catalog.remoteModels().get(0).trackedConfigKeys()).containsExactly("flash");
+        assertThat(catalog.remoteModels().get(1).trackedConfigKeys()).isEmpty();
         assertThat(catalog.remoteModels().get(1).modelId()).isEqualTo("doubao-seed-2-1-flash-250615");
         assertThat(catalog.remoteModels().get(2).status()).isEqualTo("Shutdown");
-        assertThat(catalog.staleTiers()).hasSize(1);
-        assertThat(catalog.staleTiers().get(0).tierKey()).isEqualTo("deepseek-v3");
-        assertThat(catalog.staleTiers().get(0).enabled()).isFalse();
+        assertThat(catalog.staleConfigs()).hasSize(1);
+        assertThat(catalog.staleConfigs().get(0).configKey()).isEqualTo("deepseek-v3");
+        assertThat(catalog.staleConfigs().get(0).enabled()).isFalse();
     }
 
     @Test
@@ -1233,29 +1277,36 @@ class AiplatformBffIntegrationTest {
         when(aiplatformClient.listModelProviderTraces("volcengine")).thenReturn(List.of(
                 new AiplatformModelProviderTraceWireResponse(
                         "3900000003333333",
-                        "https://ark.cn-beijing.volces.com/api/v3", "****ab12", true,
-                        "https://ark.cn-beijing.volces.com/api/v3", "****cd12", true,
+                        "volcengine", "https://ark.cn-beijing.volces.com/api/v3", "****ab12", true,
+                        "doubao", "https://ark.cn-beijing.volces.com/api/v3", "****cd12", true,
                         "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 2, 15, 20, 0)),
                 new AiplatformModelProviderTraceWireResponse(
                         "3900000002222222",
-                        null, null, null,
-                        "https://ark.cn-beijing.volces.com/api/v3", "****ab12", true,
+                        null, null, null, null,
+                        "volcengine", "https://ark.cn-beijing.volces.com/api/v3", "****ab12", true,
                         "700100", "运营·平台管理员", LocalDateTime.of(2026, 10, 20, 10, 0, 0)),
                 new AiplatformModelProviderTraceWireResponse(
                         "3900000004444444",
-                        "https://api.deepseek.com", null, true,
-                        null, null, null,
+                        "deepseek", "https://api.deepseek.com", null, true,
+                        null, null, null, null,
                         "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 1, 9, 30, 0))));
 
         var traces = modelProviderAppService.listTraces("volcengine");
 
-        // 留痕三形映射：换 key 痕（掩码两侧各一面）/创建痕（old 三件 null）/删除痕（new 三件 null）
+        // 留痕三形映射：换归一痕（vendor 两侧各一值——volcengine→doubao，掩码同值）/
+        // 创建痕（old 四件 null）/删除痕（new 四件 null）
         assertThat(traces).hasSize(3);
+        assertThat(traces.get(0).oldVendor()).isEqualTo("volcengine");
+        assertThat(traces.get(0).newVendor()).isEqualTo("doubao");
         assertThat(traces.get(0).oldApiKeyMasked()).isEqualTo("****ab12");
         assertThat(traces.get(0).newApiKeyMasked()).isEqualTo("****cd12");
+        assertThat(traces.get(1).oldVendor()).isNull();
         assertThat(traces.get(1).oldBaseUrl()).isNull();
         assertThat(traces.get(1).oldEnabled()).isNull();
+        assertThat(traces.get(1).newVendor()).isEqualTo("volcengine");
         assertThat(traces.get(1).newApiKeyMasked()).isEqualTo("****ab12");
+        assertThat(traces.get(2).oldVendor()).isEqualTo("deepseek");
+        assertThat(traces.get(2).newVendor()).isNull();
         assertThat(traces.get(2).newBaseUrl()).isNull();
         assertThat(traces.get(2).newApiKeyMasked()).isNull();
         assertThat(traces.get(2).newEnabled()).isNull();
@@ -1269,7 +1320,8 @@ class AiplatformBffIntegrationTest {
                         "{\"code\":4034,\"message\":\"操作者不能为空\",\"data\":null}")));
 
         assertThatThrownBy(() -> modelProviderAppService.createProvider(
-                new AiplatformModelProviderCreateCommand("moonshot", "https://api.moonshot.cn/v1", null, null)))
+                new AiplatformModelProviderCreateCommand(
+                        "moonshot", null, "https://api.moonshot.cn/v1", null, null)))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
                     var upstream = (AiplatformUpstreamException) e;
@@ -1281,37 +1333,40 @@ class AiplatformBffIntegrationTest {
                 });
     }
 
-    // ========== 模型档位域（#111 B2）· 命令映射 + 档位行/留痕映射 + 错误信封透传 ==========
+    // ========== 模型配置域（#138，#137 阶段 1——替换 #111 B2 档位域）· 命令映射 + 配置行/留痕映射 + 错误信封透传 ==========
 
-    /** 模型档位 wire 工厂：读面/回执共形——按参数出 modelName（升版后现值）与 displayName。 */
-    private static AiplatformModelTierWireResponse modelTierWire(String modelName, String displayName) {
-        return new AiplatformModelTierWireResponse(
-                "flash", "volcengine", modelName, displayName, true,
+    /** 模型配置 wire 工厂：读面/回执共形——按参数出 modelName（升版后现值）与 displayName；thinkingEnabled 缺省开态代表面。 */
+    private static AiplatformModelConfigWireResponse modelConfigWire(String modelName, String displayName) {
+        return new AiplatformModelConfigWireResponse(
+                "flash", "deepseek", modelName, displayName, true, true,
                 "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 2, 15, 20, 0));
     }
 
     @Test
-    void given_tierWires_when_listAndDetail_then_tierRowShapeMirrored() {
-        when(aiplatformClient.listTiers()).thenReturn(List.of(
-                new AiplatformModelTierWireResponse(
-                        "doubao-flagship", "volcengine", "doubao-seed-2-1-pro-260915",
-                        "豆包旗舰", true, null, null, LocalDateTime.of(2026, 10, 20, 10, 0, 0)),
-                modelTierWire("deepseek-v4-flash-ga-260731", "快模型档")));
-        when(aiplatformClient.getTier("flash")).thenReturn(
-                modelTierWire("deepseek-v4-flash-ga-261031", "快模型档"));
+    void given_configWires_when_listAndDetail_then_configRowShapeMirrored() {
+        when(aiplatformClient.listConfigs()).thenReturn(List.of(
+                new AiplatformModelConfigWireResponse(
+                        "pro", "deepseek", "deepseek-v4-pro",
+                        "强模型档", true, false, null, null, LocalDateTime.of(2026, 11, 20, 13, 37, 22)),
+                modelConfigWire("deepseek-v4-flash-ga-260731", "快模型档")));
+        when(aiplatformClient.getConfig("flash")).thenReturn(
+                modelConfigWire("deepseek-v4-flash-ga-261031", "快模型档"));
 
-        var tiers = modelTierAppService.listTiers();
-        var detail = modelTierAppService.getTier("flash");
+        var configs = modelConfigAppService.listConfigs();
+        var detail = modelConfigAppService.getConfig("flash");
 
-        // wire → 北向逐字段：档位行形态五要素（语义键/实际模型名/所属通道/显示名/启用态）
-        // ——enabled=true 键集即绑定下拉数据源与校验放行值域；种子行最近写者 null 如实在场
-        assertThat(tiers).hasSize(2);
-        assertThat(tiers.get(0).tierKey()).isEqualTo("doubao-flagship");
-        assertThat(tiers.get(0).displayName()).isEqualTo("豆包旗舰");
-        assertThat(tiers.get(0).operatorId()).isNull();
-        assertThat(tiers.get(1).tierKey()).isEqualTo("flash");
-        assertThat(tiers.get(1).modelName()).isEqualTo("deepseek-v4-flash-ga-260731");
-        assertThat(detail.providerKey()).isEqualTo("volcengine");
+        // wire → 北向逐字段：配置行形态六要素（语义键/实际模型名/所属通道/显示名/启用态/
+        // 深度思考开关）——enabled=true 键集即绑定下拉数据源与校验放行值域；种子行最近写者
+        // null 如实在场
+        assertThat(configs).hasSize(2);
+        assertThat(configs.get(0).configKey()).isEqualTo("pro");
+        assertThat(configs.get(0).displayName()).isEqualTo("强模型档");
+        assertThat(configs.get(0).thinkingEnabled()).isFalse();
+        assertThat(configs.get(0).operatorId()).isNull();
+        assertThat(configs.get(1).configKey()).isEqualTo("flash");
+        assertThat(configs.get(1).modelName()).isEqualTo("deepseek-v4-flash-ga-260731");
+        assertThat(configs.get(1).thinkingEnabled()).isTrue();
+        assertThat(detail.providerKey()).isEqualTo("deepseek");
         assertThat(detail.modelName()).isEqualTo("deepseek-v4-flash-ga-261031");
         assertThat(detail.displayName()).isEqualTo("快模型档");
         assertThat(detail.enabled()).isTrue();
@@ -1320,107 +1375,148 @@ class AiplatformBffIntegrationTest {
     }
 
     @Test
-    void given_createCommand_when_createTier_then_wireCommandMappedAndReceiptBound() {
-        when(aiplatformClient.createTier(any(AiplatformModelTierCreateWireRequest.class)))
-                .thenReturn(modelTierWire("doubao-seed-2-1-flash-250615", null));
+    void given_createCommand_when_createConfig_then_wireCommandMappedAndReceiptBound() {
+        when(aiplatformClient.createConfig(any(AiplatformModelConfigCreateWireRequest.class)))
+                .thenReturn(modelConfigWire("doubao-seed-2-1-flash-250615", null));
 
         // 「勾选入库」复用创建写口：modelName 填远端清单所选条目 modelId、语义键人工命名
-        var receipt = modelTierAppService.createTier(new AiplatformModelTierCreateCommand(
-                "doubao-lite", "volcengine", "doubao-seed-2-1-flash-250615", null, null));
+        var receipt = modelConfigAppService.createConfig(new AiplatformModelConfigCreateCommand(
+                "doubao-lite", "deepseek", "doubao-seed-2-1-flash-250615", null, null, null));
 
-        // 北向五字段 → wire 五字段逐字段映射（displayName/enabled 装箱 null 透传＝
-        // 回落语义键/provider 缺省 true——语义键已存在/通道不存在守卫归 provider）
-        ArgumentCaptor<AiplatformModelTierCreateWireRequest> createCaptor =
-                ArgumentCaptor.forClass(AiplatformModelTierCreateWireRequest.class);
-        verify(aiplatformClient).createTier(createCaptor.capture());
-        assertThat(createCaptor.getValue()).isEqualTo(new AiplatformModelTierCreateWireRequest(
-                "doubao-lite", "volcengine", "doubao-seed-2-1-flash-250615", null, null));
+        // 北向六字段 → wire 六字段逐字段映射（displayName/两开关装箱 null 透传＝
+        // 回落语义键/provider 缺省 true·false——语义键已存在/通道不存在守卫归 provider）
+        ArgumentCaptor<AiplatformModelConfigCreateWireRequest> createCaptor =
+                ArgumentCaptor.forClass(AiplatformModelConfigCreateWireRequest.class);
+        verify(aiplatformClient).createConfig(createCaptor.capture());
+        assertThat(createCaptor.getValue()).isEqualTo(new AiplatformModelConfigCreateWireRequest(
+                "doubao-lite", "deepseek", "doubao-seed-2-1-flash-250615", null, null, null));
 
         // 创建回执映射（与 GET 同形）
         assertThat(receipt.modelName()).isEqualTo("doubao-seed-2-1-flash-250615");
         assertThat(receipt.enabled()).isTrue();
+        assertThat(receipt.thinkingEnabled()).isTrue();
     }
 
     @Test
-    void given_updateCommandWithDefaultedLimbs_when_updateTier_then_displayNameClearsAndEnabledKeepsCurrent() {
-        when(aiplatformClient.updateTier(eq("flash"), any(AiplatformModelTierUpdateWireRequest.class)))
-                .thenReturn(modelTierWire("deepseek-v4-flash-ga-261031", null));
+    void given_createCommandWithThinkingOn_when_createConfig_then_thinkingLimbCarriedToWire() {
+        when(aiplatformClient.createConfig(any(AiplatformModelConfigCreateWireRequest.class)))
+                .thenReturn(modelConfigWire("deepseek-flash", "快模型档"));
+
+        // 显式开思考（#370：开态影响首轮延迟/质量/token，按档细测后开启）——显式 true 原样出站
+        modelConfigAppService.createConfig(new AiplatformModelConfigCreateCommand(
+                "flash-pro", "deepseek", "deepseek-flash", "快模型档", true, true));
+
+        ArgumentCaptor<AiplatformModelConfigCreateWireRequest> createCaptor =
+                ArgumentCaptor.forClass(AiplatformModelConfigCreateWireRequest.class);
+        verify(aiplatformClient).createConfig(createCaptor.capture());
+        assertThat(createCaptor.getValue().thinkingEnabled()).isTrue();
+        assertThat(createCaptor.getValue().enabled()).isTrue();
+    }
+
+    @Test
+    void given_updateCommandWithDefaultedLimbs_when_updateConfig_then_displayNameClearsAndTwoSwitchesKeepCurrent() {
+        when(aiplatformClient.updateConfig(eq("flash"), any(AiplatformModelConfigUpdateWireRequest.class)))
+                .thenReturn(modelConfigWire("deepseek-v4-flash-ga-261031", null));
 
         // 只升模型版本：displayName null＝终态清空回落语义键（区别于通道 apiKey 的
-        // 「null＝保持现值」）；enabled null＝保持现值——两可空肢在 wire 上保真
-        var receipt = modelTierAppService.updateTier("flash",
-                new AiplatformModelTierUpdateCommand("volcengine",
-                        "deepseek-v4-flash-ga-261031", null, null));
+        // 「null＝保持现值」）；enabled/thinkingEnabled null＝保持现值——三可空肢在 wire 上保真
+        var receipt = modelConfigAppService.updateConfig("flash",
+                new AiplatformModelConfigUpdateCommand("deepseek",
+                        "deepseek-v4-flash-ga-261031", null, null, null));
 
-        ArgumentCaptor<AiplatformModelTierUpdateWireRequest> updateCaptor =
-                ArgumentCaptor.forClass(AiplatformModelTierUpdateWireRequest.class);
-        verify(aiplatformClient).updateTier(eq("flash"), updateCaptor.capture());
-        assertThat(updateCaptor.getValue()).isEqualTo(new AiplatformModelTierUpdateWireRequest(
-                "volcengine", "deepseek-v4-flash-ga-261031", null, null));
+        ArgumentCaptor<AiplatformModelConfigUpdateWireRequest> updateCaptor =
+                ArgumentCaptor.forClass(AiplatformModelConfigUpdateWireRequest.class);
+        verify(aiplatformClient).updateConfig(eq("flash"), updateCaptor.capture());
+        assertThat(updateCaptor.getValue()).isEqualTo(new AiplatformModelConfigUpdateWireRequest(
+                "deepseek", "deepseek-v4-flash-ga-261031", null, null, null));
 
-        // 更新回执映射（升版后现值——清显示名如实 null）
+        // 更新回执映射（升版后现值——清显示名如实 null；thinkingEnabled 原生 boolean 直通）
         assertThat(receipt.modelName()).isEqualTo("deepseek-v4-flash-ga-261031");
         assertThat(receipt.displayName()).isNull();
+        assertThat(receipt.thinkingEnabled()).isTrue();
     }
 
     @Test
-    void given_tierKey_when_deleteTier_then_delegatedToClient() {
-        modelTierAppService.deleteTier("flash");
+    void given_updateCommandWithExplicitThinkingOff_when_updateConfig_then_thinkingLimbCarriedToWire() {
+        when(aiplatformClient.updateConfig(eq("flash"), any(AiplatformModelConfigUpdateWireRequest.class)))
+                .thenReturn(modelConfigWire("deepseek-v4-flash-ga-261031", "快模型档"));
+
+        // 显式关思考（停用＋关思考两开关显式翻转——显式 false 原样出站，不被缺省吃掉）
+        modelConfigAppService.updateConfig("flash",
+                new AiplatformModelConfigUpdateCommand("deepseek",
+                        "deepseek-v4-flash-ga-261031", "快模型档", false, false));
+
+        ArgumentCaptor<AiplatformModelConfigUpdateWireRequest> updateCaptor =
+                ArgumentCaptor.forClass(AiplatformModelConfigUpdateWireRequest.class);
+        verify(aiplatformClient).updateConfig(eq("flash"), updateCaptor.capture());
+        assertThat(updateCaptor.getValue().enabled()).isFalse();
+        assertThat(updateCaptor.getValue().thinkingEnabled()).isFalse();
+    }
+
+    @Test
+    void given_configKey_when_deleteConfig_then_delegatedToClient() {
+        modelConfigAppService.deleteConfig("flash");
 
         // 删除纯委托（无命令体无回执面——信封即回执）；绑定引用拦截 PRJ_073 归 provider 裁决
-        verify(aiplatformClient).deleteTier("flash");
+        verify(aiplatformClient).deleteConfig("flash");
     }
 
     @Test
-    void given_traceWires_when_listTierTraces_then_fourFormsAndCreateDeleteNullShapesMapped() {
-        when(aiplatformClient.listTierTraces("flash")).thenReturn(List.of(
-                new AiplatformModelTierTraceWireResponse(
+    void given_traceWires_when_listConfigTraces_then_fourFormsAndCreateDeleteNullShapesMapped() {
+        when(aiplatformClient.listConfigTraces("flash")).thenReturn(List.of(
+                new AiplatformModelConfigTraceWireResponse(
                         "3910000006666666",
-                        "volcengine", "deepseek-v4-flash-ga-260731", "快模型档", true,
-                        "volcengine", "deepseek-v4-flash-ga-260731", null, true,
+                        "deepseek", "deepseek-v4-flash-ga-260731", "快模型档", true, false,
+                        "deepseek", "deepseek-v4-flash-ga-260731", null, true, false,
                         "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 2, 15, 20, 0)),
-                new AiplatformModelTierTraceWireResponse(
+                new AiplatformModelConfigTraceWireResponse(
                         "3910000005555555",
-                        "volcengine", "deepseek-v4-flash-ga-260501", "快模型档", true,
-                        "volcengine", "deepseek-v4-flash-ga-260731", "快模型档", true,
+                        "deepseek", "deepseek-v4-flash-ga-260501", "快模型档", true, false,
+                        "deepseek", "deepseek-v4-flash-ga-260731", "快模型档", true, true,
                         "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 2, 15, 0, 0)),
-                new AiplatformModelTierTraceWireResponse(
+                new AiplatformModelConfigTraceWireResponse(
                         "3910000004444444",
-                        null, null, null, null,
-                        "volcengine", "deepseek-v4-flash-ga-260501", "快模型档", true,
+                        null, null, null, null, null,
+                        "deepseek", "deepseek-v4-flash-ga-260501", "快模型档", true, false,
                         "700100", "运营·平台管理员", LocalDateTime.of(2026, 10, 20, 10, 0, 0)),
-                new AiplatformModelTierTraceWireResponse(
+                new AiplatformModelConfigTraceWireResponse(
                         "3910000007777777",
-                        "volcengine", "deepseek-v4-flash-ga-260731", null, true,
-                        null, null, null, null,
+                        "deepseek", "deepseek-v4-flash-ga-260731", null, true, true,
+                        null, null, null, null, null,
                         "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 1, 9, 30, 0))));
 
-        var traces = modelTierAppService.listTraces("flash");
+        var traces = modelConfigAppService.listTraces("flash");
 
-        // 留痕四形映射：清显示名痕（newDisplayName null＝本次清空）/升模型版本痕（modelName
-        // 两侧异值——语义键与模型版本解耦）/创建痕（old 四件 null）/删除痕（new 四件 null）
+        // 留痕四形映射：清显示名痕（newDisplayName null＝本次清空）/开思考痕（thinkingEnabled
+        // false→true 两侧异值——#370 开关跟配置走）/创建痕（old 五件 null）/删除痕（new 五件 null）
         assertThat(traces).hasSize(4);
         assertThat(traces.get(0).oldDisplayName()).isEqualTo("快模型档");
         assertThat(traces.get(0).newDisplayName()).isNull();
+        assertThat(traces.get(1).oldThinkingEnabled()).isFalse();
+        assertThat(traces.get(1).newThinkingEnabled()).isTrue();
         assertThat(traces.get(1).oldModelName()).isEqualTo("deepseek-v4-flash-ga-260501");
         assertThat(traces.get(1).newModelName()).isEqualTo("deepseek-v4-flash-ga-260731");
         assertThat(traces.get(2).oldProviderKey()).isNull();
         assertThat(traces.get(2).oldEnabled()).isNull();
+        assertThat(traces.get(2).oldThinkingEnabled()).isNull();
         assertThat(traces.get(2).newModelName()).isEqualTo("deepseek-v4-flash-ga-260501");
+        assertThat(traces.get(2).newThinkingEnabled()).isFalse();
         assertThat(traces.get(3).newProviderKey()).isNull();
         assertThat(traces.get(3).newModelName()).isNull();
         assertThat(traces.get(3).newEnabled()).isNull();
+        assertThat(traces.get(3).newThinkingEnabled()).isNull();
+        assertThat(traces.get(3).oldThinkingEnabled()).isTrue();
         assertThat(traces.get(3).operatedAt()).isEqualTo(LocalDateTime.of(2026, 11, 1, 9, 30, 0));
     }
 
     @Test
-    void given_prj034FromDownstream_when_createTier_then_operatorGuardPropagatedWithoutMapping() {
-        when(aiplatformClient.createTier(any(AiplatformModelTierCreateWireRequest.class)))
+    void given_prj034FromDownstream_when_createConfig_then_operatorGuardPropagatedWithoutMapping() {
+        when(aiplatformClient.createConfig(any(AiplatformModelConfigCreateWireRequest.class)))
                 .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
                         "{\"code\":4034,\"message\":\"操作者不能为空\",\"data\":null}")));
 
-        assertThatThrownBy(() -> modelTierAppService.createTier(new AiplatformModelTierCreateCommand(
-                "doubao-lite", "volcengine", "doubao-seed-2-1-flash-250615", null, null)))
+        assertThatThrownBy(() -> modelConfigAppService.createConfig(new AiplatformModelConfigCreateCommand(
+                "doubao-lite", "deepseek", "doubao-seed-2-1-flash-250615", null, null, null)))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
                     var upstream = (AiplatformUpstreamException) e;
@@ -1432,163 +1528,522 @@ class AiplatformBffIntegrationTest {
                 });
     }
 
-    // ========== 智能体配置域＋边缘调用点（#112 B3）· routingStrongModelId 字段对映射 + edge 读/写/留痕映射 + 错误信封透传 ==========
+    // ========== 候选队列（#139，#137 阶段 2——模型配置子资源）· 命令映射 + 候选行/留痕映射 + 错误信封透传 ==========
 
-    /** 智能体配置 wire 工厂：读面/回执共形——含路由强档三件（库覆盖 doubao-flagship、代码缺省 pro）＋#454 信号开关两枚（issue #123：文件面开/规模标签关）＋提速批次十五件（issue #122 覆盖行代表面）。 */
+    /** 候选行 wire 工厂：按队列序/通道/模型名/启停参数化——种子镜像行写者两肢 null、其余写者运维代表面。 */
+    private static AiplatformModelConfigCandidateWireResponse candidateWire(
+            int priority, String providerKey, String modelName, boolean enabled, String operatorId) {
+        return new AiplatformModelConfigCandidateWireResponse(
+                priority, providerKey, modelName, enabled, operatorId,
+                operatorId == null ? null : "运营·候选队列管理员",
+                LocalDateTime.of(2026, 12, 1, 10, 45, 0));
+    }
+
+    @Test
+    void given_candidateWires_when_listCandidates_then_queueShapeMirroredInProviderOrder() {
+        when(aiplatformClient.listConfigCandidates("flash")).thenReturn(List.of(
+                candidateWire(1, "deepseek", "deepseek-flash", true, null),
+                candidateWire(2, "deepseek", "deepseek-v4-flash-ga-261201", true, "700214"),
+                candidateWire(3, "deepseek-2", "deepseek-v4-pro", false, "700214")));
+
+        var candidates = candidateAppService.listCandidates("flash");
+
+        // wire → 北向逐字段：队列序/通道/实际模型名/行级启停＋最近写者——provider 序即队列序
+        // （priority 升序），admin 不重排；停用行如实在场（含停用行——启停过滤是装配语义）
+        assertThat(candidates).hasSize(3);
+        assertThat(candidates.get(0).priority()).isEqualTo(1);
+        assertThat(candidates.get(0).providerKey()).isEqualTo("deepseek");
+        assertThat(candidates.get(0).modelName()).isEqualTo("deepseek-flash");
+        assertThat(candidates.get(0).enabled()).isTrue();
+        assertThat(candidates.get(0).operatorId()).isNull();
+        assertThat(candidates.get(1).priority()).isEqualTo(2);
+        assertThat(candidates.get(1).modelName()).isEqualTo("deepseek-v4-flash-ga-261201");
+        assertThat(candidates.get(1).operatorName()).isEqualTo("运营·候选队列管理员");
+        assertThat(candidates.get(2).priority()).isEqualTo(3);
+        assertThat(candidates.get(2).providerKey()).isEqualTo("deepseek-2");
+        assertThat(candidates.get(2).enabled()).isFalse();
+        assertThat(candidates.get(2).updatedAt()).isEqualTo(LocalDateTime.of(2026, 12, 1, 10, 45, 0));
+    }
+
+    @Test
+    void given_createCommand_when_addCandidate_then_wireCommandMappedAndQueueReceiptBound() {
+        when(aiplatformClient.addConfigCandidate(eq("flash"), any(AiplatformModelConfigCandidateCreateWireRequest.class)))
+                .thenReturn(List.of(
+                        candidateWire(1, "deepseek", "deepseek-flash", true, null),
+                        candidateWire(2, "deepseek-2", "deepseek-flash", true, "700214")));
+
+        // 插位到 2：显式 priority、enabled 缺省（provider 缺省 true）
+        var receipt = candidateAppService.addCandidate("flash", new AiplatformModelConfigCandidateCreateCommand(
+                "deepseek-2", "deepseek-flash", 2, null));
+
+        // 北向四字段 → wire 四字段逐字段映射（priority Integer/enabled Boolean 装箱 null 透传＝
+        // provider 缺省——字段不完整/通道不存在/身份重复守卫归 provider）
+        ArgumentCaptor<AiplatformModelConfigCandidateCreateWireRequest> createCaptor =
+                ArgumentCaptor.forClass(AiplatformModelConfigCandidateCreateWireRequest.class);
+        verify(aiplatformClient).addConfigCandidate(eq("flash"), createCaptor.capture());
+        assertThat(createCaptor.getValue()).isEqualTo(new AiplatformModelConfigCandidateCreateWireRequest(
+                "deepseek-2", "deepseek-flash", 2, null));
+
+        // 回执＝整队列（与 GET 清单同形——编排结果一次可见）
+        assertThat(receipt).hasSize(2);
+        assertThat(receipt.get(1).priority()).isEqualTo(2);
+        assertThat(receipt.get(1).providerKey()).isEqualTo("deepseek-2");
+        assertThat(receipt.get(1).enabled()).isTrue();
+    }
+
+    @Test
+    void given_createCommandWithDefaults_when_addCandidate_then_nullLimbsCarriedToWire() {
+        when(aiplatformClient.addConfigCandidate(eq("flash"), any(AiplatformModelConfigCandidateCreateWireRequest.class)))
+                .thenReturn(List.of(candidateWire(1, "deepseek", "deepseek-flash", true, null)));
+
+        // 追加队尾（priority 缺省）＋缺省启用（enabled 缺省）：两肢装箱 null 原样出站——原生类型
+        // 会把 priority 绑成 0（越界 400 PRJ_090）、enabled 绑成 false（入队即不参队）
+        candidateAppService.addCandidate("flash", new AiplatformModelConfigCandidateCreateCommand(
+                "deepseek-2", "deepseek-flash", null, null));
+
+        ArgumentCaptor<AiplatformModelConfigCandidateCreateWireRequest> createCaptor =
+                ArgumentCaptor.forClass(AiplatformModelConfigCandidateCreateWireRequest.class);
+        verify(aiplatformClient).addConfigCandidate(eq("flash"), createCaptor.capture());
+        assertThat(createCaptor.getValue().priority()).isNull();
+        assertThat(createCaptor.getValue().enabled()).isNull();
+        assertThat(createCaptor.getValue().providerKey()).isEqualTo("deepseek-2");
+    }
+
+    @Test
+    void given_updateCommandWithDefaultedLimbs_when_updateCandidate_then_fourLimbsKeepCurrentOnWire() {
+        when(aiplatformClient.updateConfigCandidate(eq("flash"), eq(2),
+                any(AiplatformModelConfigCandidateUpdateWireRequest.class)))
+                .thenReturn(List.of(
+                        candidateWire(1, "deepseek", "deepseek-flash", true, null),
+                        candidateWire(2, "deepseek", "deepseek-v4-flash-ga-261201", false, "700214")));
+
+        // 只启停：providerKey/modelName/priority 缺省——null＝保持现值/原地（改是寻址动词缺省不动位，
+        // 与创建的「缺省＝队尾」不同属）；可空肢在 wire 上保真，不臆造默认值
+        var receipt = candidateAppService.updateCandidate("flash", 2,
+                new AiplatformModelConfigCandidateUpdateCommand(null, null, false, null));
+
+        ArgumentCaptor<AiplatformModelConfigCandidateUpdateWireRequest> updateCaptor =
+                ArgumentCaptor.forClass(AiplatformModelConfigCandidateUpdateWireRequest.class);
+        verify(aiplatformClient).updateConfigCandidate(eq("flash"), eq(2), updateCaptor.capture());
+        assertThat(updateCaptor.getValue()).isEqualTo(new AiplatformModelConfigCandidateUpdateWireRequest(
+                null, null, false, null));
+
+        // 更新回执＝整队列（队列序 2 行级停用如实）
+        assertThat(receipt).hasSize(2);
+        assertThat(receipt.get(1).enabled()).isFalse();
+    }
+
+    @Test
+    void given_updateCommandWithMoveToHead_when_updateCandidate_then_priorityLimbCarriedAndAddressPassedThrough() {
+        when(aiplatformClient.updateConfigCandidate(eq("flash"), eq(3),
+                any(AiplatformModelConfigCandidateUpdateWireRequest.class)))
+                .thenReturn(List.of(
+                        candidateWire(1, "deepseek-2", "deepseek-v4-pro", true, "700214"),
+                        candidateWire(2, "deepseek", "deepseek-flash", true, null)));
+
+        // 移动到队头（priority 1＝配置行现列镜像跟随）：寻址 3 透传到客户端、移动目标 priority 出站
+        candidateAppService.updateCandidate("flash", 3,
+                new AiplatformModelConfigCandidateUpdateCommand(null, null, null, 1));
+
+        ArgumentCaptor<AiplatformModelConfigCandidateUpdateWireRequest> updateCaptor =
+                ArgumentCaptor.forClass(AiplatformModelConfigCandidateUpdateWireRequest.class);
+        verify(aiplatformClient).updateConfigCandidate(eq("flash"), eq(3), updateCaptor.capture());
+        assertThat(updateCaptor.getValue().priority()).isEqualTo(1);
+        assertThat(updateCaptor.getValue().enabled()).isNull();
+    }
+
+    @Test
+    void given_priority_when_deleteCandidate_then_delegatedAndQueueReceiptMapped() {
+        when(aiplatformClient.deleteConfigCandidate("flash", 3)).thenReturn(List.of(
+                candidateWire(1, "deepseek", "deepseek-flash", true, null),
+                candidateWire(2, "deepseek", "deepseek-v4-flash-ga-261201", true, "700214")));
+
+        var receipt = candidateAppService.deleteCandidate("flash", 3);
+
+        // 删除委托（无命令体）＋回执＝整队列压实结果（非 void——区别于配置删除口）；最后候选
+        // 不可删 PRJ_092 归 provider 裁决
+        verify(aiplatformClient).deleteConfigCandidate("flash", 3);
+        assertThat(receipt).hasSize(2);
+        assertThat(receipt.get(1).priority()).isEqualTo(2);
+        assertThat(receipt.get(1).modelName()).isEqualTo("deepseek-v4-flash-ga-261201");
+    }
+
+    @Test
+    void given_traceWires_when_listTraces_then_fourFormsAndCreateDeleteNullShapesMapped() {
+        when(aiplatformClient.listConfigCandidateTraces("flash")).thenReturn(List.of(
+                new AiplatformModelConfigCandidateTraceWireResponse(
+                        "3920000007777777", 2, "deepseek", "deepseek-v4-flash-ga-261031", true,
+                        null, null, null, null,
+                        "700214", "运营·候选队列管理员", LocalDateTime.of(2026, 12, 1, 10, 45, 0)),
+                new AiplatformModelConfigCandidateTraceWireResponse(
+                        "3920000006666666", null, null, null, null,
+                        2, "deepseek", "deepseek-v4-flash-ga-261201", true,
+                        "700214", "运营·候选队列管理员", LocalDateTime.of(2026, 12, 1, 10, 45, 0)),
+                new AiplatformModelConfigCandidateTraceWireResponse(
+                        "3920000005555555", 3, "deepseek-2", "deepseek-v4-pro", true,
+                        3, "deepseek-2", "deepseek-v4-pro", false,
+                        "700214", "运营·候选队列管理员", LocalDateTime.of(2026, 12, 1, 10, 30, 0)),
+                new AiplatformModelConfigCandidateTraceWireResponse(
+                        "3920000004444444", 2, "deepseek-2", "deepseek-v4-pro", true,
+                        3, "deepseek-2", "deepseek-v4-pro", true,
+                        "700214", "运营·候选队列管理员", LocalDateTime.of(2026, 12, 1, 9, 45, 0))));
+
+        var traces = candidateAppService.listTraces("flash");
+
+        // 留痕四形映射：删除痕（new 四件 null）/新增痕（old 四件 null）/启停痕（priority 同值
+        // enabled 翻转）/移动痕（priority 2→3、enabled 同值）——Integer/Boolean 装箱直通
+        assertThat(traces).hasSize(4);
+        assertThat(traces.get(0).oldPriority()).isEqualTo(2);
+        assertThat(traces.get(0).newPriority()).isNull();
+        assertThat(traces.get(0).newEnabled()).isNull();
+        assertThat(traces.get(1).oldPriority()).isNull();
+        assertThat(traces.get(1).oldEnabled()).isNull();
+        assertThat(traces.get(1).newPriority()).isEqualTo(2);
+        assertThat(traces.get(1).newModelName()).isEqualTo("deepseek-v4-flash-ga-261201");
+        assertThat(traces.get(2).oldPriority()).isEqualTo(3);
+        assertThat(traces.get(2).newPriority()).isEqualTo(3);
+        assertThat(traces.get(2).oldEnabled()).isTrue();
+        assertThat(traces.get(2).newEnabled()).isFalse();
+        assertThat(traces.get(2).operatedAt()).isEqualTo(LocalDateTime.of(2026, 12, 1, 10, 30, 0));
+        assertThat(traces.get(3).oldPriority()).isEqualTo(2);
+        assertThat(traces.get(3).newPriority()).isEqualTo(3);
+        assertThat(traces.get(3).oldModelName()).isEqualTo(traces.get(3).newModelName());
+        assertThat(traces.get(3).operatorName()).isEqualTo("运营·候选队列管理员");
+    }
+
+    @Test
+    void given_prj091FromDownstream_when_addCandidate_then_duplicateGuardPropagatedWithoutMapping() {
+        when(aiplatformClient.addConfigCandidate(eq("flash"), any(AiplatformModelConfigCandidateCreateWireRequest.class)))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(409,
+                        "{\"code\":4091,\"message\":\"候选已在队列：deepseek:deepseek-flash（同通道×同模型的重复候选无备胎价值——换实际模型名或通道）\","
+                                + "\"data\":null}")));
+
+        assertThatThrownBy(() -> candidateAppService.addCandidate("flash",
+                new AiplatformModelConfigCandidateCreateCommand("deepseek", "deepseek-flash", null, null)))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    // PRJ_091 → HTTP 409 + 数字业务码 4091（候选身份队列内唯一——同故障物理单元
+                    // 无备胎价值；身份比对面在 provider，BFF 不前置查询不代判）
+                    assertThat(upstream.httpStatus()).isEqualTo(409);
+                    assertThat(upstream.envelopeCode()).isEqualTo(4091);
+                    assertThat(upstream.getMessage())
+                            .isEqualTo("候选已在队列：deepseek:deepseek-flash（同通道×同模型的重复候选无备胎价值——换实际模型名或通道）");
+                });
+    }
+
+    // ========== 账户运营（#144，#137 阶段 7——billing 五写口）· 命令映射 + 回执映射 + 缺头不拦 + 错误信封透传 ==========
+
+    @Test
+    void given_grantCommand_when_grant_then_wireCommandMappedAndSixFieldReceiptBound() {
+        when(aiplatformClient.grant(any(AiplatformBillingGrantWireRequest.class)))
+                .thenReturn(new AiplatformBillingActionWireResponse(
+                        3869300001111111L, 1, "赠送", 3869300002222222L, 3869300003333333L, 10000L));
+
+        // 项目池赠送（动作即选定项目扣减源——provider 语义）：目标恰选其一的另一肢 null 原样出站
+        AiplatformBillingActionResponse receipt = billingAppService.grant(new AiplatformBillingGrantCommand(
+                null, 3869300001000202L, 10000L, "客户项目预充"));
+
+        // 北向四字段 → wire 四字段逐字段映射（null 肢保真直通——合法性归 provider 写用例）
+        verify(aiplatformClient).grant(new AiplatformBillingGrantWireRequest(
+                null, 3869300001000202L, 10000L, "客户项目预充"));
+        // wire → 北向回执六件逐字段（留痕/流水/池三个行标识＋动作种类码/名＋动作后余额）
+        assertThat(receipt.actionId()).isEqualTo(3869300001111111L);
+        assertThat(receipt.actionType()).isEqualTo(1);
+        assertThat(receipt.actionTypeName()).isEqualTo("赠送");
+        assertThat(receipt.entryId()).isEqualTo(3869300002222222L);
+        assertThat(receipt.poolId()).isEqualTo(3869300003333333L);
+        assertThat(receipt.balanceAfter()).isEqualTo(10000L);
+    }
+
+    @Test
+    void given_manualTopupCommand_when_recordManualTopup_then_voucherFieldsCarriedToWire() {
+        when(aiplatformClient.recordManualTopup(any(AiplatformBillingManualTopupWireRequest.class)))
+                .thenReturn(new AiplatformBillingActionWireResponse(
+                        3869300004444444L, 2, "手动充值", 3869300005555555L, 3869300003333333L, 500000L));
+
+        AiplatformBillingActionResponse receipt = billingAppService.recordManualTopup(
+                new AiplatformBillingManualTopupCommand(3869300001000101L, null, 500000L,
+                        Instant.parse("2026-11-15T09:30:00Z"), "银行回单 HX20261115001", null));
+
+        // 凭证三字段（实到金额/到账时间/依据）逐字段出站、备注缺省 null 在场（provider 落缺省备注
+        // 「对公转账手动充值」——BFF 不代填）
+        verify(aiplatformClient).recordManualTopup(new AiplatformBillingManualTopupWireRequest(
+                3869300001000101L, null, 500000L, Instant.parse("2026-11-15T09:30:00Z"),
+                "银行回单 HX20261115001", null));
+        assertThat(receipt.actionType()).isEqualTo(2);
+        assertThat(receipt.actionTypeName()).isEqualTo("手动充值");
+        assertThat(receipt.balanceAfter()).isEqualTo(500000L);
+    }
+
+    @Test
+    void given_balanceAdjustCommand_when_adjustBalance_then_signedDeltaCarriedAndNegativeBalanceBound() {
+        when(aiplatformClient.adjustBalance(any(AiplatformBillingBalanceAdjustWireRequest.class)))
+                .thenReturn(new AiplatformBillingActionWireResponse(
+                        3869300006666666L, 3, "余额调整", 3869300007777777L, 3869300003333333L, -500L));
+
+        // 追回（负号带符号——正＝补入/返还、负＝追回，符号语义归 provider，BFF 原样出站）
+        AiplatformBillingActionResponse receipt = billingAppService.adjustBalance(
+                new AiplatformBillingBalanceAdjustCommand(null, 3869300001000202L, -3000L, "平台故障退款返还：多扣部分追回"));
+
+        verify(aiplatformClient).adjustBalance(new AiplatformBillingBalanceAdjustWireRequest(
+                null, 3869300001000202L, -3000L, "平台故障退款返还：多扣部分追回"));
+        // 追回后负余额如实回读（余额可为负，不截断不取绝对值）
+        assertThat(receipt.actionType()).isEqualTo(3);
+        assertThat(receipt.actionTypeName()).isEqualTo("余额调整");
+        assertThat(receipt.balanceAfter()).isEqualTo(-500L);
+    }
+
+    @Test
+    void given_sourceReselectCommand_when_reselectDeductionSource_then_projectIdPassedThroughAndAnchorsNull() {
+        when(aiplatformClient.reselectDeductionSource(eq(3869300001000202L),
+                any(AiplatformBillingReselectSourceWireRequest.class)))
+                .thenReturn(new AiplatformBillingActionWireResponse(
+                        3869300008888888L, 4, "扣减源调整", null, null, null));
+
+        AiplatformBillingActionResponse receipt = billingAppService.reselectDeductionSource(
+                3869300001000202L, new AiplatformBillingReselectSourceCommand(1, 3869300001000101L));
+
+        // 项目寻址原样透传、源码与账户定格逐字段出站（选账户余额须带账户定格——归 provider 判 BILL_009）
+        verify(aiplatformClient).reselectDeductionSource(3869300001000202L,
+                new AiplatformBillingReselectSourceWireRequest(1, 3869300001000101L));
+        // 源调整不动账：回执后三件 null 原样（不伪造成 0）
+        assertThat(receipt.actionType()).isEqualTo(4);
+        assertThat(receipt.actionTypeName()).isEqualTo("扣减源调整");
+        assertThat(receipt.entryId()).isNull();
+        assertThat(receipt.poolId()).isNull();
+        assertThat(receipt.balanceAfter()).isNull();
+    }
+
+    @Test
+    void given_paramAdjustCommand_when_adjustParam_then_paramKeyAndPlainDecimalDelegated() {
+        // 参数调整口 void：委托＝paramKey 字符串寻址＋命令体单字段 value（BigDecimal 明文小数原值，
+        // BFF 不换算不取整）
+        billingAppService.adjustParam("conversion_rate",
+                new AiplatformBillingAdjustParamCommand(new BigDecimal("0.000001")));
+
+        verify(aiplatformClient).adjustParam("conversion_rate",
+                new AiplatformBillingAdjustParamWireRequest(new BigDecimal("0.000001")));
+    }
+
+    @Test
+    void given_requestContextWithoutOperator_when_fiveWriteActions_then_forwardedWithoutAdminGuard() {
+        // 「缺头落空 NULL」的 admin 侧口径：入站上下文不带操作者（无 X-User-Id/X-User-Name）时五写口
+        // 照常出站——admin 不设操作者守卫（provider 账户运营面亦无守卫、留痕两列落 NULL；区别于
+        // PRJ 域写口缺头 400 PRJ_034、素材域缺头 400 KNW_006）
+        List<Long> operatorIdsAtCallSite = new ArrayList<>();
+        List<String> operatorNamesAtCallSite = new ArrayList<>();
+        Runnable captureOperator = () -> {
+            operatorIdsAtCallSite.add(RequestContext.getUserId());
+            operatorNamesAtCallSite.add(RequestContext.getUserName());
+        };
+        doAnswer(inv -> {
+            captureOperator.run();
+            return new AiplatformBillingActionWireResponse(
+                    3869300001111111L, 1, "赠送", 3869300002222222L, 3869300003333333L, 10000L);
+        }).when(aiplatformClient).grant(any(AiplatformBillingGrantWireRequest.class));
+        doAnswer(inv -> {
+            captureOperator.run();
+            return new AiplatformBillingActionWireResponse(
+                    3869300004444444L, 2, "手动充值", 3869300005555555L, 3869300003333333L, 500000L);
+        }).when(aiplatformClient).recordManualTopup(any(AiplatformBillingManualTopupWireRequest.class));
+        doAnswer(inv -> {
+            captureOperator.run();
+            return new AiplatformBillingActionWireResponse(
+                    3869300006666666L, 3, "余额调整", 3869300007777777L, 3869300003333333L, -500L);
+        }).when(aiplatformClient).adjustBalance(any(AiplatformBillingBalanceAdjustWireRequest.class));
+        doAnswer(inv -> {
+            captureOperator.run();
+            return new AiplatformBillingActionWireResponse(
+                    3869300008888888L, 4, "扣减源调整", null, null, null);
+        }).when(aiplatformClient).reselectDeductionSource(eq(3869300001000202L),
+                any(AiplatformBillingReselectSourceWireRequest.class));
+        doAnswer(inv -> {
+            captureOperator.run();
+            return null;
+        }).when(aiplatformClient).adjustParam(eq("conversion_rate"),
+                any(AiplatformBillingAdjustParamWireRequest.class));
+
+        // 入站上下文在场但操作者两肢为空（＝缺透传头的请求态）
+        RequestContext.run(new RequestContext("req-bl-nobody", "127.0.0.1", null, null, null, null, null, null),
+                () -> {
+                    billingAppService.grant(new AiplatformBillingGrantCommand(
+                            3869300001000101L, null, 10000L, null));
+                    billingAppService.recordManualTopup(new AiplatformBillingManualTopupCommand(
+                            3869300001000101L, null, 500000L, Instant.parse("2026-11-15T09:30:00Z"), "回单", null));
+                    billingAppService.adjustBalance(new AiplatformBillingBalanceAdjustCommand(
+                            null, 3869300001000202L, -3000L, "纠错"));
+                    billingAppService.reselectDeductionSource(3869300001000202L,
+                            new AiplatformBillingReselectSourceCommand(2, null));
+                    billingAppService.adjustParam("conversion_rate",
+                            new AiplatformBillingAdjustParamCommand(new BigDecimal("1.25")));
+                });
+
+        // 前提成立：五处出站调用点读到的操作者两肢皆 null（框架 OpenApiClient 据此不带 X-User-* 出站头）
+        assertThat(operatorIdsAtCallSite).hasSize(5).containsOnlyNulls();
+        assertThat(operatorNamesAtCallSite).hasSize(5).containsOnlyNulls();
+        // 行为：五口全部抵达出站调用点、无一被 admin 拦截（留痕落空归 provider）
+        verify(aiplatformClient).grant(new AiplatformBillingGrantWireRequest(
+                3869300001000101L, null, 10000L, null));
+        verify(aiplatformClient).adjustParam("conversion_rate",
+                new AiplatformBillingAdjustParamWireRequest(new BigDecimal("1.25")));
+    }
+
+    @Test
+    void given_bill021FromDownstream_when_recordManualTopup_then_voucherGuardPropagatedWithoutMapping() {
+        when(aiplatformClient.recordManualTopup(any(AiplatformBillingManualTopupWireRequest.class)))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
+                        "{\"code\":8021,\"message\":\"手动充值凭证字段不完整（实到金额/到账时间/依据必填）\","
+                                + "\"data\":null}")));
+
+        // 凭证三字段全缺——BFF 不前置拦截，缺失即拒归 provider
+        assertThatThrownBy(() -> billingAppService.recordManualTopup(
+                new AiplatformBillingManualTopupCommand(3869300001000101L, null, null, null, null, null)))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    // BILL_021 → HTTP 400 + 数字业务码 8021（域码 8×1000＋21）——AppService 不二次翻译
+                    assertThat(upstream.httpStatus()).isEqualTo(400);
+                    assertThat(upstream.envelopeCode()).isEqualTo(8021);
+                    assertThat(upstream.getMessage())
+                            .isEqualTo("手动充值凭证字段不完整（实到金额/到账时间/依据必填）");
+                });
+    }
+
+    @Test
+    void given_bill015FromDownstream_when_adjustParam_then_unknownKeyPropagatedWithoutMapping() {
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(404,
+                "{\"code\":8015,\"message\":\"计费参数不存在\",\"data\":null}")))
+                .when(aiplatformClient).adjustParam(eq("unknown_param"),
+                        any(AiplatformBillingAdjustParamWireRequest.class));
+
+        // paramKey 字符串透传不预校验——未知键由 provider 判 404 BILL_015（数字业务码 8015）
+        assertThatThrownBy(() -> billingAppService.adjustParam("unknown_param",
+                new AiplatformBillingAdjustParamCommand(new BigDecimal("1.25"))))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(404);
+                    assertThat(upstream.envelopeCode()).isEqualTo(8015);
+                    assertThat(upstream.getMessage()).isEqualTo("计费参数不存在");
+                });
+    }
+
+    // ========== 智能体配置域＋边缘调用点 · 读/写/留痕 wire→北向逐字段映射 + 错误信封透传 ==========
+
+    /**
+     * 智能体配置 wire 工厂：读面/回执共形——配置键有覆盖行、prompt 走枚举默认的代表面（未覆盖
+     * 即回落：生效 prompt＝默认预览，二者同值是 provider 语义使然）；布尔四件 false/true/false/
+     * true 交替（两枚覆盖标记、两枚工具开关任意两件互换即红）。
+     */
     private static AiplatformAgentConfigWireResponse agentConfigWire() {
         return new AiplatformAgentConfigWireResponse(
                 "main", "主智能体",
-                "你是英语学习助手的主智能体：先判意图，再编排执行体。", "pro",
-                true, true,
-                "你是主智能体。（枚举默认全文）", "flash",
-                true, false,
-                "doubao-flagship", true, "pro",
-                true, false,
-                true, false, true, false, true, false,
-                5, true, 3,
-                2, true, 3,
-                List.of("anti_mock", "parallel_tools"), true,
-                false,
+                "你是平台的主智能体……（枚举默认全文）", "pro",
+                false, true,
+                "你是平台的主智能体……（枚举默认全文）", "flash",
+                false, true,
                 "700200", "运营·技能管理员", LocalDateTime.of(2026, 11, 3, 9, 0, 0));
     }
 
-    /** 边缘调用点档位 wire 工厂（naming 有覆盖行代表面）：生效档位键＝库覆盖 pro、代码缺省 flash。 */
+    /** 边缘调用点配置 wire 工厂（refinement 有覆盖行代表面）：生效配置键＝库覆盖 pro、代码缺省 flash。 */
     private static AiplatformEdgeModelConfigWireResponse edgeModelConfigWire(
             String operatorId, String operatorName, LocalDateTime updatedAt) {
         return new AiplatformEdgeModelConfigWireResponse(
-                "naming", "项目取名",
+                "refinement", "候选经验提炼",
                 "pro", true, "flash",
                 operatorId, operatorName, updatedAt);
     }
 
     @Test
-    void given_agentConfigWireWithStrongTier_when_getConfig_then_thirtyThreeFacetsMirrored() {
+    void given_agentConfigWire_when_getConfig_then_thirteenFacetsMirrored() {
         when(aiplatformClient.getAgentConfig("main")).thenReturn(agentConfigWire());
 
         var config = agentConfigAppService.getConfig("main");
 
-        // wire → 北向逐字段（33 件）：路由强档三件（B3 忠实跟随）与 modelId 同范式——
-        // 生效值＝库覆盖 doubao-flagship、覆盖标记 true、代码缺省预览 pro（对照知来源）；
-        // #454 信号开关两枚（issue #123）——文件面开/规模标签关生效值镜像；
-        // 提速批次十五件（issue #122）——三闸生效值＋单会话/并行/注入/自决＋决策注入三键
-        // 生效值＋Overridden 标志＋defaultDecisionHint* 预览 3 全镜像
+        // wire → 北向逐字段（13 件）：字符串件两两互异——唯生效 prompt＝默认预览（未覆盖即
+        // 回落，provider 语义使然）；布尔四件 false/true/false/true 交替，任意两件互换即红
         assertThat(config.agentKey()).isEqualTo("main");
-        assertThat(config.modelId()).isEqualTo("pro");
-        assertThat(config.defaultModelId()).isEqualTo("flash");
-        assertThat(config.routingStrongModelId()).isEqualTo("doubao-flagship");
-        assertThat(config.routingStrongModelIdOverridden()).isTrue();
-        assertThat(config.defaultRoutingStrongModelId()).isEqualTo("pro");
-        assertThat(config.routingFileCountSignalEnabled()).isTrue();
-        assertThat(config.routingSizeLabelSignalEnabled()).isFalse();
-        assertThat(config.verificationPresenceGateEnabled()).isTrue();
-        assertThat(config.proofOfOutputGateEnabled()).isFalse();
-        assertThat(config.finalVerificationGateEnabled()).isTrue();
-        assertThat(config.singleSessionGenerationEnabled()).isFalse();
-        assertThat(config.parallelSliceMachineEnabled()).isTrue();
-        assertThat(config.decisionHintsEnabled()).isFalse();
-        assertThat(config.decisionHintErrorStreak()).isEqualTo(5);
-        assertThat(config.decisionHintErrorStreakOverridden()).isTrue();
-        assertThat(config.defaultDecisionHintErrorStreak()).isEqualTo(3);
-        assertThat(config.decisionHintStackCap()).isEqualTo(2);
-        assertThat(config.decisionHintStackCapOverridden()).isTrue();
-        assertThat(config.defaultDecisionHintStackCap()).isEqualTo(3);
-        assertThat(config.decisionHintDisabled()).containsExactly("anti_mock", "parallel_tools");
-        assertThat(config.decisionHintDisabledOverridden()).isTrue();
-        assertThat(config.verifySelfDecisionEnabled()).isFalse();
-        assertThat(config.fetchUrlEnabled()).isFalse();
+        assertThat(config.agentName()).isEqualTo("主智能体");
+        assertThat(config.systemPrompt()).isEqualTo("你是平台的主智能体……（枚举默认全文）");
+        assertThat(config.modelConfigKey()).isEqualTo("pro");
+        assertThat(config.systemPromptOverridden()).isFalse();
+        assertThat(config.modelConfigKeyOverridden()).isTrue();
+        assertThat(config.defaultSystemPrompt()).isEqualTo("你是平台的主智能体……（枚举默认全文）");
+        assertThat(config.defaultModelConfigKey()).isEqualTo("flash");
+        assertThat(config.webSearchEnabled()).isFalse();
+        assertThat(config.fetchUrlEnabled()).isTrue();
+        assertThat(config.operatorId()).isEqualTo("700200");
         assertThat(config.operatorName()).isEqualTo("运营·技能管理员");
+        assertThat(config.updatedAt()).isEqualTo(LocalDateTime.of(2026, 11, 3, 9, 0, 0));
     }
 
     @Test
-    void given_updateCommandWithStrongTier_when_updateConfig_then_wireCommandMirroredSeventeenFields() {
+    void given_updateCommand_when_updateConfig_then_wireCommandMirroredFourFields() {
         when(aiplatformClient.updateAgentConfig(eq("main"), any(AiplatformAgentConfigUpdateWireRequest.class)))
                 .thenReturn(agentConfigWire());
 
-        // 北向 17 字段（含路由强档、#454 信号开关两枚与提速批次十件）→ wire 17 字段逐字段
-        // 映射；缺省肢 null 透传（清空回落语义），档位键合法性（PRJ_074/075）与提速批次越界值
-        // （PRJ_081/082/083）归 provider 即时校验
+        // 北向 4 字段 → wire 4 字段逐字段映射；缺省肢 null 透传（开关缺省＝开、覆盖缺省＝
+        // 清空回落），配置键合法性（PRJ_074/075）归 provider 即时校验
         var receipt = agentConfigAppService.updateConfig("main",
-                new AiplatformAgentConfigUpdateCommand("新 prompt", "pro", true, false, "doubao-flagship",
-                        true, false,
-                        true, false, true, false, true, false, 5, 2,
-                        List.of("anti_mock", "parallel_tools"), false));
+                new AiplatformAgentConfigUpdateCommand("新 prompt", "pro", true, null));
 
         ArgumentCaptor<AiplatformAgentConfigUpdateWireRequest> captor =
                 ArgumentCaptor.forClass(AiplatformAgentConfigUpdateWireRequest.class);
         verify(aiplatformClient).updateAgentConfig(eq("main"), captor.capture());
         assertThat(captor.getValue()).isEqualTo(new AiplatformAgentConfigUpdateWireRequest(
-                "新 prompt", "pro", true, false, "doubao-flagship",
-                true, false,
-                true, false, true, false, true, false, 5, 2,
-                List.of("anti_mock", "parallel_tools"), false));
+                "新 prompt", "pro", true, null));
 
-        // 回执映射（与 GET 同形——强档三件、信号开关两枚与提速批次十五件随行）
-        assertThat(receipt.routingStrongModelId()).isEqualTo("doubao-flagship");
-        assertThat(receipt.defaultRoutingStrongModelId()).isEqualTo("pro");
-        assertThat(receipt.routingFileCountSignalEnabled()).isTrue();
-        assertThat(receipt.routingSizeLabelSignalEnabled()).isFalse();
-        assertThat(receipt.decisionHintErrorStreak()).isEqualTo(5);
-        assertThat(receipt.decisionHintStackCap()).isEqualTo(2);
-        assertThat(receipt.decisionHintDisabled()).containsExactly("anti_mock", "parallel_tools");
-        assertThat(receipt.verifySelfDecisionEnabled()).isFalse();
+        // 回执映射（与 GET 同形）
+        assertThat(receipt.modelConfigKey()).isEqualTo("pro");
+        assertThat(receipt.modelConfigKeyOverridden()).isTrue();
+        assertThat(receipt.defaultModelConfigKey()).isEqualTo("flash");
+        assertThat(receipt.fetchUrlEnabled()).isTrue();
     }
 
     @Test
-    void given_traceWireWithStrongTierPair_when_listTraces_then_oldNewStrongPairMirrored() {
+    void given_traceWires_when_listTraces_then_twelveFacetsMirrored() {
         when(aiplatformClient.listAgentConfigTraces("main")).thenReturn(List.of(
                 new AiplatformAgentConfigTraceWireResponse(
                         "3900000002222222",
-                        "首次覆盖 prompt 全文", "pro", true, false, "doubao-flagship",
-                        true, true,
-                        true, true, false, false, true, false,
-                        5, 2, "anti_mock,parallel_tools", false,
-                        null, null, true, true, null,
-                        false, false,
-                        false, false, false, true, false, true,
-                        null, null, null, true,
+                        "首次覆盖 prompt 全文", "pro", true, false,
+                        null, null, true, true,
                         "700200", "运营·技能管理员", LocalDateTime.of(2026, 11, 3, 9, 0, 0))));
 
         var traces = agentConfigAppService.listTraces("main");
 
-        // 留痕行映射（含强档、#454 信号开关四枚与提速批次二十件——issue #122/#123：读面
-        // 可改就必须可回滚）：old 快照＝回滚写回依据；首条＝清空提速批次变更（new 七开关
-        // 回落缺省态、两阈值/禁用集 null）＋清空信号开关（new false×2）
+        // 留痕行 wire → 北向逐字段（12 件）：old 快照＝回滚写回依据，new prompt/配置 null＝
+        // 本次清空回落（如实在场）
         assertThat(traces).hasSize(1);
-        assertThat(traces.get(0).oldModelId()).isEqualTo("pro");
-        assertThat(traces.get(0).oldRoutingStrongModelId()).isEqualTo("doubao-flagship");
-        assertThat(traces.get(0).oldRoutingFileCountSignalEnabled()).isTrue();
-        assertThat(traces.get(0).oldRoutingSizeLabelSignalEnabled()).isTrue();
-        assertThat(traces.get(0).newModelId()).isNull();
-        assertThat(traces.get(0).newRoutingStrongModelId()).isNull();
-        assertThat(traces.get(0).newRoutingFileCountSignalEnabled()).isFalse();
-        assertThat(traces.get(0).newRoutingSizeLabelSignalEnabled()).isFalse();
-        assertThat(traces.get(0).oldDecisionHintsEnabled()).isFalse();
-        assertThat(traces.get(0).oldDecisionHintErrorStreak()).isEqualTo(5);
-        assertThat(traces.get(0).oldDecisionHintStackCap()).isEqualTo(2);
-        assertThat(traces.get(0).oldDecisionHintDisabled()).isEqualTo("anti_mock,parallel_tools");
-        assertThat(traces.get(0).newVerificationPresenceGateEnabled()).isFalse();
-        assertThat(traces.get(0).newSingleSessionGenerationEnabled()).isTrue();
-        assertThat(traces.get(0).newParallelSliceMachineEnabled()).isFalse();
-        assertThat(traces.get(0).newDecisionHintsEnabled()).isTrue();
-        assertThat(traces.get(0).newDecisionHintErrorStreak()).isNull();
-        assertThat(traces.get(0).newDecisionHintStackCap()).isNull();
-        assertThat(traces.get(0).newDecisionHintDisabled()).isNull();
-        assertThat(traces.get(0).newVerifySelfDecisionEnabled()).isTrue();
+        var trace = traces.get(0);
+        assertThat(trace.id()).isEqualTo("3900000002222222");
+        assertThat(trace.oldSystemPrompt()).isEqualTo("首次覆盖 prompt 全文");
+        assertThat(trace.oldModelConfigKey()).isEqualTo("pro");
+        assertThat(trace.oldWebSearchEnabled()).isTrue();
+        assertThat(trace.oldFetchUrlEnabled()).isFalse();
+        assertThat(trace.newSystemPrompt()).isNull();
+        assertThat(trace.newModelConfigKey()).isNull();
+        assertThat(trace.newWebSearchEnabled()).isTrue();
+        assertThat(trace.newFetchUrlEnabled()).isTrue();
+        assertThat(trace.operatorId()).isEqualTo("700200");
+        assertThat(trace.operatorName()).isEqualTo("运营·技能管理员");
+        assertThat(trace.operatedAt()).isEqualTo(LocalDateTime.of(2026, 11, 3, 9, 0, 0));
     }
 
     @Test
     void given_edgeWires_when_getEdgeModelConfig_then_eightFacetsMirrored() {
-        when(aiplatformClient.getEdgeModelConfig("naming")).thenReturn(edgeModelConfigWire(
+        when(aiplatformClient.getEdgeModelConfig("refinement")).thenReturn(edgeModelConfigWire(
                 "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 1, 10, 15, 0)));
 
-        var config = agentConfigAppService.getEdgeModelConfig("naming");
+        var config = agentConfigAppService.getEdgeModelConfig("refinement");
 
-        // wire → 北向逐字段（8 件，值面仅档位键——字段名对齐三座面）；缺省档 flash＝AgentEdgePoint 定死
-        assertThat(config.agentKey()).isEqualTo("naming");
-        assertThat(config.agentName()).isEqualTo("项目取名");
-        assertThat(config.modelId()).isEqualTo("pro");
-        assertThat(config.modelIdOverridden()).isTrue();
-        assertThat(config.defaultModelId()).isEqualTo("flash");
+        // wire → 北向逐字段（8 件，值面仅配置键——字段名对齐两座面）；缺省配置 flash＝
+        // AgentEdgePoint 定死
+        assertThat(config.agentKey()).isEqualTo("refinement");
+        assertThat(config.agentName()).isEqualTo("候选经验提炼");
+        assertThat(config.modelConfigKey()).isEqualTo("pro");
+        assertThat(config.modelConfigKeyOverridden()).isTrue();
+        assertThat(config.defaultModelConfigKey()).isEqualTo("flash");
         assertThat(config.operatorId()).isEqualTo("700210");
         assertThat(config.operatorName()).isEqualTo("运营·智能体管理员");
         assertThat(config.updatedAt()).isEqualTo(LocalDateTime.of(2026, 11, 1, 10, 15, 0));
@@ -1596,80 +2051,68 @@ class AiplatformBffIntegrationTest {
 
     @Test
     void given_edgeUpdateCommand_when_updateEdgeModel_then_singleFieldWireCommandMirrored() {
-        when(aiplatformClient.updateEdgeModel(eq("naming"), any(AiplatformEdgeModelUpdateWireRequest.class)))
+        when(aiplatformClient.updateEdgeModel(eq("refinement"), any(AiplatformEdgeModelUpdateWireRequest.class)))
                 .thenReturn(edgeModelConfigWire(
                         "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 3, 9, 40, 0)));
 
-        // 北向单字段命令 → wire {modelId} 单字段（窄形拒绝误带——边缘点无 prompt/开关/路由
-        // 语义）；档位键即时校验（PRJ_074/075）归 provider 写用例
-        var receipt = agentConfigAppService.updateEdgeModel("naming",
+        // 北向单字段命令 → wire {modelConfigKey} 单字段（窄形拒绝误带——边缘点无 prompt/开关
+        // 语义）；配置键即时校验（PRJ_074/075）归 provider 写用例
+        var receipt = agentConfigAppService.updateEdgeModel("refinement",
                 new AiplatformEdgeModelUpdateCommand("pro"));
 
         ArgumentCaptor<AiplatformEdgeModelUpdateWireRequest> captor =
                 ArgumentCaptor.forClass(AiplatformEdgeModelUpdateWireRequest.class);
-        verify(aiplatformClient).updateEdgeModel(eq("naming"), captor.capture());
+        verify(aiplatformClient).updateEdgeModel(eq("refinement"), captor.capture());
         assertThat(captor.getValue()).isEqualTo(new AiplatformEdgeModelUpdateWireRequest("pro"));
 
         // 回执映射（与 GET 同形）
-        assertThat(receipt.modelId()).isEqualTo("pro");
-        assertThat(receipt.defaultModelId()).isEqualTo("flash");
+        assertThat(receipt.modelConfigKey()).isEqualTo("pro");
+        assertThat(receipt.modelConfigKeyOverridden()).isTrue();
+        assertThat(receipt.defaultModelConfigKey()).isEqualTo("flash");
     }
 
     @Test
-    void given_edgeTraceWires_when_listEdgeModelTraces_then_tierColumnChangesMirrored() {
-        when(aiplatformClient.listEdgeModelTraces("naming")).thenReturn(List.of(
+    void given_edgeTraceWires_when_listEdgeModelTraces_then_configColumnChangesMirrored() {
+        when(aiplatformClient.listEdgeModelTraces("refinement")).thenReturn(List.of(
                 new AiplatformAgentConfigTraceWireResponse(
                         "3900000003333333",
-                        null, "flash", true, true, null,
-                        false, false,
-                        false, false, false, true, false, true,
-                        null, null, null, true,
-                        null, "pro", true, true, null,
-                        false, false,
-                        false, false, false, true, false, true,
-                        null, null, null, true,
+                        null, "flash", true, true,
+                        null, "pro", true, true,
                         "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 1, 10, 15, 0))));
 
-        var traces = agentConfigAppService.listEdgeModelTraces("naming");
+        var traces = agentConfigAppService.listEdgeModelTraces("refinement");
 
-        // 边缘留痕与三座同形映射：只有档位列在动（升档 flash→pro），prompt/强档 null＝
-        // 边缘行结构性缺省态、开关恒 true；#454 信号开关四枚恒 false（issue #123——边缘写
-        // 把非档位覆盖列结构性归缺省）；提速批次二十件恒代码缺省态（issue #122）
+        // 边缘留痕与两座同形映射：只有配置列在动（flash→pro），prompt null、两开关恒 true＝
+        // 边缘行结构性缺省态（provider 边缘写把非配置覆盖列归缺省）
         assertThat(traces).hasSize(1);
-        assertThat(traces.get(0).oldModelId()).isEqualTo("flash");
-        assertThat(traces.get(0).newModelId()).isEqualTo("pro");
+        assertThat(traces.get(0).oldModelConfigKey()).isEqualTo("flash");
+        assertThat(traces.get(0).newModelConfigKey()).isEqualTo("pro");
         assertThat(traces.get(0).oldSystemPrompt()).isNull();
-        assertThat(traces.get(0).newRoutingStrongModelId()).isNull();
-        assertThat(traces.get(0).oldRoutingFileCountSignalEnabled()).isFalse();
-        assertThat(traces.get(0).oldRoutingSizeLabelSignalEnabled()).isFalse();
-        assertThat(traces.get(0).newRoutingFileCountSignalEnabled()).isFalse();
-        assertThat(traces.get(0).newRoutingSizeLabelSignalEnabled()).isFalse();
+        assertThat(traces.get(0).newSystemPrompt()).isNull();
         assertThat(traces.get(0).oldWebSearchEnabled()).isTrue();
-        assertThat(traces.get(0).oldVerificationPresenceGateEnabled()).isFalse();
-        assertThat(traces.get(0).oldSingleSessionGenerationEnabled()).isTrue();
-        assertThat(traces.get(0).oldDecisionHintsEnabled()).isTrue();
-        assertThat(traces.get(0).oldDecisionHintErrorStreak()).isNull();
-        assertThat(traces.get(0).oldDecisionHintDisabled()).isNull();
-        assertThat(traces.get(0).oldVerifySelfDecisionEnabled()).isTrue();
+        assertThat(traces.get(0).newWebSearchEnabled()).isTrue();
+        assertThat(traces.get(0).oldFetchUrlEnabled()).isTrue();
+        assertThat(traces.get(0).newFetchUrlEnabled()).isTrue();
+        assertThat(traces.get(0).operatorName()).isEqualTo("运营·智能体管理员");
     }
 
     @Test
     void given_prj064FromDownstream_when_getEdgeModelConfig_then_errorEnvelopePropagatedWithoutMapping() {
-        when(aiplatformClient.getEdgeModelConfig("summarize")).thenThrow(
+        when(aiplatformClient.getEdgeModelConfig("precheck")).thenThrow(
                 AiplatformUpstreamException.from(new OpenApiClientException(404,
-                        "{\"code\":4064,\"message\":\"边缘调用点不存在（档位配置面只有 naming/compaction/classification/precheck 四点）\","
+                        "{\"code\":4064,\"message\":\"边缘调用点不存在（配置面只有 naming/compaction/classification/refinement 四点）\","
                                 + "\"data\":null}")));
 
-        assertThatThrownBy(() -> agentConfigAppService.getEdgeModelConfig("summarize"))
+        assertThatThrownBy(() -> agentConfigAppService.getEdgeModelConfig("precheck"))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
                     var upstream = (AiplatformUpstreamException) e;
-                    // PRJ_064 → HTTP 404 + 数字业务码 4064（边缘面只有四点——edgeKey 透传
-                    // 不预校验，未知键归 provider 裁决）
+                    // PRJ_064 → HTTP 404 + 数字业务码 4064（边缘面只有四点——已退场的 precheck
+                    // 等未知键透传不预校验，归 provider 裁决）
                     assertThat(upstream.httpStatus()).isEqualTo(404);
                     assertThat(upstream.envelopeCode()).isEqualTo(4064);
-                    assertThat(upstream.getMessage())
-                            .isEqualTo("边缘调用点不存在（档位配置面只有 naming/compaction/classification/precheck 四点）");
+                    assertThat(upstream.getMessage()).isEqualTo(
+                            "边缘调用点不存在（配置面只有 naming/compaction/classification/refinement 四点）");
                 });
     }
 
@@ -1749,51 +2192,63 @@ class AiplatformBffIntegrationTest {
     void given_conversationWire_when_getConversation_then_kindsAndPayloadsMapped() {
         when(aiplatformClient.getConversation("3829492007654321")).thenReturn(List.of(
                 new AiplatformConversationEntryWireResponse(
-                        90001L, 1, "用户发言", null, null, null, "首页加一个轮播图",
-                        null, null, List.of(Map.of("type", "circle")), null, false,
+                        90001L, 1, "用户发言", null, "首页加一个轮播图",
+                        null, null, null, List.of(Map.of("type", "circle")), null, null, false,
                         LocalDateTime.of(2026, 9, 12, 10, 0, 0)),
                 new AiplatformConversationEntryWireResponse(
-                        90003L, 5, "收尾卡", null, null, "run-abc123", null,
-                        null, Map.of("runId", "run-abc123", "commitHash", "abc"), null, null, false,
+                        90002L, 3, "问答卡", null, null,
+                        Map.of("questionId", "q-77"), 2, null, null, null, null, false,
+                        LocalDateTime.of(2026, 9, 12, 10, 1, 0)),
+                new AiplatformConversationEntryWireResponse(
+                        90003L, 5, "收尾卡", "run-abc123", null,
+                        null, null, Map.of("runId", "run-abc123", "commitHash", "abc"), null, null, null, false,
                         LocalDateTime.of(2026, 9, 12, 11, 30, 0)),
                 new AiplatformConversationEntryWireResponse(
-                        90004L, 7, "报价卡", null, null, null, null,
-                        null, null, null, Map.of("orderId", "3897654321098765432", "event", "quoted"), false,
+                        90004L, 7, "报价卡", null, null,
+                        null, null, null, null, Map.of("orderId", "3897654321098765432", "event", "quoted"),
+                        null, false,
                         LocalDateTime.of(2026, 9, 12, 12, 0, 0)),
                 new AiplatformConversationEntryWireResponse(
-                        90005L, 5, "收尾卡", 2, "设计会话", "run-d1", null,
-                        null, Map.of("summary", "完成设计物：活动海报", "drafts",
-                                List.of(Map.of("item", "活动海报", "media", "image", "path", "/design/poster.png"))),
-                        null, null, false,
+                        90005L, 8, "失败留账", "run-def456", null,
+                        null, null, null, null, null,
+                        Map.of("error", "模型响应超时", "durationMs", 183420L,
+                                "attempts", List.of(Map.of("attempt", 1, "modelId", "deepseek-v4-flash"))),
+                        false,
                         LocalDateTime.of(2026, 9, 12, 12, 30, 0))));
 
         var entries = projectAppService.getConversation("3829492007654321");
 
         // kind Integer code + kindName 随行（aiplatform#186 provider 出口提供）；载荷 Map/List 原样透传
-        assertThat(entries).hasSize(4);
+        assertThat(entries).hasSize(5);
         var user = entries.get(0);
         assertThat(user.kind()).isEqualTo(1);
         assertThat(user.kindName()).isEqualTo("用户发言");
         assertThat(user.attachments()).hasSize(1);
-        var closing = entries.get(1);
+        assertThat(user.questionOrdinal()).isNull();
+        var question = entries.get(1);
+        assertThat(question.kind()).isEqualTo(3);
+        // questionOrdinal「第 N 问」序号纯透传（#140：服务端单源，AppService 零复算——实值与 null 两态都如实）
+        assertThat(question.questionOrdinal()).isEqualTo(2);
+        var closing = entries.get(2);
         assertThat(closing.kind()).isEqualTo(5);
         assertThat(closing.closing()).containsEntry("commitHash", "abc");
+        assertThat(closing.questionOrdinal()).isNull();
         // 报价卡（kind=7，provider #203）：quote 载荷原样透传（仅事件＋订单引用，不含金额——视镜 ADR-0017）
-        var quote = entries.get(2);
+        var quote = entries.get(3);
         assertThat(quote.kind()).isEqualTo(7);
         assertThat(quote.kindName()).isEqualTo("报价卡");
         assertThat(quote.quote())
                 .containsEntry("orderId", "3897654321098765432")
                 .containsEntry("event", "quoted");
-        // 会话来源对映射（provider #298）：主会话条目 null/null 直通（含编码收尾卡）、设计会话
-        // 收尾卡（closing 携 drafts）2/"设计会话"——AppService 纯委托零推导
-        assertThat(user.sessionSource()).isNull();
-        assertThat(user.sessionSourceName()).isNull();
-        assertThat(closing.sessionSource()).isNull();
-        assertThat(closing.sessionSourceName()).isNull();
-        var designClosing = entries.get(3);
-        assertThat(designClosing.sessionSource()).isEqualTo(2);
-        assertThat(designClosing.sessionSourceName()).isEqualTo("设计会话");
+        assertThat(quote.questionOrdinal()).isNull();
+        assertThat(quote.failure()).isNull();
+        // 失败留账（kind=8，provider #418——#146 终检补镜）：failure 载荷原样透传（BFF 不解读内部结构）
+        var failure = entries.get(4);
+        assertThat(failure.kind()).isEqualTo(8);
+        assertThat(failure.kindName()).isEqualTo("失败留账");
+        assertThat(failure.failure())
+                .containsEntry("error", "模型响应超时")
+                .containsEntry("durationMs", 183420L);
     }
 
     @Test
@@ -1802,26 +2257,31 @@ class AiplatformBffIntegrationTest {
                 "3829492007654321", "# PRD\n\n做一个英语学习助手……", Instant.parse("2026-09-12T08:30:00Z")));
         when(aiplatformClient.listVersions("3829492007654321")).thenReturn(List.of(
                 new AiplatformVersionWireResponse(
-                        "abc", "轮播图上线", "run-abc123", null, LocalDateTime.of(2026, 9, 12, 11, 30, 0))));
+                        "abc", "轮播图上线", 2, "run-abc123", null,
+                        LocalDateTime.of(2026, 9, 12, 11, 30, 0), true, true)));
         when(aiplatformClient.getVersion("3829492007654321", "abc")).thenReturn(
                 new AiplatformVersionDetailWireResponse(
                         "abc", "轮播图上线", "run-abc123", null,
-                        LocalDateTime.of(2026, 9, 12, 11, 30, 0), Map.of("runId", "run-abc123")));
+                        LocalDateTime.of(2026, 9, 12, 11, 30, 0), null));
 
         // PRD：markdown 正文 + updatedAt Instant 原样
         var prd = projectAppService.getPrd("3829492007654321");
         assertThat(prd.content()).startsWith("# PRD");
         assertThat(prd.updatedAt()).isEqualTo(Instant.parse("2026-09-12T08:30:00Z"));
 
-        // 版本列表：run 版本 runId 非空 / rollbackFrom null
+        // 版本列表：run 版本 runId 非空 / rollbackFrom null；三个标记字段逐位直通
+        // （versionNo vN／current 序列首条＝最新交付／confirmed 项目确认指针所指、已用于签约）
         var versions = projectAppService.listVersions("3829492007654321");
         assertThat(versions).hasSize(1);
         assertThat(versions.get(0).runId()).isEqualTo("run-abc123");
         assertThat(versions.get(0).rollbackFrom()).isNull();
+        assertThat(versions.get(0).versionNo()).isEqualTo(2);
+        assertThat(versions.get(0).current()).isTrue();
+        assertThat(versions.get(0).confirmed()).isTrue();
 
-        // 版本详情：closing 载荷原样
+        // 版本详情：closing 恒 null（版本不挂收尾卡——字段在场出 null，不臆造空对象）
         var version = projectAppService.getVersion("3829492007654321", "abc");
-        assertThat(version.closing()).containsEntry("runId", "run-abc123");
+        assertThat(version.closing()).isNull();
     }
 
     // ========== 项目详情错误 · 透传不映射 ==========
@@ -2061,7 +2521,16 @@ class AiplatformBffIntegrationTest {
                                 new AiplatformTokenUsageWireResponse(1000, 200, 0, 0, 0))),
                         List.of(new AiplatformCostOverviewWireResponse.ModelBandCost(
                                 "anthropic", "claude-fable-5", 1, "峰",
-                                Map.of("CNY", new BigDecimal("3.0"))))));
+                                Map.of("CNY", new BigDecimal("3.0")))),
+                        List.of(
+                                new AiplatformCostOverviewWireResponse.BucketCost(
+                                        1, "获客成本",
+                                        new AiplatformTokenUsageWireResponse(3500, 1000, 300, 0, 800),
+                                        Map.of("CNY", new BigDecimal("9.0"), "USD", new BigDecimal("1.75"))),
+                                new AiplatformCostOverviewWireResponse.BucketCost(
+                                        2, "用户费用",
+                                        new AiplatformTokenUsageWireResponse(1500, 200, 0, 0, 0),
+                                        Map.of("CNY", new BigDecimal("3.3456"))))));
 
         AiplatformCostOverviewResponse overview = costAppService.overview(new AiplatformCostQuery(from, to));
 
@@ -2087,6 +2556,23 @@ class AiplatformBffIntegrationTest {
         assertThat(overview.byModelCost().get(0).bandName()).isEqualTo("峰");
         assertThat(overview.byModelCost().get(0).cost())
                 .containsEntry("CNY", new BigDecimal("3.0"));
+
+        // byBucket（#536 成本观测切片桶）逐字段映射：bucket Integer code + bucketName 随行 +
+        // 该桶五档 + 该桶币种分桶——行序照 provider（桶码升序），BFF 不排序不重算
+        assertThat(overview.byBucket()).hasSize(2);
+        var acquisition = overview.byBucket().get(0);
+        assertThat(acquisition.bucket()).isEqualTo(1);
+        assertThat(acquisition.bucketName()).isEqualTo("获客成本");
+        assertThat(acquisition.tokens().input()).isEqualTo(3500L);
+        assertThat(acquisition.tokens().reasoning()).isEqualTo(800L);
+        assertThat(acquisition.cost())
+                .containsEntry("CNY", new BigDecimal("9.0"))
+                .containsEntry("USD", new BigDecimal("1.75"));
+        var userFee = overview.byBucket().get(1);
+        assertThat(userFee.bucket()).isEqualTo(2);
+        assertThat(userFee.bucketName()).isEqualTo("用户费用");
+        assertThat(userFee.tokens().input()).isEqualTo(1500L);
+        assertThat(userFee.cost()).containsEntry("CNY", new BigDecimal("3.3456"));
     }
 
     // ========== unpriced 警示 · 档位映射 ==========
@@ -2131,11 +2617,19 @@ class AiplatformBffIntegrationTest {
                 new AiplatformProjectCostWireResponse(
                         "3829492007654321",
                         new AiplatformTokenUsageWireResponse(3000, 1000, 300, 0, 800),
-                        Map.of("CNY", new BigDecimal("12.3456")), false),
+                        Map.of("CNY", new BigDecimal("12.3456")), false,
+                        List.of(new AiplatformCostOverviewWireResponse.BucketCost(
+                                1, "获客成本",
+                                new AiplatformTokenUsageWireResponse(3000, 1000, 300, 0, 800),
+                                Map.of("CNY", new BigDecimal("12.3456"))))),
                 new AiplatformProjectCostWireResponse(
                         "3829492005555444",
                         new AiplatformTokenUsageWireResponse(1000, 200, 0, 0, 0),
-                        Map.of(), true)), 2, 1, 20));
+                        Map.of(), true,
+                        List.of(new AiplatformCostOverviewWireResponse.BucketCost(
+                                1, "获客成本",
+                                new AiplatformTokenUsageWireResponse(1000, 200, 0, 0, 0),
+                                Map.of())))), 2, 1, 20));
 
         PageResponse<AiplatformProjectCostResponse> page =
                 costAppService.listProjectCosts(new AiplatformCostQuery(from, to), 1, 20);
@@ -2151,9 +2645,22 @@ class AiplatformBffIntegrationTest {
         assertThat(costly.projectId()).isEqualTo("3829492007654321");
         assertThat(costly.total().input()).isEqualTo(3000L);
         assertThat(costly.allUnpriced()).isFalse();
+        // 行内 byBucket（#536）逐字段映射：未翻转项目只有获客成本桶——该桶用量/成本与行同源相等；
+        // 用户费用桶缺席（不伪装 0）
+        assertThat(costly.byBucket()).hasSize(1);
+        var costlyBucket = costly.byBucket().get(0);
+        assertThat(costlyBucket.bucket()).isEqualTo(1);
+        assertThat(costlyBucket.bucketName()).isEqualTo("获客成本");
+        assertThat(costlyBucket.tokens().input()).isEqualTo(3000L);
+        assertThat(costlyBucket.cost()).containsEntry("CNY", new BigDecimal("12.3456"));
         var allUnpriced = page.items().get(1);
         assertThat(allUnpriced.cost()).isEmpty();
         assertThat(allUnpriced.allUnpriced()).isTrue();
+        // 全未配价行：获客成本桶有用量无价分量——桶 cost 空对象在场
+        assertThat(allUnpriced.byBucket()).hasSize(1);
+        assertThat(allUnpriced.byBucket().get(0).bucket()).isEqualTo(1);
+        assertThat(allUnpriced.byBucket().get(0).tokens().output()).isEqualTo(200L);
+        assertThat(allUnpriced.byBucket().get(0).cost()).isEmpty();
     }
 
     // ========== 单项目下钻 · 分解 + unpriced 档位（无计数）映射 ==========
@@ -2491,6 +2998,157 @@ class AiplatformBffIntegrationTest {
                     assertThat(upstream.httpStatus()).isEqualTo(400);
                     assertThat(upstream.envelopeCode()).isEqualTo(2006);
                     assertThat(upstream.getMessage()).isEqualTo("操作者不能为空");
+                });
+    }
+
+    // ========== 飞轮三个数 · 分页透传 + 行/汇总映射（#145）==========
+
+    @Test
+    void given_pageAndSize_when_getStats_then_rowsAndSummaryMapped() {
+        when(aiplatformClient.getFlywheelStats(1, 20)).thenReturn(
+                new AiplatformFlywheelStatsWireResponse(
+                        List.of(
+                                new AiplatformFlywheelStatsWireResponse.ProjectRow(
+                                        "3829492007654321", "智慧园区一期", 3, 1, 2,
+                                        Instant.parse("2026-11-20T08:30:00Z"), true),
+                                new AiplatformFlywheelStatsWireResponse.ProjectRow(
+                                        "3829492005555444", "旧商城重构", 0, 0, 0, null, false)),
+                        2L, 1, 20,
+                        new AiplatformFlywheelStatsWireResponse.Summary(1, 1, 3.0, 1.0, 0.0, 0.0)));
+
+        AiplatformFlywheelStatsResponse stats = flywheelAppService.getStats(1, 20);
+
+        // 出站：page/size 直传零换算（1-based）；回显 provider 回报值（非北向入参回声）
+        verify(aiplatformClient).getFlywheelStats(1, 20);
+        assertThat(stats.total()).isEqualTo(2L);
+        assertThat(stats.page()).isEqualTo(1);
+        assertThat(stats.size()).isEqualTo(20);
+
+        // 首行七件逐字段（有命中：latestHitAt 原值、hasHit=true）
+        var hitRow = stats.items().get(0);
+        assertThat(hitRow.projectId()).isEqualTo("3829492007654321");
+        assertThat(hitRow.projectName()).isEqualTo("智慧园区一期");
+        assertThat(hitRow.modificationRounds()).isEqualTo(3);
+        assertThat(hitRow.missedRounds()).isEqualTo(1);
+        assertThat(hitRow.hitCount()).isEqualTo(2);
+        assertThat(hitRow.latestHitAt()).isEqualTo(Instant.parse("2026-11-20T08:30:00Z"));
+        assertThat(hitRow.hasHit()).isTrue();
+
+        // 次行：从未命中 latestHitAt 如实 null（不臆造）、三个数 0
+        var noHitRow = stats.items().get(1);
+        assertThat(noHitRow.latestHitAt()).isNull();
+        assertThat(noHitRow.hasHit()).isFalse();
+        assertThat(noHitRow.modificationRounds()).isZero();
+
+        // summary 六件逐字段（全量项目口径——BFF 不随分页重算）
+        var summary = stats.summary();
+        assertThat(summary.withHitProjectCount()).isEqualTo(1);
+        assertThat(summary.withoutHitProjectCount()).isEqualTo(1);
+        assertThat(summary.withHitAverageModificationRounds()).isEqualTo(3.0);
+        assertThat(summary.withHitAverageMissedRounds()).isEqualTo(1.0);
+        assertThat(summary.withoutHitAverageModificationRounds()).isEqualTo(0.0);
+        assertThat(summary.withoutHitAverageMissedRounds()).isEqualTo(0.0);
+    }
+
+    // ========== 飞轮域错误 · 透传不映射 ==========
+
+    @Test
+    void given_badRequestFromDownstream_when_getStats_then_propagateWithoutMapping() {
+        when(aiplatformClient.getFlywheelStats(1, 20)).thenThrow(
+                AiplatformUpstreamException.from(new OpenApiClientException(400,
+                        "{\"code\":400,\"message\":\"Parameter validation failed\",\"data\":null}")));
+
+        assertThatThrownBy(() -> flywheelAppService.getStats(1, 20))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(400);
+                    assertThat(upstream.envelopeCode()).isEqualTo(400);
+                    assertThat(upstream.getMessage()).isEqualTo("Parameter validation failed");
+                });
+    }
+
+    // ========== 命中留痕清单 · query→wire 映射 + 分页 1-based 透传（#145）==========
+
+    @Test
+    void given_filterAndPage_when_listRetrievals_then_wireFilterMappedAndPageEchoedFromProvider() {
+        Instant from = Instant.parse("2026-11-01T00:00:00Z");
+        Instant to = Instant.parse("2026-11-30T23:59:59Z");
+        when(aiplatformClient.listKnowledgeRetrievals(any(), eq(2), eq(20))).thenReturn(
+                new PageResponse<>(List.of(
+                        new AiplatformKnowledgeRetrievalWireResponse(
+                                "3830001111222233", "3829492007654321",
+                                Instant.parse("2026-11-20T08:30:00Z"), false,
+                                List.of(new AiplatformKnowledgeRetrievalWireResponse.HitItem(
+                                        "PRD", "英语学习助手", "英语学习助手 · PRD", "……单元音发音规则……"))),
+                        // 降级行：degraded=true、hits 空——与「检索成功但 0 条」（false＋空）可区分
+                        new AiplatformKnowledgeRetrievalWireResponse(
+                                "3830001111444555", "3829492007654321",
+                                Instant.parse("2026-11-19T10:00:00Z"), true, List.of())),
+                        21L, 2, 20));
+
+        PageResponse<AiplatformKnowledgeRetrievalResponse> page = knowledgeAppService.listRetrievals(
+                new AiplatformKnowledgeRetrievalQuery("3829492007654321", from, to), 2, 20);
+
+        // 出站：北向 query → wire 过滤逐字段（projectId 精确＋from/to 检索时间闭区间 Instant 原值）
+        verify(aiplatformClient).listKnowledgeRetrievals(
+                new AiplatformKnowledgeRetrievalListWireRequest("3829492007654321", from, to), 2, 20);
+
+        // 分页回显 provider 回报值
+        assertThat(page.total()).isEqualTo(21L);
+        assertThat(page.page()).isEqualTo(2);
+        assertThat(page.size()).isEqualTo(20);
+
+        // 首行：命中行——行五件＋HitItem 四件逐字段（kind 素材类别原值直通）
+        var hit = page.items().get(0);
+        assertThat(hit.id()).isEqualTo("3830001111222233");
+        assertThat(hit.projectId()).isEqualTo("3829492007654321");
+        assertThat(hit.recordedAt()).isEqualTo(Instant.parse("2026-11-20T08:30:00Z"));
+        assertThat(hit.degraded()).isFalse();
+        assertThat(hit.hits()).hasSize(1);
+        assertThat(hit.hits().get(0).kind()).isEqualTo("PRD");
+        assertThat(hit.hits().get(0).sourceProjectName()).isEqualTo("英语学习助手");
+        assertThat(hit.hits().get(0).title()).isEqualTo("英语学习助手 · PRD");
+        assertThat(hit.hits().get(0).chunk()).isEqualTo("……单元音发音规则……");
+
+        // 次行：降级行 degraded=true、hits 空清单照传
+        var degraded = page.items().get(1);
+        assertThat(degraded.degraded()).isTrue();
+        assertThat(degraded.hits()).isEmpty();
+    }
+
+    // ========== 向量服务健康 · 映射（#145）==========
+
+    @Test
+    void given_healthWire_when_getVectorHealth_then_mapped() {
+        when(aiplatformClient.getVectorHealth()).thenReturn(
+                new AiplatformVectorHealthWireResponse(
+                        true, Instant.parse("2026-12-01T03:20:10Z"), 17L));
+
+        AiplatformVectorHealthResponse health = knowledgeAppService.getVectorHealth();
+
+        // 当次探活三件逐字段（available 布尔直通、checkedAt Instant 原值、elapsedMs 毫秒）
+        assertThat(health.available()).isTrue();
+        assertThat(health.checkedAt()).isEqualTo(Instant.parse("2026-12-01T03:20:10Z"));
+        assertThat(health.elapsedMs()).isEqualTo(17L);
+    }
+
+    // ========== 知识观测域错误 · 透传不映射 ==========
+
+    @Test
+    void given_badRequestFromDownstream_when_listRetrievals_then_propagateWithoutMapping() {
+        when(aiplatformClient.listKnowledgeRetrievals(any(), eq(1), eq(20))).thenThrow(
+                AiplatformUpstreamException.from(new OpenApiClientException(400,
+                        "{\"code\":400,\"message\":\"Parameter validation failed\",\"data\":null}")));
+
+        assertThatThrownBy(() -> knowledgeAppService.listRetrievals(
+                new AiplatformKnowledgeRetrievalQuery(null, null, null), 1, 20))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(400);
+                    assertThat(upstream.envelopeCode()).isEqualTo(400);
+                    assertThat(upstream.getMessage()).isEqualTo("Parameter validation failed");
                 });
     }
 }

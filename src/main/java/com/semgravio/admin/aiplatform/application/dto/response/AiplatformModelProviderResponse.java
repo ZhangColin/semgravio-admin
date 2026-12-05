@@ -7,7 +7,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 /**
  * AI 平台模型供应商通道读面行——北向出口，逐字镜像 aiplatform
  * {@code BackofficeModelProviderResponse}（#367 通道维护，issue #110 B1，spec #101
- * B 批）：GET 清单/单行、POST 创建、PUT 更新回执同形（单对象行）。
+ * B 批；vendor 随 issue #142 对接 aiplatform #559）：GET 清单/单行、POST 创建、PUT 更新
+ * 回执同形（单对象行）。
  *
  * <p><strong>apiKey 一律掩码回显</strong>（{@code apiKeyMasked} 尾 4 位；null＝未配置
  * ——接口回显面零明文 key）。掩码由 provider 单点完成（{@code ModelProvider#maskApiKey}），
@@ -16,6 +17,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * ——下一轮命令构建即生效（模型实例缓存键含通道指纹）。{@code enabled} 为原生
  * boolean（provider 恒在场），admin 同型镜像。</p>
  *
+ * <p>{@code vendor} 归一供应商——计量按模型统计与单价/峰谷匹配的维度腿；同供应商多账号
+ * 行同填（如 deepseek/deepseek-2 同填 deepseek），故<strong>不等同</strong> providerKey
+ * ——admin 原样透传，不从 providerKey 推导。</p>
+ *
  * @since 0.1.0
  */
 public record AiplatformModelProviderResponse(
@@ -23,6 +28,11 @@ public record AiplatformModelProviderResponse(
         /** 通道键名＝协议路由前缀 */
         @Schema(description = "通道键名＝协议路由前缀", example = "volcengine")
         String providerKey,
+
+        /** 归一供应商（计量按模型统计与单价/峰谷匹配的维度腿；同供应商多账号行同填，如 deepseek/deepseek-2 同填 deepseek） */
+        @Schema(description = "归一供应商（计量按模型统计与单价/峰谷匹配的维度腿；同供应商多"
+                + "账号行同填，如 deepseek/deepseek-2 同填 deepseek）", example = "deepseek")
+        String vendor,
 
         /** 通道 baseUrl（创建上下文注入 SDK） */
         @Schema(description = "通道 baseUrl（创建上下文注入 SDK）",

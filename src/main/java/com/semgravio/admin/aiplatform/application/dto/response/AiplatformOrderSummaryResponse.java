@@ -10,8 +10,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
  *
  * <p>类型口径：{@code id}/{@code projectId} 为 String（TSID 十进制串）；{@code status} 为
  * Integer code + {@code statusName} 中文名（前端直读 *Name）；{@code deliverableType} 为
- * Integer code + {@code deliverableTypeName} 中文名（下单冻结自项目终点类型，取件端点按类型
- * 二选一——见 description）；{@code amount} 为 Long（分）。</p>
+ * Integer code + {@code deliverableTypeName} 中文名（#297 下单冻结；#611 收窄为系统单值——
+ * 交付物取件走 /{id}/source-package）；{@code amount} 为 Long（分）。清单行不带版本引用
+ * （confirmedVersionNo/prdVersionNo/demoVersionNo 只在详情与写回执上——provider 事实）。</p>
  *
  * @since 0.1.0
  */
@@ -38,10 +39,9 @@ public record AiplatformOrderSummaryResponse(
         /** 状态中文名（provider 出口提供） */
         String statusName,
 
-        /** 交付物类型（1=设计 2=系统 3=系统＋设计；下单冻结自项目终点类型，此后不随项目变更——取件二选一：设计面走 /{id}/design-package、系统单走 /{id}/source-package） */
-        @Schema(description = "交付物类型 code（1=设计 2=系统 3=系统＋设计；下单冻结自项目终点类型，"
-                + "此后不随项目变更——下载按钮按类型二选一：设计面走 /{id}/design-package、"
-                + "系统单走 /{id}/source-package）", example = "3")
+        /** 交付物类型（#297 下单冻结；#611 收窄为系统单值——交付物取件走 /{id}/source-package） */
+        @Schema(description = "交付物类型（#297 下单冻结；#611 收窄为系统单值 2=系统——交付物取件走"
+                + " /{id}/source-package）", example = "2")
         Integer deliverableType,
 
         /** 交付物类型中文名（前端直读展示） */

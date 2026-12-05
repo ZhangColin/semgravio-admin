@@ -44,7 +44,9 @@ public class AiplatformCostAppService {
 
     /**
      * 平台成本全局总览（透传 aiplatform）——全平台跨项目观测模型开销构成：五档总量 + 平台成本
-     * （币种分桶直读不折算）+ 分模型 + 分智能体（agentKind 裸维度串 + agentKindName 随行）。
+     * （币种分桶直读不折算）+ 分模型 + 分智能体（agentKind 裸维度串 + agentKindName 随行）
+     * + 分模型金额按带拆 + 成本观测切片桶 byBucket（1=获客成本 2=用户费用，按用量产生、
+     * 没用量的桶不出现）。
      * 空窗/无数据返回全零 total 与空分桶，不是错误。cost 桶含图片生成成本（#288 按张事件张数 ×
      * 时点生效单价，与 token 成本同桶混算不单列）；按张事件 token 五档为零，不进五档分解
      * （张与 token 并列不混算）。
@@ -64,7 +66,8 @@ public class AiplatformCostAppService {
 
     /**
      * 项目成本清单（透传 aiplatform，成本降序分页）——运营扫一眼谁费钱：窗口内有 token 用量的
-     * 各项目成本汇总（cost 桶含图片生成成本同桶混算——#288 六档同一换算公式）；全未配价项目
+     * 各项目成本汇总（cost 桶含图片生成成本同桶混算——#288 六档同一换算公式）+ 行内成本观测
+     * 切片桶 byBucket（未翻转项目全量获客成本桶）；全未配价项目
      * 排后且 allUnpriced=true 标注；已删项目的历史花费照列。
      */
     public PageResponse<AiplatformProjectCostResponse> listProjectCosts(AiplatformCostQuery query,
@@ -99,7 +102,9 @@ public class AiplatformCostAppService {
                 wire.byAgentKind() == null ? null : wire.byAgentKind().stream()
                         .map(AiplatformCostAppService::toAgentKindUsage).toList(),
                 wire.byModelCost() == null ? null : wire.byModelCost().stream()
-                        .map(AiplatformCostAppService::toModelBandCost).toList());
+                        .map(AiplatformCostAppService::toModelBandCost).toList(),
+                wire.byBucket() == null ? null : wire.byBucket().stream()
+                        .map(AiplatformCostAppService::toBucketCost).toList());
     }
 
     private static AiplatformUnpricedUsageResponse toUnpriced(AiplatformUnpricedUsageWireResponse wire) {
@@ -111,7 +116,9 @@ public class AiplatformCostAppService {
 
     private static AiplatformProjectCostResponse toProjectCost(AiplatformProjectCostWireResponse wire) {
         return new AiplatformProjectCostResponse(
-                wire.projectId(), toTokens(wire.total()), wire.cost(), wire.allUnpriced());
+                wire.projectId(), toTokens(wire.total()), wire.cost(), wire.allUnpriced(),
+                wire.byBucket() == null ? null : wire.byBucket().stream()
+                        .map(AiplatformCostAppService::toBucketCost).toList());
     }
 
     private static AiplatformProjectCostDetailResponse toProjectCostDetail(
@@ -161,6 +168,12 @@ public class AiplatformCostAppService {
             AiplatformCostOverviewWireResponse.ModelBandCost wire) {
         return new AiplatformCostOverviewResponse.ModelBandCost(
                 wire.provider(), wire.model(), wire.band(), wire.bandName(), wire.cost());
+    }
+
+    private static AiplatformCostOverviewResponse.BucketCost toBucketCost(
+            AiplatformCostOverviewWireResponse.BucketCost wire) {
+        return new AiplatformCostOverviewResponse.BucketCost(
+                wire.bucket(), wire.bucketName(), toTokens(wire.tokens()), wire.cost());
     }
 
     private static AiplatformProjectCostDetailResponse.ModelUsage toDetailModelUsage(

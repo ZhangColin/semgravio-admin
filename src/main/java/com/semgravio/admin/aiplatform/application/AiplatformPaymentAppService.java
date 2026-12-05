@@ -93,12 +93,12 @@ public class AiplatformPaymentAppService {
     /**
      * 凭证内容（透传 aiplatform）——后台核验看证的二进制直出：文件字节＋provider 响应头
      * raw 值（Content-Type 真实媒体类型 + Content-Disposition attachment 文件名），无
-     * ApiResponse 信封（照源码包/设计资产包范式）。
+     * ApiResponse 信封（照源码包范式——设计资产包端点已随设计线退役，先例措辞 #146 终检收口）。
      */
     public AiplatformPaymentVoucherContentResponse getVoucherContent(String voucherId) {
         BinaryResponse binary = aiplatformClient.downloadVoucherContent(voucherId);
         // HttpHeaders 大小写不敏感取值；provider 契约恒带两头——缺头兜底为通用二进制附件（HTTP 合法性，
-        // 非契约发明），同源码包/设计资产包口径
+        // 非契约发明），同源码包口径
         String contentType = binary.headers().firstValue(HttpHeaders.CONTENT_TYPE)
                 .orElse(MediaType.APPLICATION_OCTET_STREAM_VALUE);
         String contentDisposition = binary.headers().firstValue(HttpHeaders.CONTENT_DISPOSITION)

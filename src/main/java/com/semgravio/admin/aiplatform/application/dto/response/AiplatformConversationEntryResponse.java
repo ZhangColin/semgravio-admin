@@ -11,13 +11,14 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * （#89 水合载荷），无增删字段、无换型（spec #62 忠实透传）。
  *
  * <p>{@code kind} 为 Integer code（1=用户发言 2=智能体回复 3=问答卡 4=问答作答 5=收尾卡
- * 6=平台轻引导 7=报价卡）+ {@code kindName} 中文名随行（aiplatform#186 已落，provider 出口提供、
- * BFF 透传不臆造映射）。{@code sessionSource}/{@code sessionSourceName} 会话来源对
- * （aiplatform #298——对话史含设计会话）：2=设计会话〔每设计物一个独立会话流〕；判据＝
- * 收尾卡携 {@code drafts} 稿清单〔首产/改稿/定稿收尾卡〕；null＝主会话缺省〔含作用域改稿发言——
- * 无结构标记不标注；设计会话完整稿本在智能体会话存储，与主会话存储不同构的降级口径〕；
- * 用户面前端可忽略此字段。{@code question}/{@code closing}/{@code quote} 为事件载荷 JSON 原样透传；
- * {@code quote} 为报价卡载荷（aiplatform #203 报价感知，视镜语义不含金额——ADR-0017）。</p>
+ * 6=平台轻引导 7=报价卡 8=失败留账）+ {@code kindName} 中文名随行（aiplatform#186 已落，provider 出口提供、
+ * BFF 透传不臆造映射）。{@code questionOrdinal}「第 N 问」序号（#140 对接 aiplatform #660 第 2 节①
+ * ——kind=3 携带、其余 kind 为 null，provider 读口按对话史重算服务端单源，BFF 纯透传）；
+ * {@code sessionSource}/{@code sessionSourceName} 会话来源对随设计线退役<strong>已删</strong>
+ * （aiplatform #611）。{@code question}/{@code closing}/{@code quote}/{@code failure} 为事件载荷
+ * JSON 原样透传；{@code quote} 为报价卡载荷（aiplatform #203 报价感知，视镜语义不含金额——ADR-0017）；
+ * {@code failure} 为失败面载荷（kind=8 失败留账携带，aiplatform #418——#146 终检补镜：provider
+ * 基线实有而本仓漏镜的一肢，纯字段补镜零新端点零新码）。</p>
  *
  * @since 0.1.0
  */
@@ -26,29 +27,11 @@ public record AiplatformConversationEntryResponse(
         /** 条目标识（Long；JSON string 出口） */
         Long id,
 
-        /** 条目类型（1=用户发言 2=智能体回复 3=问答卡 4=问答作答 5=收尾卡 6=平台轻引导 7=报价卡） */
+        /** 条目类型（1=用户发言 2=智能体回复 3=问答卡 4=问答作答 5=收尾卡 6=平台轻引导 7=报价卡 8=失败留账） */
         Integer kind,
 
         /** 条目类型中文名（provider 出口提供，aiplatform#186） */
         String kindName,
-
-        /**
-         * 会话来源标识（provider #298）：2=设计会话（每设计物一个——判据＝收尾卡携 drafts 稿清单：
-         * 首产/改稿/定稿收尾卡）、null=主会话缺省（作用域改稿发言无结构标记不标注、设计会话
-         * 完整稿本在智能体会话存储——存储不同构降级口径）。后台对话史按来源分组或标注；
-         * 用户面前端可忽略。
-         */
-        @Schema(description = "会话来源标识（#298）：2=设计会话（每设计物一个——判据＝收尾卡携 "
-                + "drafts 稿清单：首产/改稿/定稿收尾卡）、null=主会话缺省（作用域改稿发言无"
-                + "结构标记不标注、设计会话完整稿本在智能体会话存储——存储不同构降级口径）。"
-                + "后台对话史按来源分组或标注；用户面前端可忽略",
-                example = "2")
-        Integer sessionSource,
-
-        /** 会话来源中文名（provider 出口提供，sessionSource=null 时同 null） */
-        @Schema(description = "会话来源中文名（2=设计会话；主会话缺省为 null——不臆造归属）",
-                example = "设计会话")
-        String sessionSourceName,
 
         /** 锚定编码 run（无 run 语境为 null） */
         String runId,
@@ -71,6 +54,14 @@ public record AiplatformConversationEntryResponse(
                         + "\"multiple\":false,\"custom\":true,"
                         + "\"options\":[{\"label\":\"个人开发者\"}]}]}}")
         Map<String, Object> question,
+
+        /** 「第 N 问」序号（kind=3 携带；其余 kind 为 null） */
+        @Schema(description = "「第 N 问」序号（aiplatform #538/#549 五问额度呈现面，ADR-0048 服务端单源；"
+                + "#140 镜像）：kind=3 question 携带——缺口首次出现序 1..k（同缺口重派复用旧号不跳号，"
+                + "挂起卡也占号），读口按对话史重算（存量行自动有号）；其余 kind 为 null。"
+                + "前端仅试用访谈期（额度读面在场）渲染问答卡序号徽标",
+                example = "1")
+        Integer questionOrdinal,
 
         /** 收尾卡载荷原样（版本详情锚定的权威事实，#88 同载荷；非收尾卡为 null） */
         @Schema(description = "收尾卡载荷（kind=5 closing 携带，其余 kind 为 null）：run-finish "
@@ -104,6 +95,17 @@ public record AiplatformConversationEntryResponse(
                 + "状态渲染时取订单当前态）",
                 example = "{\"orderId\":\"3897654321098765432\",\"event\":\"quoted\"}")
         Map<String, Object> quote,
+
+        /** 失败面载荷原样（kind=8 失败留账携带；非失败留账为 null） */
+        @Schema(description = "失败面载荷（kind=8 run_failure 失败留账携带，其余 kind 为 null，"
+                + "aiplatform #418 失败片落库面；#146 终检补镜）：与 run-failed SSE 扩载同载荷——"
+                + "{ stopped?, error?, durationMs, attempts[{attempt,durationMs,modelId,llmMs,toolsMs}] }"
+                + "（可缺省键＝该场无该事实；attempts 跨轮累计——回滚重跑轮不清账。平台分析口径，"
+                + "前端不渲染（同 durationBreakdown））",
+                example = "{\"error\":\"模型响应超时\",\"durationMs\":183420,"
+                        + "\"attempts\":[{\"attempt\":1,\"durationMs\":61200,"
+                        + "\"modelId\":\"deepseek-v4-flash\",\"llmMs\":58000,\"toolsMs\":2000}]}")
+        Map<String, Object> failure,
 
         /** 问答卡是否已作答（非问答卡恒 false） */
         boolean answered,

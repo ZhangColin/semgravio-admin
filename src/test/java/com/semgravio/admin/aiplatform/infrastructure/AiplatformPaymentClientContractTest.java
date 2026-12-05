@@ -55,7 +55,7 @@ import com.cartisan.openapi.client.BinaryResponse;
  *       JSON string（生产 mapper 口径，provider 默认可回读，同订单 quote 的 amount）。</li>
  *   <li>凭证内容 {@code GET payment-vouchers/{voucherId}/content}：<strong>无信封</strong>
  *       二进制直出（真实媒体类型＋Content-Disposition attachment 文件名），经
- *       {@code download} 保全字节与响应头（先例＝源码包/设计资产包）。</li>
+ *       {@code download} 保全字节与响应头（先例＝源码包端点——设计资产包端点已随设计线退役）。</li>
  *   <li>错误透传（数字业务码＝域码 5×1000＋序号）：计划不存在 ORD_036→5036（404）、
  *       节点不存在 ORD_037→5037（404）、状态守卫 ORD_038→5038（409）、录入无效
  *       ORD_039→5039（400）、核验录入无效 ORD_041→5041（400）、打回依据必填

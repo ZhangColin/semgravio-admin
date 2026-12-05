@@ -71,8 +71,9 @@ class AiplatformCostClientContractTest {
      * aiplatform GET /api/backoffice/costs/overview 的真实成功响应形状：窗口回显 + 五档总量 +
      * 双币种成本分桶 + 双模型分解 + 双智能体分解（主链带名、辅助标记 agentKindName=null）+
      * byModelCost 按带拆三行（#499 峰谷维度：band 1=峰/2=谷 带名随行、null＝不区分时段——
-     * 按张行恒落 null 桶）。TokenUsage 五档为 JSON 数字（provider 侧 primitive long）；
-     * cost 值为 JSON 数字（BigDecimal）。
+     * 按张行恒落 null 桶）+ byBucket 成本观测切片桶两行（#536：1=获客成本 2=用户费用——
+     * 两桶互补不重叠，桶用量/桶成本直加即回 total/cost）。TokenUsage 五档为 JSON 数字
+     * （provider 侧 primitive long）；cost 值为 JSON 数字（BigDecimal）。
      */
     private static final String COST_OVERVIEW_ENVELOPE = """
             {
@@ -123,9 +124,50 @@ class AiplatformCostClientContractTest {
                     "cost": { "CNY": 3.0 } },
                   { "provider": "imgprov", "model": "qwen-image", "band": null, "bandName": null,
                     "cost": { "CNY": 0.6 } }
+                ],
+                "byBucket": [
+                  { "bucket": 1, "bucketName": "获客成本",
+                    "tokens": { "input": 3500, "output": 1000, "cacheRead": 300, "cacheWrite": 0, "reasoning": 800 },
+                    "cost": { "CNY": 9.0, "USD": 1.75 } },
+                  { "bucket": 2, "bucketName": "用户费用",
+                    "tokens": { "input": 1500, "output": 200, "cacheRead": 0, "cacheWrite": 0, "reasoning": 0 },
+                    "cost": { "CNY": 3.3456 } }
                 ]
               },
               "requestId": "req-c1o2v",
+              "errors": null
+            }
+            """;
+
+    /**
+     * 窗口内无翻转后用量的总览（用量驱动，#536）：只出现获客成本桶——未翻转项目全量落该桶，
+     * 桶用量/桶成本即全局口径；用户费用桶<strong>缺席</strong>（不伪装 0）。
+     */
+    private static final String ACQUISITION_ONLY_OVERVIEW_ENVELOPE = """
+            {
+              "code": 0,
+              "message": "ok",
+              "data": {
+                "from": "2026-09-01T00:00:00Z",
+                "to": "2026-09-16T00:00:00Z",
+                "total": {
+                  "input": 1000,
+                  "output": 200,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "reasoning": 0
+                },
+                "cost": { "CNY": 2.5 },
+                "byModel": [],
+                "byAgentKind": [],
+                "byModelCost": [],
+                "byBucket": [
+                  { "bucket": 1, "bucketName": "获客成本",
+                    "tokens": { "input": 1000, "output": 200, "cacheRead": 0, "cacheWrite": 0, "reasoning": 0 },
+                    "cost": { "CNY": 2.5 } }
+                ]
+              },
+              "requestId": "req-b1u2c",
               "errors": null
             }
             """;
@@ -193,7 +235,9 @@ class AiplatformCostClientContractTest {
     /**
      * aiplatform GET /api/backoffice/costs/projects 的真实成功响应形状（信封 + PageResponse）：
      * 成本降序两行——首行有价有量（allUnpriced=false、双币种分桶），次行全未配价（cost 空、
-     * allUnpriced=true、排后）；total 为 JSON string（cartisan-web 全局 Long→ToStringSerializer）。
+     * allUnpriced=true、排后）。total 为 JSON string（cartisan-web 全局 Long→ToStringSerializer）。
+     * 行内 byBucket（#536）：两行都是未翻转项目——全量落获客成本桶、用户费用桶缺席；首行该桶
+     * cost 与行 cost 同源相等，次行有用量无价分量故桶 cost 为空对象（不伪装 0）。
      */
     private static final String PROJECT_COST_PAGE_ENVELOPE = """
             {
@@ -205,13 +249,23 @@ class AiplatformCostClientContractTest {
                     "projectId": "3829492007654321",
                     "total": { "input": 3000, "output": 1000, "cacheRead": 300, "cacheWrite": 0, "reasoning": 800 },
                     "cost": { "CNY": 12.3456, "USD": 1.7500 },
-                    "allUnpriced": false
+                    "allUnpriced": false,
+                    "byBucket": [
+                      { "bucket": 1, "bucketName": "获客成本",
+                        "tokens": { "input": 3000, "output": 1000, "cacheRead": 300, "cacheWrite": 0, "reasoning": 800 },
+                        "cost": { "CNY": 12.3456, "USD": 1.7500 } }
+                    ]
                   },
                   {
                     "projectId": "3829492005555444",
                     "total": { "input": 1000, "output": 200, "cacheRead": 0, "cacheWrite": 0, "reasoning": 0 },
                     "cost": {},
-                    "allUnpriced": true
+                    "allUnpriced": true,
+                    "byBucket": [
+                      { "bucket": 1, "bucketName": "获客成本",
+                        "tokens": { "input": 1000, "output": 200, "cacheRead": 0, "cacheWrite": 0, "reasoning": 0 },
+                        "cost": {} }
+                    ]
                   }
                 ],
                 "total": "2",
@@ -355,6 +409,51 @@ class AiplatformCostClientContractTest {
         assertThat(unbanded.band()).isNull();
         assertThat(unbanded.bandName()).isNull();
         assertThat(unbanded.cost()).containsEntry("CNY", new BigDecimal("0.6"));
+
+        // byBucket（#536 成本观测切片桶）：bucket Integer code（1=获客成本 2=用户费用）+ bucketName
+        // 随行＋该桶五档用量＋该桶已配价分量按币种分桶——两桶互补不重叠、直加即回 total/cost
+        // （桶行序＝桶码升序，provider 排定；admin 不排序不重算）
+        assertThat(overview.byBucket()).hasSize(2);
+        var acquisition = overview.byBucket().get(0);
+        assertThat(acquisition.bucket()).isEqualTo(1);
+        assertThat(acquisition.bucketName()).isEqualTo("获客成本");
+        assertThat(acquisition.tokens().input()).isEqualTo(3500L);
+        assertThat(acquisition.tokens().output()).isEqualTo(1000L);
+        assertThat(acquisition.tokens().cacheRead()).isEqualTo(300L);
+        assertThat(acquisition.tokens().cacheWrite()).isEqualTo(0L);
+        assertThat(acquisition.tokens().reasoning()).isEqualTo(800L);
+        assertThat(acquisition.cost())
+                .containsEntry("CNY", new BigDecimal("9.0"))
+                .containsEntry("USD", new BigDecimal("1.75"));
+        var userFee = overview.byBucket().get(1);
+        assertThat(userFee.bucket()).isEqualTo(2);
+        assertThat(userFee.bucketName()).isEqualTo("用户费用");
+        assertThat(userFee.tokens().input()).isEqualTo(1500L);
+        assertThat(userFee.tokens().reasoning()).isEqualTo(0L);
+        assertThat(userFee.cost()).hasSize(1).containsEntry("CNY", new BigDecimal("3.3456"));
+    }
+
+    /**
+     * 用量驱动：窗口内无翻转后用量时用户费用桶缺席（不伪装 0）——未翻转项目全量落获客成本桶，
+     * 该桶用量/成本即全局口径；其余分桶为空清单（provider 空分桶照读）。
+     */
+    @Test
+    void given_overviewEnvelopeWithoutPostFlipUsage_when_getOverview_then_userFeeBucketAbsent() {
+        String[] wireUrl = new String[1];
+        var appService = AiplatformWireTestSupport.costAppServiceWithStubTransport(
+                ACQUISITION_ONLY_OVERVIEW_ENVELOPE, wireUrl);
+
+        AiplatformCostOverviewResponse overview = appService.overview(new AiplatformCostQuery(FROM, TO));
+
+        assertThat(overview.byBucket()).hasSize(1);
+        var acquisition = overview.byBucket().get(0);
+        assertThat(acquisition.bucket()).isEqualTo(1);
+        assertThat(acquisition.bucketName()).isEqualTo("获客成本");
+        assertThat(acquisition.tokens().input()).isEqualTo(1000L);
+        assertThat(acquisition.tokens().output()).isEqualTo(200L);
+        assertThat(acquisition.cost()).containsEntry("CNY", new BigDecimal("2.5"));
+        assertThat(overview.byModel()).isEmpty();
+        assertThat(overview.byModelCost()).isEmpty();
     }
 
     // ========== unpriced 全局警示（用量驱动，档位带 token 计数）==========
@@ -458,12 +557,30 @@ class AiplatformCostClientContractTest {
         assertThat(costly.total().input()).isEqualTo(3000L);
         assertThat(costly.cost()).containsEntry("CNY", new BigDecimal("12.3456"));
         assertThat(costly.allUnpriced()).isFalse();
+        // 行内 byBucket（#536）：未翻转项目全量落获客成本桶——该桶用量/成本与行 total/cost
+        // 同源相等；用户费用桶缺席（窗口内无翻转后用量，不伪装 0）
+        assertThat(costly.byBucket()).hasSize(1);
+        var costlyBucket = costly.byBucket().get(0);
+        assertThat(costlyBucket.bucket()).isEqualTo(1);
+        assertThat(costlyBucket.bucketName()).isEqualTo("获客成本");
+        assertThat(costlyBucket.tokens().input()).isEqualTo(3000L);
+        assertThat(costlyBucket.tokens().reasoning()).isEqualTo(800L);
+        assertThat(costlyBucket.cost())
+                .containsEntry("CNY", new BigDecimal("12.3456"))
+                .containsEntry("USD", new BigDecimal("1.7500"));
 
-        // 次行：全未配价（有用量但无任何已配价分量）——cost 空 Map 不伪装 0、排后且 allUnpriced=true
+        // 次行：全未配价（有用量但无任何已配价分量）——cost 空 Map 不伪装 0、排后且 allUnpriced=true；
+        // 行内获客成本桶有用量无价分量：桶 cost 同为空对象
         var allUnpriced = page.items().get(1);
         assertThat(allUnpriced.projectId()).isEqualTo("3829492005555444");
         assertThat(allUnpriced.cost()).isEmpty();
         assertThat(allUnpriced.allUnpriced()).isTrue();
+        assertThat(allUnpriced.byBucket()).hasSize(1);
+        var unpricedBucket = allUnpriced.byBucket().get(0);
+        assertThat(unpricedBucket.bucket()).isEqualTo(1);
+        assertThat(unpricedBucket.bucketName()).isEqualTo("获客成本");
+        assertThat(unpricedBucket.tokens().input()).isEqualTo(1000L);
+        assertThat(unpricedBucket.cost()).isEmpty();
     }
 
     // ========== 单项目下钻（byModel/byAgentKind 分解 + unpriced 档位无计数）==========

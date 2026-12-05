@@ -2,6 +2,7 @@ package com.semgravio.admin.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -41,19 +42,17 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *       卸载守卫 SKL_008＝7008＋DELETE 动词等关键语义须在 api-docs 在场；北向 schema 的
  *       id/frontmatter/content 与安装命令体 repoUrl/excludeDirs 同步自描述；</li>
  *   <li>槽位指派两端点 @Operation 描述镜像（issue #82 镜像 aiplatform #249 技能线 T3）：
- *       读面（三职能槽位、含停用行实态、动态查库生效）与写面（PUT 整包替换——清单即终态、
- *       空清单＝清空）的 summary＋description 逐字镜像 provider——三槽位键
- *       main/executor/subagent、未知槽位 SKL_010＝7010、内置柄不可指派 SKL_011＝7011 等
- *       关键语义须在 api-docs 在场；北向 schema 的 slot/skills 与指派命令体 skillIds 同步
- *       自描述；清单来源 code 三值（1=内置 2=安装 3=自产——#90 纠偏，自产行 sourcePackage/
- *       version＝固定虚拟值 self）在场；</li>
- *   <li>指派双头预检端点 @Operation 描述镜像（issue #90 镜像 aiplatform #255，技能域第 16
- *       端点）：双头对照（生效工作协议∪已指派启用技能∪候选集内其他技能）、<strong>两态纪律</strong>
- *       （executed=false＝未执行≠无重叠、不得当「确认无重叠」呈现）、非阻断（不拦 PUT、
- *       组件故障不阻塞照常提交）、只读不留痕（无操作者头要求）、与 PUT 同形命令体
- *       （skillIds＝候选终态清单）、错误族 SKL_011/001/010 数字码、权限复用 skill:assign
- *       等关键语义须在 api-docs 在场；北向 schema 的 executed/hints 与 hint 行四字段
- *       （三 String 可 null 容差）同步自描述；</li>
+ *       读面（职能槽位、含停用行实态、动态查库生效）与写面（PUT 整包替换——清单即终态、
+ *       空清单＝清空）的 summary＋description 逐字镜像 provider——槽位<strong>两把</strong>
+ *       main/executor（#140 对接 aiplatform #660 第 2 节⑧／#638 技能清场后 subagent 槽已拆，
+ *       不得回潮）、未知槽位 SKL_010＝7010、内置柄不可指派 SKL_011＝7011 等关键语义须在
+ *       api-docs 在场；北向 schema 的 slot/skills 与指派命令体 skillIds 同步自描述；清单来源
+ *       code 三值（1=内置 2=安装 3=自产——#90 纠偏，自产行 sourcePackage/version＝固定虚拟值
+ *       self）在场；</li>
+ *   <li>退场六端点不再可见（#140 对接 aiplatform #660 第 1 节／#638／#611）：技能草稿面 4
+ *       （drafts 清单/详情/promote/reject）＋指派双头预检 1（assignments/{slot}/precheck——
+ *       预检从未运行）＋设计资产包取件 1（orders/{id}/design-package——设计线整条退役）的
+ *       路径与回执/命令 schema 在 api-docs 零残留；</li>
  *   <li>显式更新＋更新留痕读面两端点 @Operation 描述镜像（issue #83 镜像 aiplatform #250
  *       技能线 T4）：更新写面（重拉快照＋版本留痕、永不自动跟新、同名行原地翻新柄稳定、
  *       远端未前进＝幂等回执不落痕不写行）与留痕读面（时间倒序、append-only 卸载不删留痕）
@@ -62,39 +61,52 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *       api-docs 在场；北向 schema 的更新命令体 sourcePackage、更新回执 fromVersion/
  *       removedSkillNames/skills 与留痕行 operatedAt 同步自描述；</li>
  *   <li>智能体配置三端点＋边缘调用点三端点 @Operation 描述镜像（issue #84 镜像 aiplatform
- *       #251 技能线 T5；issue #112 B3 镜像 #366 边缘四点＋#367 档位键即时校验——modelId
- *       语义改档位键、路由强档三件到场）：读面（生效值＋覆盖标记＋枚举默认预览＋工具开关
- *       存储态＋路由强档三件＋最近写者、无覆盖行＝全回落、main/executor/designer 三把稳定
+ *       #251 技能线 T5；issue #112 B3 镜像 #366 边缘调用点＋#367 配置键即时校验；#141 对接
+ *       aiplatform #660 第 2 节②——平台重设后的现行面：两座智能体、modelConfigKey 语义、
+ *       路由/验证/生成形态/决策提示四族与旧名 modelId 不在场）：读面（生效值＋覆盖标记＋
+ *       枚举默认预览＋工具开关存储态＋最近写者、无覆盖行＝全回落、main/executor 两把稳定
  *       键、未知键 PRJ_033＝4033）、全量写（PUT 全量语义——请求体即覆盖态终态、null/缺省/
- *       纯空白＝清空回落、开关缺省 true、档位键即时校验缺行 PRJ_074＝4074/停用
+ *       纯空白＝清空回落、开关缺省 true、配置键即时校验缺行 PRJ_074＝4074/停用
  *       PRJ_075＝4075、同值重写幂等不落痕、回滚＝留痕旧值快照写回、缺头 PRJ_034＝4034）
- *       与留痕读面（old&#42;/new&#42; 对——prompt/档位/强档三件可空、时间倒序、append-only）
- *       的 summary＋description 逐字镜像 provider；边缘三端点（值面仅档位键、四把稳定键
- *       naming/compaction/classification/precheck、缺省档 flash、窄命令体 {modelId}、
- *       即时校验同口径、未知键 PRJ_064＝4064、快照列与三座同形）同款镜像；北向 schema 的
- *       agentKey/覆盖标记/默认预览/路由强档三件与更新命令体五件、边缘读面 8 件＋边缘命令
- *       单字段、留痕行 operatedAt/强档对同步自描述；</li>
- *   <li>工具面两端点 @Operation 描述镜像（issue #85 镜像 aiplatform #252 技能线 T6）：
- *       清单读面（三职能槽位、三呈现源——平台资产骨架/增强＋harness 内建＋子智能体声明面、
- *       骨架结构性锁死 ADR-0021、开关面只收增强两件、清单读面即全集）与增强工具开关
+ *       与留痕读面（old&#42;/new&#42; 四件对——prompt/配置两件可空、时间倒序、append-only）
+ *       的 summary＋description 逐字镜像 provider；边缘三端点（值面仅配置键、四把稳定键
+ *       naming/compaction/classification/refinement——预检边缘点退场不在场、缺省配置 flash、
+ *       窄命令体 {modelConfigKey}、即时校验同口径、未知键 PRJ_064＝4064、快照列与两座同形）
+ *       同款镜像；北向 schema 的字段名与声明序逐字段对齐 provider swagger（读面 13 件／
+ *       命令 4 件／留痕 12 件／边缘读面 8 件／边缘命令 1 件）并同步自描述；</li>
+ *   <li>工具面两端点 @Operation 描述镜像（issue #85 镜像 aiplatform #252 技能线 T6；清单
+ *       槽位取值集两座、当前实行集只余 main——#141 对接 aiplatform #660 第 2 节③）：
+ *       清单读面（职能槽位两座、平台资产呈现源——骨架/增强、骨架结构性锁死 ADR-0021、
+ *       开关面只收增强两件、清单读面即全集、已拆的 subagent 槽不在场）与增强工具开关
  *       （窄幅：关即退出装配面、开即回归、动态生效进行中 run 不定格、配置留痕同机制、
  *       PRJ_035＝4035／PRJ_036＝4036／PRJ_037＝4037／PRJ_034＝4034）的 summary＋description
- *       逐字镜像 provider；北向 schema 的 slot 三槽位/kind 三类别/enabled 挂载态与开关命令体
+ *       逐字镜像 provider；北向 schema 的 slot 两座/kind 三类别/enabled 挂载态与开关命令体
  *       enabled（必填、无缺省）同步自描述。</li>
- *   <li>草稿审核面四端点 @Operation 描述镜像（issue #92 镜像 aiplatform #258 自产线，技能域
- *       第 17–20 端点）：在途清单（活跃面恒在途、不分页、血统三件、扫描判定）、详情判读
- *       （正文全文＋scanFindings untyped map＋终态留痕、任意状态可查）、晋升（无请求体、
- *       撞名复查、入池同权<strong>不自动指派</strong>——入池与生效分离、回执即库行）、拒绝
- *       （理由必填终态留档、回执即终态详情）的 summary＋description 逐字镜像 provider——
- *       审核面纪律（活跃面恒在途、终态留档可查、晋升回执即库行、晋升不自动指派）与
- *       SKL_009/015/016/017/018 数字码须在 api-docs 在场；北向 schema 的草稿行血统三件/
- *       scanVerdict/status 三态、详情 scanFindings（空列表＝无发现）与终态留痕四字段、
- *       拒绝命令体 reason（可选绑定不前置拦截）同步自描述。</li>
- *   <li>订单设计面三处 @Operation 自描述（issue #96 镜像 aiplatform #297/#298，#95 设计
- *       能力线 T1）：清单/详情的交付物类型三值语义（1=设计 2=系统 3=系统＋设计、下单冻结
- *       自项目终点类型）＋设计资产包取件端点（下单冻结件直取、<strong>不按支付态门控</strong>、
- *       守卫序、ORD_016＝5016／PRJ_051＝4051 数字码）须在 api-docs 在场；北向 schema 的
- *       deliverableType（三个订单出口面：清单/详情/写回执）同步自描述。</li>
+ *   <li>订单交付物类型字段对 @Operation 自描述（issue #96 镜像 aiplatform #297/#298，#95 设计
+ *       能力线 T1；#143 对接 aiplatform #611 收窄为<strong>系统单值</strong>）：清单/详情的
+ *       交付物类型语义（系统单值 2=系统、下单冻结）须在 api-docs 在场、旧三值口径不在场；
+ *       设计资产包取件端点随设计线退役（#140／aiplatform #611）——描述不再指向 design-package；
+ *       北向 schema 的 deliverableType（三个订单出口面：清单/详情/写回执）同步自描述。</li>
+ *   <li>confirmedVersionNo 全链（#143 对接 aiplatform #660 第 2 节④⑤与合并项）：订单详情＋四写
+ *       回执、合同详情＋七写回执共用同一响应记录——各写口描述均在场；版本引用三肢
+ *       （confirmedVersionNo／prdVersionNo／demoVersionNo）自描述，清单行不带；订单/合同读面
+ *       schema 字段名与声明序逐字对齐 provider swagger（30/21/13/24 件）。</li>
+ *   <li>项目版本列表三件（#143 对接 aiplatform #660 第 2 节⑥）：versionNo（vN）／current（序列
+ *       首条＝最新交付）／confirmed（项目确认指针所指、已用于签约）语义与旧回滚版本口径在
+ *       api-docs 在场；版本详情 closing 恒为 null（收尾卡内容看对话史 kind=5 条目）——summary
+ *       不再写「锚定收尾卡」；两 schema 字段名与声明序逐字对齐 provider swagger（8/6 件）。</li>
+ *   <li>成本观测切片桶 byBucket（#143 对接 aiplatform #660 第 2 节⑩）：总览与项目成本清单行
+ *       的切片桶语义（1=获客成本 2=用户费用、按付费状态翻转时点分桶、按用量产生没用量的桶
+ *       不出现）须在 api-docs 在场；BucketCost 桶项与两承载面 schema 字段名和声明序逐字对齐
+ *       provider swagger（8/5/4 件）。</li>
+ *   <li>账户运营五端点 @Operation 描述镜像（issue #144，#137 阶段 7——镜像 aiplatform #535
+ *       计费⑤／ADR-0047）：赠送（目标恰选其一、项目池入账即选源）、手动充值录入（凭证三字段
+ *       必填、零副作用）、余额调整（调整不是入账、带符号调整额、原因必填）、扣减源调整
+ *       （不动账、选账户余额须带账户定格）、计费运营参数调整（只影响此后结算、回执 data null）
+ *       的 summary＋description 逐字镜像 provider——BILL_001~006/009/015/016/021/022/024
+ *       数字码与「缺头落空 NULL」须在 api-docs 在场；北向六个 schema（回执 6／赠送 4／手动
+ *       充值 6／余额调整 4／扣减源 2／调参 1 件）字段名、声明序与 JSON 类型逐字对齐 provider
+ *       swagger。</li>
  *   <li>按张档位第 6 档自描述（issue #98 镜像 aiplatform #288，#95 设计能力线 T3）：单价行
  *       tokenKind 六档枚举（6=按张——开行/改价/停用对六档同一套语义）＋成本总览图片生成成本
  *       到场路径（cost 桶同桶混算、张不进五档分解——张与 token 并列不混算）＋unpriced 按张档
@@ -137,19 +149,22 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *       status、留痕行 action（1=创建 2=推进 3=信息更新）与命令体（更新五字段/依据/
  *       required 布尔）同步自描述。</li>
  *   <li>模型供应商域七端点 @Operation 描述镜像（issue #110，spec #101 B 批 B1——镜像
- *       aiplatform #367/#368 通道维护＋清单拉取）：清单/单行（<strong>apiKey 一律掩码</strong>
- *       尾 4 位——provider 单点掩码、admin 忠实透传<strong>不二次处理不尝试解掩</strong>）、
- *       创建（键名即协议路由前缀、apiKey 收全量值＝写面唯一明文入口、创建即留痕）、更新
- *       （baseUrl 终态替换；apiKey/enabled <strong>缺省＝保持现值</strong>——缺省肢在 wire
- *       请求体上保真不臆造默认值；换 key 携现值掩码形同判保持＝round-trip 安全）、删除
- *       （被档位引用 409 PRJ_072）、远端清单拉取（对照结构 trackedTierKeys/staleTiers、
- *       只读探测不动库、勾选入库复用档位创建写口、上游不可用 502 PRJ_077）、留痕（key
- *       快照掩码、append-only 跨行存活）的 summary＋description 逐字镜像 provider——
- *       <strong>换 key/换 baseUrl 不重启</strong>（下一轮命令构建即生效——模型实例缓存键
- *       含通道指纹）与 PRJ_063/065/067/069/034/072/076/077 数字码须在 api-docs 在场；
- *       北向 schema 的 apiKeyMasked 掩码口径、留痕行掩码快照两肢、更新命令体缺省肢语义、
- *       创建命令体 enabled 缺省 true 装箱与对照结构（RemoteModelEntry/StaleTier 嵌套行）
- *       同步自描述。</li>
+ *       aiplatform #367/#368 通道维护＋清单拉取；issue #142 对接 aiplatform #660 第 2 节⑨
+ *       ——通道行 vendor 归一供应商、留痕新旧值、对照结构配置键字段名）：清单/单行
+ *       （<strong>apiKey 一律掩码</strong>尾 4 位——provider 单点掩码、admin 忠实透传
+ *       <strong>不二次处理不尝试解掩</strong>）、创建（键名即协议路由前缀、vendor 缺省＝
+ *       providerKey 同值由 provider 落定、apiKey 收全量值＝写面唯一明文入口、创建即留痕）、
+ *       更新（baseUrl 终态替换；vendor/apiKey/enabled <strong>缺省＝保持现值</strong>——缺省肢
+ *       在 wire 请求体上保真不臆造默认值；换 key 携现值掩码形同判保持＝round-trip 安全；
+ *       换归一＝显式写新值）、删除（被配置或候选行引用 409 PRJ_072——文案 #146 终检追平上游）、远端清单拉取（对照结构
+ *       trackedConfigKeys/staleConfigs、只读探测不动库、勾选入库复用配置创建写口、上游不可用
+ *       502 PRJ_077）、留痕（key 快照掩码、append-only 跨行存活）的 summary＋description
+ *       逐字镜像 provider——<strong>换 key/换 baseUrl 不重启</strong>（下一轮命令构建即生效
+ *       ——模型实例缓存键含通道指纹）与 PRJ_063/065/067/069/087/034/072/076/077 数字码须在
+ *       api-docs 在场；北向 schema 的 apiKeyMasked 掩码口径、vendor 归一供应商、留痕行掩码
+ *       快照两肢与 vendor 新旧值、更新命令体缺省肢语义、创建命令体 enabled 缺省 true 装箱与
+ *       对照结构（RemoteModelEntry/StaleConfig 嵌套行）同步自描述，字段名与声明序逐字段对齐
+ *       provider swagger。</li>
  * </ul>
  *
  * <p>载具照 {@link AiplatformNorthboundSmokeIntegrationTest} 先例（RANDOM_PORT 真实 MVC
@@ -198,13 +213,13 @@ class AiplatformSpringDocContractIntegrationTest {
     }
 
     @Test
-    @DisplayName("swagger 契约：对话条目四载荷（question/closing/attachments/quote）结构说明＋示例齐备")
-    void given_conversationEntry_when_readPayloads_then_fourPayloadsDocumented() throws Exception {
+    @DisplayName("swagger 契约：对话条目五载荷（question/closing/attachments/quote/failure）结构说明＋示例齐备")
+    void given_conversationEntry_when_readPayloads_then_fivePayloadsDocumented() throws Exception {
         JsonNode entry = schemas().path("AiplatformConversationEntryResponse");
         assertThat(entry.isMissingNode())
                 .as("api-docs 应含 AiplatformConversationEntryResponse（缺 schema 视为契约漂移）")
                 .isFalse();
-        for (String field : List.of("question", "closing", "attachments", "quote")) {
+        for (String field : List.of("question", "closing", "attachments", "quote", "failure")) {
             JsonNode payload = entry.path("properties").path(field);
             assertThat(payload.isMissingNode())
                     .as("AiplatformConversationEntryResponse.%s 缺字段（契约漂移）", field)
@@ -220,26 +235,28 @@ class AiplatformSpringDocContractIntegrationTest {
         assertThat(entry.path("properties").path("quote").path("description").asText(""))
                 .as("quote 载荷说明须注明不含金额")
                 .contains("不含金额");
-        // sessionSource 专项（#298 会话来源标识）：说明须自描述判据（2=设计会话＋drafts 判据＋
-        // null=主会话缺省＋用户面前端可忽略），示例须两态语义可用（2）；sessionSourceName 中文名随行
-        String sourceDescription = entry.path("properties").path("sessionSource").path("description").asText("");
+        // failure 专项（#146 终检补镜）：kind=8 失败留账携带、其余 kind 为 null——说明须自描述携带口径
+        assertThat(entry.path("properties").path("failure").path("description").asText(""))
+                .as("failure 载荷说明须写明 kind=8 失败留账携带、其余 kind 为 null")
+                .contains("kind=8")
+                .contains("其余 kind 为 null");
+        // questionOrdinal 专项（#140 对接 aiplatform #660 第 2 节①）：「第 N 问」序号——说明须自描述
+        // kind=3 携带/其余 null 与服务端单源口径，示例为实值序号；sessionSource/sessionSourceName
+        // 会话来源对随设计线退役已删——字段不在场（防注解漂移回旧形）
+        JsonNode ordinal = entry.path("properties").path("questionOrdinal");
+        assertThat(ordinal.isMissingNode())
+                .as("AiplatformConversationEntryResponse.questionOrdinal 缺字段（契约漂移，#140）")
+                .isFalse();
+        assertThat(ordinal.path("description").asText(""))
+                .as("questionOrdinal 说明须写明「第 N 问」序号、kind=3 携带/其余 null、服务端单源")
+                .contains("第 N 问")
+                .contains("kind=3")
+                .contains("其余 kind 为 null");
+        assertThat(exampleText(ordinal)).as("questionOrdinal 应附实值示例").isEqualTo("1");
         assertThat(entry.path("properties").path("sessionSource").isMissingNode())
-                .as("AiplatformConversationEntryResponse.sessionSource 缺字段（契约漂移，#298）")
-                .isFalse();
+                .as("sessionSource 随设计线退役不得回潮（#140）").isTrue();
         assertThat(entry.path("properties").path("sessionSourceName").isMissingNode())
-                .as("AiplatformConversationEntryResponse.sessionSourceName 缺字段（契约漂移，#298）")
-                .isFalse();
-        assertThat(sourceDescription)
-                .as("sessionSource 说明须携 #298 判据原文（设计会话语义＋drafts 判据＋null 缺省）")
-                .contains("设计会话")
-                .contains("drafts")
-                .contains("主会话缺省");
-        assertThat(exampleText(entry.path("properties").path("sessionSource")))
-                .as("sessionSource 应附示例")
-                .isNotBlank();
-        assertThat(entry.path("properties").path("sessionSourceName").path("description").asText(""))
-                .as("sessionSourceName 应有结构说明（中文名随行）")
-                .isNotBlank();
+                .as("sessionSourceName 随设计线退役不得回潮（#140）").isTrue();
     }
 
     @Test
@@ -460,21 +477,24 @@ class AiplatformSpringDocContractIntegrationTest {
     }
 
     @Test
-    @DisplayName("swagger 契约：槽位指派两端点 @Operation 描述镜像 provider（#82，整包替换 + 三槽位 + SKL_010/011 数字码在场）")
+    @DisplayName("swagger 契约：槽位指派两端点 @Operation 描述镜像 provider（#82，整包替换 + 槽位两把 main/executor + SKL_010/011 数字码在场）")
     void given_slotAssignmentEndpoints_when_readOperations_then_descriptionsMirrorProvider() throws Exception {
         JsonNode paths = apiDocs().path("paths");
 
-        // 读面：三职能槽位语义＋含停用行实态＋动态查库生效＋未知槽位 404 SKL_010 数字码
+        // 读面：职能槽位语义＋含停用行实态＋动态查库生效＋未知槽位 404 SKL_010 数字码；
+        // #140 对接 aiplatform #660 第 2 节⑧（#638 技能清场后 subagent 槽已拆）：槽位两把
+        // main/executor，subagent 不得回潮
         JsonNode read = paths.path("/api/admin/aiplatform/skills/assignments/{slot}").path("get");
         assertThat(read.isMissingNode()).as("api-docs 应含槽位指派读面端点").isFalse();
         assertThat(read.path("summary").asText(""))
-                .contains("槽位指派读面").contains("三职能槽位各自独立");
+                .contains("槽位指派读面").contains("职能槽位各自独立");
         assertThat(read.path("description").asText(""))
                 .contains("与技能清单行共形")
                 .contains("含停用行")
+                .contains("槽位两把")
                 .contains("main=主智能体")
                 .contains("executor=run 执行体")
-                .contains("subagent=子智能体")
+                .doesNotContain("subagent")
                 .contains("SKL_010").contains("7010")
                 .contains("动态查库")
                 .contains("进行中 run 不定格不打断")
@@ -489,6 +509,8 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("skillIds 即该槽位终态")
                 .contains("未列入即解绑")
                 .contains("空清单＝清空")
+                .contains("槽位寻址同 GET")
+                .doesNotContain("subagent")
                 .contains("SKL_011").contains("7011")
                 .contains("SKL_001").contains("7001")
                 .contains("SKL_009").contains("7009")
@@ -505,68 +527,53 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("SKL_011");
         assertThat(exampleText(skillIds)).isNotBlank();
 
-        // 回执 schema 自描述：slot 三把稳定键＋skills 含停用行实态
+        // 回执 schema 自描述：slot 两把稳定键（main/executor）＋skills 含停用行实态
         JsonNode slot = property("AiplatformSlotAssignmentResponse", "slot");
         assertThat(slot.path("description").asText(""))
                 .contains("main=主智能体")
+                .contains("executor=run 执行体")
+                .doesNotContain("subagent")
                 .contains("SKL_010");
         assertThat(exampleText(slot)).isEqualTo("executor");
         assertThat(property("AiplatformSlotAssignmentResponse", "skills")
                 .path("description").asText("")).contains("含停用行");
     }
 
+    /**
+     * #140 退场包（对接 aiplatform #660 第 1 节拆 12 中的 6 个、#638/#611）：技能草稿面 4＋指派预检 1
+     * ＋设计资产包取件 1——平台已不存在的端点 admin 不得继续暴露（api-docs 不可见、schema 不残留）。
+     * 与 {@link AiplatformNorthboundSmokeIntegrationTest} 的路径集精确相等互补：那边钉总数 102，
+     * 这边逐路径点名钉死「哪六个没了」＋其回执/命令 schema 零残留。
+     */
     @Test
-    @DisplayName("swagger 契约：指派双头预检端点 @Operation 描述镜像 provider（#90，两态纪律 + 非阻断 + 只读不留痕 + 错误族数字码在场）")
-    void given_slotPrecheckEndpoint_when_readOperations_then_descriptionsMirrorProvider() throws Exception {
+    @DisplayName("swagger 契约：退场六端点不再可见（技能草稿 4＋指派预检 1＋设计资产包取件 1）＋其 schema 零残留（#140）")
+    void given_retiredEndpoints_when_readApiDocs_then_pathsAndSchemasAbsent() throws Exception {
         JsonNode paths = apiDocs().path("paths");
+        for (String retired : List.of(
+                "/api/admin/aiplatform/skills/drafts",
+                "/api/admin/aiplatform/skills/drafts/{id}",
+                "/api/admin/aiplatform/skills/drafts/{id}/promote",
+                "/api/admin/aiplatform/skills/drafts/{id}/reject",
+                "/api/admin/aiplatform/skills/assignments/{slot}/precheck",
+                "/api/admin/aiplatform/orders/{id}/design-package")) {
+            assertThat(paths.path(retired).isMissingNode())
+                    .as("退场端点 %s 不得在 api-docs 可见（#140）", retired)
+                    .isTrue();
+        }
 
-        // 预检（技能域第 16 端点，镜像 #255）：双头对照＋两态纪律＋非阻断＋只读不留痕＋
-        // 与 PUT 同形命令体＋错误族数字码＋权限复用 skill:assign
-        JsonNode precheck = paths.path("/api/admin/aiplatform/skills/assignments/{slot}/precheck").path("post");
-        assertThat(precheck.isMissingNode()).as("api-docs 应含指派双头预检端点").isFalse();
-        assertThat(precheck.path("summary").asText(""))
-                .contains("指派双头预检").contains("非阻断提示").contains("只读");
-        assertThat(precheck.path("description").asText(""))
-                .contains("生效工作协议")
-                .contains("已指派启用技能")
-                .contains("候选集内其他技能")
-                .contains("确认无重叠")
-                .contains("不得当「确认无重叠」呈现")
-                .contains("如实标注「预检未执行」")
-                .contains("非阻断")
-                .contains("不拦 PUT 指派")
-                .contains("照常提交")
-                .contains("无操作者头要求")
-                .contains("skillIds＝候选终态清单")
-                .contains("复用")
-                .contains("skill:assign")
-                .contains("SKL_011").contains("7011")
-                .contains("SKL_001").contains("7001")
-                .contains("SKL_010").contains("7010");
-
-        // 回执 schema 自描述：executed 两态纪律（admin-web 消费契约——#90 验收钉两态纪律进
-        // 北向自描述）＋hints 空/非空语义
-        assertThat(property("AiplatformSkillPrecheckResponse", "executed")
-                .path("description").asText(""))
-                .contains("不得当")
-                .contains("不拦 PUT")
-                .contains("预检未执行");
-        assertThat(property("AiplatformSkillPrecheckResponse", "hints")
-                .path("description").asText(""))
-                .contains("确认无重叠")
-                .contains("可 null");
-
-        // hint 行 schema 自描述（springdoc 平铺嵌套 record 命名 PrecheckHint——CostSummary 先例）：
-        // 四字段语义＋三 String 字段 null 容差
-        assertThat(property("PrecheckHint", "skills")
-                .path("description").asText("")).contains("候选技能名");
-        assertThat(property("PrecheckHint", "counterpart")
-                .path("description").asText(""))
-                .contains("对照侧").contains("可 null");
-        assertThat(property("PrecheckHint", "overlap")
-                .path("description").asText("")).contains("重叠内容").contains("可 null");
-        assertThat(property("PrecheckHint", "resolution")
-                .path("description").asText("")).contains("消解方向").contains("可 null");
+        // 回执/命令 schema 零残留（springdoc 只为被引用的 record 出 schema——端点删即 schema 消）
+        JsonNode schemas = apiDocs().path("components").path("schemas");
+        for (String retiredSchema : List.of(
+                "AiplatformSkillDraftSummaryResponse",
+                "AiplatformSkillDraftDetailResponse",
+                "AiplatformSkillDraftRejectCommand",
+                "AiplatformSkillPrecheckResponse",
+                "PrecheckHint",
+                "AiplatformDesignPackageResponse")) {
+            assertThat(schemas.path(retiredSchema).isMissingNode())
+                    .as("退场 schema %s 不得残留（#140）", retiredSchema)
+                    .isTrue();
+        }
     }
 
     @Test
@@ -627,63 +634,54 @@ class AiplatformSpringDocContractIntegrationTest {
     }
 
     @Test
-    @DisplayName("swagger 契约：智能体配置三端点 @Operation 描述镜像 provider（#84＋#112 B3 档位键语义＋#122 提速批次十五件＋#123 信号开关两枚〔含失败重试常开口径〕，覆盖标记/默认预览/路由强档 + 幂等回滚语义 + PRJ_033/034/074/075/081/082/083 数字码在场）")
+    @DisplayName("swagger 契约：智能体配置三端点 @Operation 描述镜像 provider（两座智能体＋模型配置键语义＋已删四族不在场，覆盖标记/默认预览 + 幂等回滚语义 + PRJ_033/034/074/075 数字码在场）")
     void given_agentConfigEndpoints_when_readOperations_then_descriptionsMirrorProvider() throws Exception {
         JsonNode paths = apiDocs().path("paths");
 
-        // 读面：生效值＋覆盖标记＋默认预览＋工具开关＋路由强档三件＋信号开关两枚＋最近写者
-        // ——无覆盖行全回落、三把稳定键（designer 到场）、modelId 档位键语义、边缘点指路、
-        // 未知键 404 PRJ_033 数字码
+        // 读面：生效值＋覆盖标记＋默认预览＋工具开关＋最近写者——无覆盖行全回落、两把稳定
+        // 键、边缘点指路、未知键 404 PRJ_033 数字码；路由/验证/生成形态/决策提示四族、旧名
+        // modelId 与已退役的第三座 designer 不得回潮
         JsonNode config = paths.path("/api/admin/aiplatform/agent-configs/{agentKey}").path("get");
         assertThat(config.isMissingNode()).as("api-docs 应含智能体配置读面端点").isFalse();
         assertThat(config.path("summary").asText(""))
                 .contains("智能体配置读面").contains("生效值＋覆盖标记＋默认预览");
         assertThat(config.path("description").asText(""))
                 .contains("库覆盖值或枚举默认")
-                .contains("档位键")
-                .contains("systemPromptOverridden/modelIdOverridden")
-                .contains("defaultSystemPrompt")
+                .contains("systemPromptOverridden/modelConfigKeyOverridden")
+                .contains("defaultSystemPrompt/defaultModelConfigKey")
                 .contains("清空覆盖即落此值")
                 .contains("webSearchEnabled/fetchUrlEnabled")
-                .contains("routingStrongModelId")
-                .contains("主档/强档同范式")
-                .contains("routingFileCountSignalEnabled")
-                .contains("routingSizeLabelSignalEnabled")
-                .contains("阈值/映射旋钮照旧生效")
-                .contains("失败重试升档信号不受两开关影响、常开")
-                .contains("控件说明文案须带此口径")
-                .contains("提速批次十五件")
-                .contains("verificationPresenceGateEnabled")
-                .contains("仅 run 执行体行消费")
                 .contains("最近写者")
                 .contains("无覆盖行＝全回落")
+                .contains("寻址稳定键两把")
                 .contains("main=主智能体").contains("executor=run 执行体")
-                .contains("designer=设计执行体")
-                .contains("naming/compaction")
+                .contains("main/executor 两座智能体")
                 .contains("/edge/{edgeKey}")
-                .contains("PRJ_033").contains("4033");
+                .contains("PRJ_033").contains("4033")
+                .doesNotContain("designer")
+                .doesNotContain("三座")
+                .doesNotContain("modelId")
+                .doesNotContain("routing")
+                .doesNotContain("decisionHint")
+                .doesNotContain("Gate");
 
-        // 全量写：PUT 全量语义（请求体即覆盖态终态）＋清空回落＋开关缺省 true＋档位键即时
-        // 校验（PRJ_074/075）＋幂等不落痕＋回滚＝留痕旧值写回＋缺头 PRJ_034 数字码＋回执
-        // 同形＋PUT 动词
+        // 全量写：PUT 全量语义（请求体即覆盖态终态）＋清空回落＋开关缺省 true＋配置键即时
+        // 校验（PRJ_074/075，值域正本＝模型配置面）＋幂等不落痕＋回滚＝留痕旧值写回＋缺头
+        // PRJ_034 数字码＋回执同形＋PUT 动词；已删四族与其越界码 PRJ_081/082/083 不在场
         JsonNode update = paths.path("/api/admin/aiplatform/agent-configs/{agentKey}").path("put");
         assertThat(update.isMissingNode()).as("api-docs 应含智能体配置全量写端点（PUT 动词）").isFalse();
         assertThat(update.path("summary").asText(""))
                 .contains("智能体配置全量写").contains("覆盖态终态＋变更留痕");
         assertThat(update.path("description").asText(""))
                 .contains("PUT 全量语义")
+                .contains("systemPrompt/modelConfigKey 全文替换")
                 .contains("null/缺省/纯空白＝清空覆盖")
                 .contains("缺省 true＝开")
                 .contains("即时校验")
+                .contains("/model-configs")
+                .doesNotContain("/model-tiers")
                 .contains("PRJ_074").contains("4074")
                 .contains("PRJ_075").contains("4075")
-                .contains("缺省方向不一致")
-                .contains("表单须带全字段")
-                .contains("routingFileCountSignalEnabled")
-                .contains("失败重试升档信号不受两开关影响、常开")
-                .contains("PRJ_081").contains("4081")
-                .contains("PRJ_082").contains("4082")
-                .contains("PRJ_083").contains("4083")
                 .contains("进行中 run 不定格")
                 .contains("append-only")
                 .contains("同值重写＝幂等回执不落痕")
@@ -691,9 +689,14 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("PRJ_034").contains("4034")
                 .contains("PRJ_033").contains("4033")
                 .contains("回执与 GET 同形")
-                .contains("PUT");
+                .contains("PUT")
+                .doesNotContain("modelId")
+                .doesNotContain("routing")
+                .doesNotContain("缺省方向不一致")
+                .doesNotContain("表单须带全字段")
+                .doesNotContain("PRJ_081").doesNotContain("PRJ_082").doesNotContain("PRJ_083");
 
-        // 留痕读面：时间倒序＋old*/new* 对（prompt/档位/强档三件可空——回滚依据）＋
+        // 留痕读面：时间倒序＋old*/new* 四件对（prompt/配置两件可空——回滚依据）＋
         // append-only＋未知键数字码
         JsonNode traces = paths.path("/api/admin/aiplatform/agent-configs/{agentKey}/traces").path("get");
         assertThat(traces.isMissingNode()).as("api-docs 应含配置变更留痕读面端点").isFalse();
@@ -702,154 +705,123 @@ class AiplatformSpringDocContractIntegrationTest {
         assertThat(traces.path("description").asText(""))
                 .contains("时间倒序")
                 .contains("同值幂等重写不落痕")
-                .contains("old*/new*")
-                .contains("路由强档")
+                .contains("old*/new* 四件对")
                 .contains("读面可改就必须可回滚")
-                .contains("old/new 四枚")
-                .contains("提速批次二十件")
-                .contains("存储形逗号接键串")
                 .contains("append-only")
                 .contains("留痕不随任何动作删除")
                 .contains("旧值快照 PUT 回写")
-                .contains("PRJ_033").contains("4033");
+                .contains("PRJ_033").contains("4033")
+                .doesNotContain("routing")
+                .doesNotContain("decisionHint");
 
-        // 读面 schema 自描述：agentKey 三把稳定键＋覆盖标记语义＋默认预览落点＋路由强档三件＋写者可空
+        // 读面 schema：字段名与声明序＝provider swagger 的 BackofficeAgentConfigResponse
+        // 13 件精确相等（多一件少一件换序都红）；键/覆盖标记/默认预览/写者可空自描述
+        assertThat(schemas().path("AiplatformAgentConfigResponse").path("properties").fieldNames()).toIterable()
+                .containsExactly("agentKey", "agentName", "systemPrompt", "modelConfigKey",
+                        "systemPromptOverridden", "modelConfigKeyOverridden",
+                        "defaultSystemPrompt", "defaultModelConfigKey",
+                        "webSearchEnabled", "fetchUrlEnabled",
+                        "operatorId", "operatorName", "updatedAt");
         JsonNode agentKey = property("AiplatformAgentConfigResponse", "agentKey");
         assertThat(agentKey.path("description").asText(""))
                 .contains("main=主智能体").contains("executor=run 执行体")
-                .contains("designer=设计执行体");
+                .contains("PRJ_033").contains("4033");
         assertThat(exampleText(agentKey)).isEqualTo("main");
-        assertThat(property("AiplatformAgentConfigResponse", "modelId")
-                .path("description").asText("")).contains("档位键");
+        // example 值逐字对齐 provider swagger（BackofficeAgentConfigResponse）
+        assertThat(property("AiplatformAgentConfigResponse", "modelConfigKey")
+                .path("description").asText("")).contains("ADR-0031 语义键");
+        assertThat(exampleText(property("AiplatformAgentConfigResponse", "modelConfigKey")))
+                .isEqualTo("flash");
         assertThat(property("AiplatformAgentConfigResponse", "systemPromptOverridden")
+                .path("description").asText("")).contains("是否库覆盖值");
+        assertThat(property("AiplatformAgentConfigResponse", "modelConfigKeyOverridden")
                 .path("description").asText("")).contains("是否库覆盖值");
         assertThat(property("AiplatformAgentConfigResponse", "defaultSystemPrompt")
                 .path("description").asText("")).contains("清空覆盖即落此值");
-        assertThat(property("AiplatformAgentConfigResponse", "routingStrongModelId")
-                .path("description").asText("")).contains("主档/强档同范式");
-        assertThat(property("AiplatformAgentConfigResponse", "defaultRoutingStrongModelId")
-                .path("description").asText("")).contains("清空覆盖即落此值");
-        // #454 信号开关两枚（issue #123——缺省 false＝关/恢复结构性判据/失败重试常开口径）
-        assertThat(property("AiplatformAgentConfigResponse", "routingFileCountSignalEnabled")
-                .path("description").asText(""))
-                .contains("不参与升档判定").contains("阈值旋钮照旧生效")
-                .contains("失败重试升档信号不受本开关影响、常开");
-        assertThat(property("AiplatformAgentConfigResponse", "routingSizeLabelSignalEnabled")
-                .path("description").asText(""))
-                .contains("映射旋钮照旧生效").contains("仅 run 执行体行消费");
+        assertThat(exampleText(property("AiplatformAgentConfigResponse", "defaultModelConfigKey")))
+                .isEqualTo("flash");
         assertThat(property("AiplatformAgentConfigResponse", "operatorId")
                 .path("description").asText("")).contains("null＝从未配置");
-        // 提速批次十五件（issue #122——三闸缺省 false＝闸关、决策注入三键生效值＋越界码）
-        assertThat(property("AiplatformAgentConfigResponse", "verificationPresenceGateEnabled")
-                .path("description").asText("")).contains("闸关");
-        assertThat(property("AiplatformAgentConfigResponse", "decisionHintErrorStreak")
-                .path("description").asText("")).contains("PRJ_081");
-        assertThat(property("AiplatformAgentConfigResponse", "decisionHintStackCap")
-                .path("description").asText("")).contains("PRJ_082");
-        assertThat(property("AiplatformAgentConfigResponse", "decisionHintDisabled")
-                .path("description").asText("")).contains("PRJ_083");
-        assertThat(property("AiplatformAgentConfigResponse", "defaultDecisionHintErrorStreak")
-                .path("description").asText("")).contains("清空覆盖即落此值");
-        assertThat(property("AiplatformAgentConfigResponse", "verifySelfDecisionEnabled")
-                .path("description").asText("")).contains("仅 run 执行体行消费");
 
-        // 全量写命令 schema 自描述：清空回落语义＋档位键即时校验（PRJ_074/075）＋开关缺省
-        // true（装箱——缺省≠关）＋强档同口径
-        JsonNode systemPrompt = property("AiplatformAgentConfigUpdateCommand", "systemPrompt");
-        assertThat(systemPrompt.path("description").asText("")).contains("null/缺省/纯空白＝清空覆盖");
-        assertThat(property("AiplatformAgentConfigUpdateCommand", "modelId")
+        // 全量写命令 schema：字段名与声明序＝provider swagger 的 AgentConfigUpdateCommand
+        // 4 件精确相等；清空回落语义＋配置键即时校验（PRJ_074/075）＋开关缺省 true 自描述
+        assertThat(schemas().path("AiplatformAgentConfigUpdateCommand").path("properties").fieldNames())
+                .toIterable().containsExactly("systemPrompt", "modelConfigKey", "webSearchEnabled", "fetchUrlEnabled");
+        assertThat(property("AiplatformAgentConfigUpdateCommand", "systemPrompt")
+                .path("description").asText("")).contains("null/缺省/纯空白＝清空覆盖");
+        assertThat(property("AiplatformAgentConfigUpdateCommand", "modelConfigKey")
                 .path("description").asText(""))
                 .contains("即时校验").contains("PRJ_074").contains("PRJ_075");
-        assertThat(exampleText(property("AiplatformAgentConfigUpdateCommand", "modelId")))
+        assertThat(exampleText(property("AiplatformAgentConfigUpdateCommand", "modelConfigKey")))
                 .isEqualTo("pro");
         assertThat(property("AiplatformAgentConfigUpdateCommand", "webSearchEnabled")
                 .path("description").asText("")).contains("缺省 true＝开");
-        assertThat(property("AiplatformAgentConfigUpdateCommand", "routingStrongModelId")
-                .path("description").asText(""))
-                .contains("主档/强档同范式").contains("PRJ_074/075");
-        // example 值逐字对齐 provider swagger（AgentConfigUpdateCommand——强档 example＝pro 代码缺省档）
-        assertThat(exampleText(property("AiplatformAgentConfigUpdateCommand", "routingStrongModelId")))
-                .isEqualTo("pro");
-        // #454 信号开关两枚（issue #123——缺省 false＝关〔null 同向〕＋仅 run 执行体行消费）
-        assertThat(property("AiplatformAgentConfigUpdateCommand", "routingFileCountSignalEnabled")
-                .path("description").asText(""))
-                .contains("缺省 false＝关").contains("阈值旋钮照旧生效")
-                .contains("失败重试升档信号不受本开关影响、常开");
-        assertThat(property("AiplatformAgentConfigUpdateCommand", "routingSizeLabelSignalEnabled")
-                .path("description").asText(""))
-                .contains("缺省 false＝关").contains("映射旋钮照旧生效");
-        // 提速批次十件（issue #122——闸关缺省/null 方向相反＋阈值越界码＋禁用集封闭集）
-        assertThat(property("AiplatformAgentConfigUpdateCommand", "verificationPresenceGateEnabled")
-                .path("description").asText("")).contains("闸关");
-        assertThat(property("AiplatformAgentConfigUpdateCommand", "decisionHintErrorStreak")
-                .path("description").asText("")).contains("2–10").contains("PRJ_081");
-        assertThat(property("AiplatformAgentConfigUpdateCommand", "decisionHintStackCap")
-                .path("description").asText("")).contains("1–3").contains("PRJ_082");
-        assertThat(property("AiplatformAgentConfigUpdateCommand", "decisionHintDisabled")
-                .path("description").asText("")).contains("failure_stop_loss").contains("PRJ_083");
-        assertThat(property("AiplatformAgentConfigUpdateCommand", "verifySelfDecisionEnabled")
-                .path("description").asText("")).contains("平台驱动验证腿");
+        assertThat(property("AiplatformAgentConfigUpdateCommand", "fetchUrlEnabled")
+                .path("description").asText("")).contains("缺省 true＝开");
 
-        // 留痕行 schema 自描述：old 侧可空语义（回滚写回依据）＋强档对＋时刻倒序
+        // 留痕行 schema：字段名与声明序＝provider swagger 的 BackofficeAgentConfigTraceResponse
+        // 12 件精确相等；old 侧可空语义（回滚写回依据）＋时刻倒序自描述
+        assertThat(schemas().path("AiplatformAgentConfigTraceResponse").path("properties").fieldNames())
+                .toIterable().containsExactly("id", "oldSystemPrompt", "oldModelConfigKey",
+                        "oldWebSearchEnabled", "oldFetchUrlEnabled", "newSystemPrompt", "newModelConfigKey",
+                        "newWebSearchEnabled", "newFetchUrlEnabled", "operatorId", "operatorName", "operatedAt");
         assertThat(property("AiplatformAgentConfigTraceResponse", "oldSystemPrompt")
                 .path("description").asText("")).contains("回滚即把此值写回");
-        assertThat(property("AiplatformAgentConfigTraceResponse", "oldRoutingStrongModelId")
-                .path("description").asText("")).contains("回滚即把此值写回");
-        // #454 信号开关 old/new 四枚（issue #123——恒有值/缺省态恒 false）
-        assertThat(property("AiplatformAgentConfigTraceResponse", "oldRoutingFileCountSignalEnabled")
-                .path("description").asText("")).contains("恒有值").contains("缺省态恒 false");
-        assertThat(property("AiplatformAgentConfigTraceResponse", "oldRoutingSizeLabelSignalEnabled")
-                .path("description").asText("")).contains("恒有值");
-        assertThat(property("AiplatformAgentConfigTraceResponse", "newRoutingFileCountSignalEnabled")
-                .path("description").asText("")).contains("恒有值");
-        assertThat(property("AiplatformAgentConfigTraceResponse", "newRoutingSizeLabelSignalEnabled")
-                .path("description").asText("")).contains("恒有值");
-        // 提速批次二十件（issue #122——old 侧可空语义＋禁用集存储形逗号串＋缺省态开关恒有值）
-        assertThat(property("AiplatformAgentConfigTraceResponse", "oldDecisionHintErrorStreak")
-                .path("description").asText("")).contains("null＝此前即代码缺省 3");
-        assertThat(property("AiplatformAgentConfigTraceResponse", "oldDecisionHintDisabled")
-                .path("description").asText("")).contains("存储形逗号接键串");
-        assertThat(property("AiplatformAgentConfigTraceResponse", "oldVerifySelfDecisionEnabled")
-                .path("description").asText("")).contains("缺省态 true");
+        assertThat(property("AiplatformAgentConfigTraceResponse", "oldModelConfigKey")
+                .path("description").asText("")).contains("null＝此前即缺省回落");
+        assertThat(property("AiplatformAgentConfigTraceResponse", "newModelConfigKey")
+                .path("description").asText("")).contains("null＝本次清空回落");
         assertThat(property("AiplatformAgentConfigTraceResponse", "operatedAt")
                 .path("description").asText("")).contains("时间倒序");
     }
 
     @Test
-    @DisplayName("swagger 契约：边缘调用点三端点 @Operation 描述镜像 provider（#112 B3，值面仅档位键 + 四键实值/缺省档 flash + PRJ_064/034/074/075 数字码在场）")
+    @DisplayName("swagger 契约：边缘调用点三端点 @Operation 描述镜像 provider（四把取值含 refinement、预检边缘点退场不在场、值面仅配置键 + PRJ_064/034/074/075 数字码在场）")
     void given_edgeModelEndpoints_when_readOperations_then_descriptionsMirrorProvider() throws Exception {
         JsonNode paths = apiDocs().path("paths");
 
-        // 边缘读面：值面仅模型档位键（无 prompt/开关/路由件）＋四把稳定键（naming=项目取名/
-        // compaction=上下文压缩/classification=入口分类/precheck=技能预检）＋缺省档 flash
-        // ＋档位键语义＋未知键 404 PRJ_064 数字码
+        // 边缘读面：值面仅模型配置键（无 prompt/工具开关）＋四把稳定键（naming=项目取名/
+        // compaction=上下文压缩/classification=入口分类/refinement=候选经验提炼——#641
+        // 新增入列）＋缺省配置 flash＋下一轮命令构建即生效＋未知键 404 PRJ_064 数字码；
+        // 已退场的技能预检边缘点不在四点之内、旧名 modelId 与停用的「档位」叫法（连「重档」
+        // 这类简写一并）不得残留
         JsonNode config = paths.path("/api/admin/aiplatform/agent-configs/edge/{edgeKey}").path("get");
-        assertThat(config.isMissingNode()).as("api-docs 应含边缘调用点档位读面端点").isFalse();
+        assertThat(config.isMissingNode()).as("api-docs 应含边缘调用点配置读面端点").isFalse();
         assertThat(config.path("summary").asText(""))
-                .contains("边缘调用点档位读面").contains("生效值＋覆盖标记＋默认预览");
+                .contains("边缘调用点配置读面").contains("生效值＋覆盖标记＋默认预览");
         assertThat(config.path("description").asText(""))
-                .contains("值面仅模型档位")
+                .contains("值面仅模型配置")
                 .contains("无 prompt")
+                .contains("寻址稳定键四把")
                 .contains("naming=项目取名")
                 .contains("compaction=上下文压缩")
                 .contains("classification=入口分类")
-                .contains("precheck=技能预检")
+                .contains("refinement=候选经验提炼")
+                .contains("naming/compaction/classification/refinement 四点")
                 .contains("flash")
-                .contains("档位键")
                 .contains("下一轮命令构建即生效")
-                .contains("PRJ_064").contains("4064");
+                .contains("两座智能体")
+                .contains("PRJ_064").contains("4064")
+                .doesNotContain("precheck")
+                .doesNotContain("三座")
+                .doesNotContain("modelId")
+                .doesNotContain("档");
 
-        // 边缘写：PUT 全量语义窄值面（{modelId} 单字段）＋清空回落缺省 flash＋即时校验
-        // （PRJ_074/075）＋留痕同机制＋回滚＝modelId 写回＋缺头 PRJ_034＋回执同形＋PUT 动词
+        // 边缘写：PUT 全量语义窄值面（{modelConfigKey} 单字段）＋清空回落缺省 flash＋即时
+        // 校验（PRJ_074/075，值域正本＝模型配置面）＋留痕同两座机制＋缺头 PRJ_034＋回执
+        // 同形＋PUT 动词
         JsonNode update = paths.path("/api/admin/aiplatform/agent-configs/edge/{edgeKey}").path("put");
-        assertThat(update.isMissingNode()).as("api-docs 应含边缘调用点档位写端点（PUT 动词）").isFalse();
+        assertThat(update.isMissingNode()).as("api-docs 应含边缘调用点配置写端点（PUT 动词）").isFalse();
         assertThat(update.path("summary").asText(""))
-                .contains("边缘调用点档位写").contains("窄值面＋变更留痕");
+                .contains("边缘调用点配置写").contains("窄值面＋变更留痕");
         assertThat(update.path("description").asText(""))
                 .contains("PUT 全量语义")
-                .contains("{modelId}")
+                .contains("{modelConfigKey}")
                 .contains("null/缺省/纯空白＝清空覆盖回落代码缺省 flash")
+                .contains("两座智能体全量写同机制")
                 .contains("即时校验")
+                .contains("/model-configs")
+                .doesNotContain("/model-tiers")
                 .contains("PRJ_074").contains("4074")
                 .contains("PRJ_075").contains("4075")
                 .contains("值面有动必落痕")
@@ -857,77 +829,92 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("PRJ_034").contains("4034")
                 .contains("PRJ_064").contains("4064")
                 .contains("回执与 GET 同形")
-                .contains("PUT");
+                .contains("PUT")
+                .doesNotContain("modelId")
+                .doesNotContain("三座")
+                .doesNotContain("档");
 
-        // 边缘留痕读面：快照列与三座同形（档位列之外恒缺省态）＋回滚＝modelId 写回＋
-        // 未知键 PRJ_064 数字码
+        // 边缘留痕读面：快照列与两座同形（配置列之外恒缺省态）＋回滚＝modelConfigKey 写回
+        // ＋未知键 PRJ_064 数字码
         JsonNode traces = paths.path("/api/admin/aiplatform/agent-configs/edge/{edgeKey}/traces").path("get");
-        assertThat(traces.isMissingNode()).as("api-docs 应含边缘调用点档位留痕读面端点").isFalse();
+        assertThat(traces.isMissingNode()).as("api-docs 应含边缘调用点配置留痕读面端点").isFalse();
         assertThat(traces.path("summary").asText(""))
-                .contains("边缘调用点档位留痕读面").contains("回滚依据");
+                .contains("边缘调用点配置留痕读面").contains("回滚依据");
         assertThat(traces.path("description").asText(""))
-                .contains("快照列与三座同形")
+                .contains("快照列与两座智能体同形")
                 .contains("恒缺省态")
-                .contains("modelId")
+                .contains("modelConfigKey PUT 回写")
                 .contains("不做版本树")
-                .contains("PRJ_064").contains("4064");
+                .contains("PRJ_064").contains("4064")
+                .doesNotContain("modelId")
+                .doesNotContain("三座")
+                .doesNotContain("档");
 
-        // 边缘读面 schema 自描述：四把稳定键＋档位键语义（即时校验）＋缺省档预览落点＋写者可空
+        // 边缘读面 schema：字段名与声明序＝provider swagger 的 BackofficeEdgeModelConfigResponse
+        // 8 件精确相等；四把稳定键＋缺省配置预览落点＋写者可空自描述，example 逐字对齐 provider
+        assertThat(schemas().path("AiplatformEdgeModelConfigResponse").path("properties").fieldNames())
+                .toIterable().containsExactly("agentKey", "agentName", "modelConfigKey",
+                        "modelConfigKeyOverridden", "defaultModelConfigKey", "operatorId", "operatorName",
+                        "updatedAt");
         JsonNode agentKey = property("AiplatformEdgeModelConfigResponse", "agentKey");
         assertThat(agentKey.path("description").asText(""))
                 .contains("naming=项目取名").contains("compaction=上下文压缩")
-                .contains("classification=入口分类").contains("precheck=技能预检")
+                .contains("classification=入口分类").contains("refinement=候选经验提炼")
+                .doesNotContain("precheck")
                 .contains("PRJ_064").contains("4064");
         assertThat(exampleText(agentKey)).isEqualTo("naming");
-        assertThat(property("AiplatformEdgeModelConfigResponse", "modelId")
-                .path("description").asText("")).contains("档位键");
-        // example 值逐字对齐 provider swagger（BackofficeEdgeModelConfigResponse——读面 example
-        // ＝flash 代码缺省档）
-        assertThat(exampleText(property("AiplatformEdgeModelConfigResponse", "modelId")))
+        assertThat(property("AiplatformEdgeModelConfigResponse", "modelConfigKey")
+                .path("description").asText("")).contains("ADR-0031 语义键");
+        assertThat(exampleText(property("AiplatformEdgeModelConfigResponse", "modelConfigKey")))
                 .isEqualTo("flash");
-        assertThat(property("AiplatformEdgeModelConfigResponse", "modelIdOverridden")
+        assertThat(property("AiplatformEdgeModelConfigResponse", "modelConfigKeyOverridden")
                 .path("description").asText("")).contains("代码缺省 flash");
-        assertThat(exampleText(property("AiplatformEdgeModelConfigResponse", "defaultModelId")))
+        assertThat(exampleText(property("AiplatformEdgeModelConfigResponse", "defaultModelConfigKey")))
                 .isEqualTo("flash");
         assertThat(property("AiplatformEdgeModelConfigResponse", "operatorId")
                 .path("description").asText("")).contains("null＝从未配置");
 
-        // 边缘写命令 schema 自描述：单字段窄形＋清空回落缺省＋即时校验（PRJ_074/075）
-        JsonNode modelId = property("AiplatformEdgeModelUpdateCommand", "modelId");
-        assertThat(modelId.path("description").asText(""))
+        // 边缘写命令 schema：单字段窄形 {modelConfigKey}＋清空回落缺省＋即时校验（PRJ_074/075）
+        assertThat(schemas().path("AiplatformEdgeModelUpdateCommand").path("properties").fieldNames())
+                .toIterable().containsExactly("modelConfigKey");
+        JsonNode modelConfigKey = property("AiplatformEdgeModelUpdateCommand", "modelConfigKey");
+        assertThat(modelConfigKey.path("description").asText(""))
                 .contains("null/缺省/纯空白＝清空覆盖")
                 .contains("即时校验")
                 .contains("PRJ_074").contains("4074")
                 .contains("PRJ_075").contains("4075");
-        assertThat(exampleText(modelId)).isEqualTo("pro");
+        assertThat(exampleText(modelConfigKey)).isEqualTo("pro");
     }
 
     @Test
-    @DisplayName("swagger 契约：工具面两端点 @Operation 描述镜像 provider（#85，三槽位三呈现源 + PRJ_035/036/037/034 数字码在场）")
+    @DisplayName("swagger 契约：工具面两端点 @Operation 描述镜像 provider（清单槽位两座、当前实行集只余 main、开关面骨架工具现行五件 + PRJ_035/036/037/034 数字码在场）")
     void given_agentToolEndpoints_when_readOperations_then_descriptionsMirrorProvider() throws Exception {
         JsonNode paths = apiDocs().path("paths");
 
-        // 清单读面：三职能槽位（与技能槽位同键）＋三呈现源＋骨架结构性锁死＋开关面只收增强两件
+        // 清单读面：职能槽位两座（与技能槽位同键——当前实行集只有 main）＋平台资产呈现源
+        // ＋骨架结构性锁死＋开关面只收增强两件；已拆的 subagent 槽与退役的子智能体声明面
+        // 不得回潮
         JsonNode inventory = paths.path("/api/admin/aiplatform/agent-tools").path("get");
         assertThat(inventory.isMissingNode()).as("api-docs 应含工具面清单端点").isFalse();
         assertThat(inventory.path("summary").asText(""))
                 .contains("工具面清单").contains("按职能槽位列当前挂载工具");
         assertThat(inventory.path("description").asText(""))
                 .contains("排障/审计面")
-                .contains("main=主智能体").contains("executor=run 执行体").contains("subagent=子智能体")
+                .contains("main=主智能体").contains("executor=run 执行体")
+                .contains("当前实行集只有 main")
                 .contains("与技能槽位同键")
-                .contains("三呈现源")
                 .contains("骨架=编排链路＋项目事实只读件")
                 .contains("enabled 按运营配置生效态")
                 .contains("false＝在册但退出装配面")
-                .contains("harness 内建编码工具")
-                .contains("不可开关")
-                .contains("子智能体声明工具面")
                 .contains("ADR-0021")
                 .contains("开关面只收增强两件")
-                .contains("清单读面即全集");
+                .contains("清单读面即全集")
+                .doesNotContain("subagent=子智能体")
+                .doesNotContain("三槽位")
+                .doesNotContain("子智能体声明工具面");
 
-        // 增强工具开关：窄幅语义＋动态生效＋配置留痕同机制＋四错误族数字码＋回执同形＋PUT 动词
+        // 增强工具开关：窄幅语义＋动态生效＋配置留痕同机制＋四错误族数字码＋回执同形＋PUT 动词；
+        // 骨架工具举例＝现行五件（#638 技能清场后已拆的建计划/收口信号件不得残留）
         JsonNode toggle = paths.path("/api/admin/aiplatform/agent-tools/{toolName}").path("put");
         assertThat(toggle.isMissingNode()).as("api-docs 应含增强工具开关端点（PUT 动词）").isFalse();
         assertThat(toggle.path("summary").asText(""))
@@ -944,7 +931,10 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("PRJ_037").contains("4037")
                 .contains("PRJ_034").contains("4034")
                 .contains("回执＝开关后工具行")
-                .contains("PUT");
+                .contains("现行五件")
+                .contains("query_project_facts")
+                .contains("PUT")
+                .doesNotContain("收口信号");
 
         // 工具行 schema 自描述：注册名＝按名寻址键（清单读面即全集）＋kind 三类别（开关判定正本）
         // ＋enabled 挂载态（骨架恒 true、增强按生效态）
@@ -963,10 +953,11 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("在册但退出装配面")
                 .contains("恒 true");
 
-        // 槽位行 schema 自描述：三槽位稳定键（与技能槽位同键）＋呈现序 provider 定死
+        // 槽位行 schema 自描述：槽位稳定键两座（与技能槽位同键，subagent 已拆不在场）＋呈现序 provider 定死
         JsonNode slot = property("AiplatformAgentToolSlotResponse", "slot");
         assertThat(slot.path("description").asText(""))
-                .contains("main=主智能体")
+                .contains("main=主智能体").contains("executor=run 执行体")
+                .doesNotContain("subagent")
                 .contains("与技能槽位同键");
         assertThat(exampleText(slot)).isEqualTo("main");
         assertThat(property("AiplatformAgentToolSlotResponse", "tools")
@@ -982,139 +973,14 @@ class AiplatformSpringDocContractIntegrationTest {
     }
 
     @Test
-    @DisplayName("swagger 契约：草稿审核面四端点 @Operation 描述镜像 provider（#92，活跃面纪律 + 晋升不自动指派 + SKL_009/015/016/017/018 数字码在场）")
-    void given_skillDraftEndpoints_when_readOperations_then_descriptionsMirrorProvider() throws Exception {
-        JsonNode paths = apiDocs().path("paths");
-
-        // 在途清单：活跃面＝在途（人审队列）＋不分页＋血统三件＋扫描判定 SAFE/CAUTION
-        JsonNode list = paths.path("/api/admin/aiplatform/skills/drafts").path("get");
-        assertThat(list.isMissingNode()).as("api-docs 应含草稿在途清单端点").isFalse();
-        assertThat(list.path("summary").asText(""))
-                .contains("技能草稿清单").contains("活跃面＝在途").contains("人审队列");
-        assertThat(list.path("description").asText(""))
-                .contains("自荐时间倒序")
-                .contains("终态（已晋升/已拒绝）不列活跃面")
-                .contains("详情仍可按 id 查")
-                .contains("血统三件")
-                .contains("main/executor/subagent")
-                .contains("SAFE/CAUTION")
-                .contains("DANGEROUS")
-                .contains("草稿不参与任何装配")
-                .contains("不分页")
-                .contains("TSID 十进制串");
-
-        // 详情判读：审核面（正文全文＋findings 逐条＋终态留痕）＋任意状态可查＋404 SKL_015 数字码
-        JsonNode detail = paths.path("/api/admin/aiplatform/skills/drafts/{id}").path("get");
-        assertThat(detail.isMissingNode()).as("api-docs 应含草稿详情端点").isFalse();
-        assertThat(detail.path("summary").asText(""))
-                .contains("技能草稿详情").contains("正文＋扫描回执＋血统").contains("审核面");
-        assertThat(detail.path("description").asText(""))
-                .contains("真伪")
-                .contains("血统可溯")
-                .contains("外部资料接触史必查")
-                .contains("a-only 无 scripts")
-                .contains("patternId/severity/category/file/line/matchText/description")
-                .contains("空列表＝无发现")
-                .contains("untyped map 逐字透传")
-                .contains("在途恒 null")
-                .contains("任意状态可查")
-                .contains("SKL_015").contains("7015");
-
-        // 晋升：无请求体＋撞名复查＋入池同权不自动指派（入池与生效分离）＋回执即库行＋错误族数字码
-        JsonNode promote = paths.path("/api/admin/aiplatform/skills/drafts/{id}/promote").path("post");
-        assertThat(promote.isMissingNode()).as("api-docs 应含草稿晋升端点").isFalse();
-        assertThat(promote.path("summary").asText(""))
-                .contains("晋升草稿").contains("一键入技能库").contains("单级晋升");
-        assertThat(promote.path("description").asText(""))
-                .contains("撞名复查")
-                .contains("SKL_016").contains("7016")
-                .contains("来源＝3 自产")
-                .contains("固定虚拟值 self")
-                .contains("审核者不改稿")
-                .contains("操作者两处留痕")
-                .contains("不自动指派")
-                .contains("入池与生效分离")
-                .contains("无 scripts")
-                .contains("SKL_017").contains("7017")
-                .contains("SKL_015").contains("7015")
-                .contains("SKL_009").contains("7009")
-                .contains("无请求体")
-                .contains("回执＝新库行清单行");
-
-        // 拒绝：理由必填终态留档＋拒绝即终态（不改稿不复活）＋可选绑定不前置拦截＋回执即终态详情
-        JsonNode reject = paths.path("/api/admin/aiplatform/skills/drafts/{id}/reject").path("post");
-        assertThat(reject.isMissingNode()).as("api-docs 应含草稿拒绝端点").isFalse();
-        assertThat(reject.path("summary").asText(""))
-                .contains("拒绝草稿").contains("终态留档").contains("理由必填");
-        assertThat(reject.path("description").asText(""))
-                .contains("SKL_018").contains("7018")
-                .contains("BFF 可选绑定不前置拦截")
-                .contains("拒绝即终态")
-                .contains("不改稿不复活")
-                .contains("重提只能靠未来会话产生新草稿")
-                .contains("已拒绝不占名")
-                .contains("SKL_017").contains("7017")
-                .contains("SKL_015").contains("7015")
-                .contains("SKL_009").contains("7009")
-                .contains("body 仅 reason")
-                .contains("终态草稿详情")
-                .contains("留痕形状直读");
-
-        // 草稿行 schema 自描述：id TSID 十进制串（勿做数值假设）＋slot 三稳定键＋scanVerdict
-        // 判定语义＋status 三态（列表＝活跃面恒 1）
-        JsonNode draftId = property("AiplatformSkillDraftSummaryResponse", "id");
-        assertThat(draftId.path("description").asText(""))
-                .contains("TSID 十进制串")
-                .contains("勿做数值假设")
-                .contains("SKL_015");
-        JsonNode slot = property("AiplatformSkillDraftSummaryResponse", "slot");
-        assertThat(slot.path("description").asText(""))
-                .contains("main=主智能体")
-                .contains("subagent=子智能体");
-        assertThat(exampleText(slot)).isEqualTo("executor");
-        assertThat(property("AiplatformSkillDraftSummaryResponse", "scanVerdict")
-                .path("description").asText(""))
-                .contains("SAFE/CAUTION")
-                .contains("DANGEROUS");
-        assertThat(property("AiplatformSkillDraftSummaryResponse", "status")
-                .path("description").asText(""))
-                .contains("1=在途 2=已晋升 3=已拒绝")
-                .contains("活跃面恒 1");
-
-        // 详情 schema 自描述：scanFindings untyped 留档（空列表＝无发现）＋终态留痕四字段可空
-        assertThat(property("AiplatformSkillDraftDetailResponse", "content")
-                .path("description").asText(""))
-                .contains("a-only 无 scripts")
-                .contains("审核者不改稿");
-        assertThat(property("AiplatformSkillDraftDetailResponse", "scanFindings")
-                .path("description").asText(""))
-                .contains("空列表＝无发现")
-                .contains("untyped")
-                .contains("不做形状断言");
-        assertThat(property("AiplatformSkillDraftDetailResponse", "operatorId")
-                .path("description").asText(""))
-                .contains("在途为 null");
-        assertThat(property("AiplatformSkillDraftDetailResponse", "rejectReason")
-                .path("description").asText(""))
-                .contains("已拒绝态携带");
-
-        // 拒绝命令 schema 自描述：reason 终态留档语义＋空白 SKL_018（provider 裁决不前置拦截）
-        JsonNode reason = property("AiplatformSkillDraftRejectCommand", "reason");
-        assertThat(reason.path("description").asText(""))
-                .contains("终态留档")
-                .contains("拒绝须有据")
-                .contains("SKL_018")
-                .contains("不前置拦截");
-        assertThat(exampleText(reason)).isNotBlank();
-    }
-
-    @Test
-    @DisplayName("swagger 契约：「数据标注」五端点 @Operation 描述镜像 provider（#124，队列含终态行 + 宽松 projectId + 已激活≠已入库 + KNW_006/008/009/010/011/012 数字码在场）")
+    @DisplayName("swagger 契约：「数据标注」五端点 @Operation 描述镜像 provider（#124／#142，队列含终态行 + 宽松 projectId + 已激活≠已入库 + 来源回溯四件与槽位三把 + KNW_006/008/009/010/011 数字码在场；在途序号与 KNW_012 不在场）")
     void given_sedimentDraftEndpoints_when_readOperations_then_descriptionsMirrorProvider() throws Exception {
         JsonNode paths = apiDocs().path("paths");
 
         // 标注队列：三过滤维度（projectId 宽松≠kind 非法 400 有意不同）＋含终态行（待办须显式
-        // status=1）＋自荐时间倒序 provider 定死＋inflightSlot 结构性承载＋分页 1-based 缺省 1/20
+        // status=1）＋创建时间倒序 provider 定死＋来源回溯四件＋分页 1-based 缺省 1/20；
+        // 在途序号 inflightSlot 不得回潮（aiplatform #642 拆在途名额机制）；现行产出路径＝事后
+        // 提炼，旧「自荐」措辞不得回潮
         JsonNode queue = paths.path("/api/admin/aiplatform/sediment-drafts").path("get");
         assertThat(queue.isMissingNode()).as("api-docs 应含标注队列端点").isFalse();
         assertThat(queue.path("summary").asText(""))
@@ -1126,21 +992,23 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("与 kind 非法即 400 有意不同")
                 .contains("CASE/MODULE/RULE")
                 .contains("KNW_011").contains("2011")
-                .contains("自荐时间倒序")
+                .contains("创建时间倒序")
+                .contains("事后提炼")
+                .doesNotContain("自荐")
+                .contains("来源回溯")
                 .contains("血统三件")
                 .contains("SAFE/CAUTION")
-                .contains("inflightSlot")
-                .contains("结构性承载")
-                .contains("拥挤度")
+                .doesNotContain("inflightSlot")
                 .contains("1 基（缺省 1）");
 
-        // 标注详情：审核面（正文＋payload＋findings 逐条＋终态留痕）＋任意状态可查＋404 KNW_008
-        // 数字码＋语义陷阱「已激活≠已入库」文案红线
+        // 标注详情：审核面（队列行同形字段含来源回溯四件＋正文＋payload＋findings 逐条＋终态
+        // 留痕）＋任意状态可查＋404 KNW_008 数字码＋语义陷阱「已激活≠已入库」文案红线
         JsonNode detail = paths.path("/api/admin/aiplatform/sediment-drafts/{id}").path("get");
         assertThat(detail.isMissingNode()).as("api-docs 应含标注详情端点").isFalse();
         assertThat(detail.path("summary").asText(""))
                 .contains("标注详情").contains("终态留痕").contains("审核面");
         assertThat(detail.path("description").asText(""))
+                .contains("队列行同形字段（含来源回溯四件）")
                 .contains("原样升格不改稿")
                 .contains("一期恒空面")
                 .contains("patternId/severity/category/file/line/matchText/description")
@@ -1151,7 +1019,7 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("「已激活」≠「已入库」");
 
         // 激活：无请求体＋CAS 已审结 409＋语义陷阱（不得暗示「激活即可被检索」）＋按钮态由
-        // 行 status 驱动＋缺操作者 KNW_006＋回执＝终态详情
+        // 行 status 驱动＋缺操作者 KNW_006＋回执＝终态详情（不占名额——无「释放名额」旧说法）
         JsonNode activate = paths.path("/api/admin/aiplatform/sediment-drafts/{id}/activate").path("post");
         assertThat(activate.isMissingNode()).as("api-docs 应含激活端点").isFalse();
         assertThat(activate.path("summary").asText(""))
@@ -1165,7 +1033,8 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("KNW_008").contains("2008")
                 .contains("KNW_006").contains("2006")
                 .contains("无请求体")
-                .contains("终态详情");
+                .contains("终态详情")
+                .doesNotContain("释放在途名额");
 
         // 拒绝：理由必填（KNW_010 库级 CHECK 双锁、可选绑定不前置拦截）＋拒绝即终态不改稿不复活＋
         // body 仅 reason＋回执＝终态详情
@@ -1184,26 +1053,34 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("body 仅 reason")
                 .contains("终态详情");
 
-        // 改标签：占目标类别在途名额（跨类别结构性约束）＋满 409 KNW_012＋前端提示文案＋同类别
-        // 幂等 no-op＋不翻终态不动正文＋body 仅 kind＋回执＝详情（新类别直读）
+        // 改标签：不占名额（aiplatform #642 起只调整类别——旧「占目标类别在途名额/满 409
+        // KNW_012」说法与已注销码位不得回潮）＋同类别幂等 no-op＋不翻终态不动正文＋body 仅
+        // kind＋回执＝详情（新类别直读）
         JsonNode relabel = paths.path("/api/admin/aiplatform/sediment-drafts/{id}/relabel").path("post");
         assertThat(relabel.isMissingNode()).as("api-docs 应含改标签端点").isFalse();
         assertThat(relabel.path("summary").asText(""))
-                .contains("改标签").contains("占目标类别在途名额");
+                .contains("改标签").contains("不占名额");
         assertThat(relabel.path("description").asText(""))
                 .contains("CASE/MODULE/RULE")
                 .contains("KNW_011").contains("2011")
                 .contains("幂等 no-op")
-                .contains("占目标类别在途名额")
-                .contains("上限 3")
-                .contains("KNW_012").contains("2012")
-                .contains("目标类别在途已满，先审结该类别草稿")
+                .contains("不占名额")
+                .doesNotContain("KNW_012")
+                .doesNotContain("占目标类别在途名额")
                 .contains("不翻终态、不动正文")
                 .contains("body 仅 kind")
                 .contains("新类别直读");
 
-        // 队列行 schema 自描述：id TSID 十进制串（勿做数值假设）＋kind 三类中文对照＋inflightSlot
-        // 结构性承载＋status 三态（队列缺省含终态行）
+        // 队列行 schema：字段名与声明序＝provider swagger 的 BackofficeSedimentDraftSummaryResponse
+        // 15 件精确相等（多一件少一件换序都红——来源回溯四件 runId 邻位）；在途序号 inflightSlot
+        // 不在场；id TSID 十进制串（勿做数值假设）＋kind 三类中文对照＋status 三态自描述
+        assertThat(schemas().path("AiplatformSedimentDraftSummaryResponse").path("properties").fieldNames())
+                .toIterable()
+                .containsExactly("id", "kind", "title", "summary", "slot", "projectId", "runId",
+                        "sourceProjectName", "sourceVersionNo", "sourceCommitHash", "sourceSentence",
+                        "scanVerdict", "status", "statusName", "createdAt");
+        assertThat(schemas().path("AiplatformSedimentDraftSummaryResponse").path("properties")
+                .has("inflightSlot")).isFalse();
         JsonNode draftId = property("AiplatformSedimentDraftSummaryResponse", "id");
         assertThat(draftId.path("description").asText(""))
                 .contains("TSID 十进制串")
@@ -1214,17 +1091,49 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("CASE=需求案例")
                 .contains("MODULE=功能模块")
                 .contains("RULE=业务规则")
-                .contains("占目标类别在途名额");
+                .doesNotContain("在途名额");
         assertThat(exampleText(kind)).isEqualTo("CASE");
-        assertThat(property("AiplatformSedimentDraftSummaryResponse", "inflightSlot")
+        // 槽位三把自描述（上游现行说法：refinement=候选经验提炼；已拆的 subagent 不得回潮）
+        for (String schema : new String[] {"AiplatformSedimentDraftSummaryResponse",
+                "AiplatformSedimentDraftDetailResponse"}) {
+            JsonNode slot = property(schema, "slot");
+            assertThat(slot.path("description").asText(""))
+                    .as("%s.slot 描述", schema)
+                    .contains("main=主智能体")
+                    .contains("executor=run 执行体")
+                    .contains("refinement=候选经验提炼")
+                    .doesNotContain("subagent");
+            assertThat(exampleText(slot)).as("%s.slot 示例", schema).isEqualTo("refinement");
+        }
+        // 来源回溯四件自描述（项目名快照/版本号/提交哈希/原句——存量行 null 如实）
+        assertThat(property("AiplatformSedimentDraftSummaryResponse", "sourceProjectName")
                 .path("description").asText(""))
-                .contains("在途序号 1-3")
-                .contains("结构性承载")
-                .contains("终态翻行即释放名额");
+                .contains("来源项目名快照")
+                .contains("null");
+        assertThat(property("AiplatformSedimentDraftSummaryResponse", "sourceVersionNo")
+                .path("description").asText(""))
+                .contains("来源用户面版本号")
+                .contains("不臆造 0");
+        assertThat(property("AiplatformSedimentDraftSummaryResponse", "sourceCommitHash")
+                .path("description").asText(""))
+                .contains("来源提交哈希");
+        assertThat(property("AiplatformSedimentDraftSummaryResponse", "sourceSentence")
+                .path("description").asText(""))
+                .contains("来源用户原句");
         assertThat(property("AiplatformSedimentDraftSummaryResponse", "status")
                 .path("description").asText(""))
                 .contains("1=在途 2=已激活 3=已拒绝")
                 .contains("队列缺省含终态行");
+
+        // 详情 schema：字段名与声明序＝provider swagger 的 BackofficeSedimentDraftDetailResponse
+        // 22 件精确相等（队列行同形 15 件＋正文/载荷/findings/终态留痕四件）
+        assertThat(schemas().path("AiplatformSedimentDraftDetailResponse").path("properties").fieldNames())
+                .toIterable()
+                .containsExactly("id", "kind", "title", "summary", "slot", "projectId", "runId",
+                        "sourceProjectName", "sourceVersionNo", "sourceCommitHash", "sourceSentence",
+                        "scanVerdict", "status", "statusName", "createdAt",
+                        "content", "payload", "scanFindings",
+                        "operatorId", "operatorName", "reviewedAt", "rejectReason");
 
         // 详情 schema 自描述：content 原样升格语义＋payload/findings untyped＋终态留痕四字段可空
         assertThat(property("AiplatformSedimentDraftDetailResponse", "content")
@@ -1265,69 +1174,61 @@ class AiplatformSpringDocContractIntegrationTest {
     }
 
     @Test
-    @DisplayName("swagger 契约：订单设计面三处 @Operation 自描述（#96，类型三值语义 + 冻结件直取不按支付态门控 + ORD_016/PRJ_051 数字码在场）")
+    @DisplayName("swagger 契约：订单交付物类型字段对 @Operation 自描述（#96，类型语义 + 冻结口径在场；#140 取件端点退役后描述不再指向 design-package；#143 取值集收窄为系统单值）")
     void given_orderDesignSurfaces_when_readOperations_then_descriptionsSelfDescribed() throws Exception {
         JsonNode paths = apiDocs().path("paths");
 
-        // 清单：交付物类型字段对在场（类型列）＋取件二选一＋无类型筛选维度（裁决已备案）
+        // 清单：交付物类型字段对在场（类型列）＋取值集收窄为系统单值＋取件走源码包＋无类型筛选维度
+        // （裁决已备案）；#140：设计资产包取件端点随设计线退役（aiplatform #611）——描述不得再指向
+        // design-package；清单行不带版本引用（confirmedVersionNo 只在详情与写回执上——schema 层
+        // 由字段清单精确相等钉死，见 confirmedVersionNo 全链用例）
         JsonNode list = paths.path("/api/admin/aiplatform/orders").path("get");
         assertThat(list.isMissingNode()).as("api-docs 应含订单清单端点").isFalse();
         assertThat(list.path("description").asText(""))
                 .contains("交付物类型字段对")
                 .contains("deliverableType/deliverableTypeName")
-                .contains("1=设计 2=系统 3=系统＋设计")
-                .contains("下单冻结自项目终点类型")
-                .contains("下载按钮按类型二选一")
-                .contains("design-package")
+                .contains("系统单值")
+                .contains("2=系统")
                 .contains("source-package")
-                .contains("无类型筛选维度");
+                .doesNotContain("design-package")
+                .doesNotContain("1=设计")
+                .doesNotContain("系统＋设计")
+                .contains("无类型筛选维度")
+                .contains("清单行不带版本引用");
 
-        // 详情：基本信息类型 tag 数据面＋设计单 PRD 快照即含设计物清单章
+        // 详情：基本信息类型 tag 数据面——同款系统单值口径
         JsonNode detail = paths.path("/api/admin/aiplatform/orders/{id}").path("get");
         assertThat(detail.isMissingNode()).as("api-docs 应含订单详情端点").isFalse();
         assertThat(detail.path("description").asText(""))
                 .contains("交付物类型")
                 .contains("deliverableType/deliverableTypeName")
-                .contains("1=设计 2=系统 3=系统＋设计")
-                .contains("设计单 PRD 快照即含设计物清单章");
+                .contains("系统单值")
+                .contains("2=系统")
+                .doesNotContain("design-package")
+                .doesNotContain("1=设计")
+                .doesNotContain("系统＋设计");
 
-        // 设计资产包端点（#96 新增）：下单冻结件直取＋不按支付态门控＋守卫序＋错误族数字码
-        JsonNode design = paths.path("/api/admin/aiplatform/orders/{id}/design-package").path("get");
-        assertThat(design.isMissingNode()).as("api-docs 应含设计资产包端点").isFalse();
-        assertThat(design.path("summary").asText(""))
-                .contains("设计资产包")
-                .contains("下单冻结件直取")
-                .contains("无 ApiResponse 信封");
-        assertThat(design.path("description").asText(""))
-                .contains("对偶源码包")
-                .contains("选件式 tar")
-                .contains("DESIGN.md")
-                .contains("按单定格")
-                .contains("不按支付态门控")
-                .contains("未支付/已取消照取")
-                .contains("守卫序")
-                .contains("ORD_001").contains("5001")
-                .contains("ORD_016").contains("5016")
-                .contains("PRJ_051").contains("4051")
-                .contains("WSP_002").contains("1002")
-                .contains("provider 原值透传")
-                .contains("复用 order:read");
-
-        // 交付物类型 schema 自描述（三个订单出口面同款）：三值语义＋冻结口径＋取件指向
+        // 交付物类型 schema 自描述（三个订单出口面同款）：类型语义＋冻结口径＋系统单值
+        // （#611 收窄——设计线退役后交付物只剩系统一种，存量 1/3 行已收敛为 2）；旧三值口径不在场
         for (String schema : List.of("AiplatformOrderSummaryResponse",
                 "AiplatformOrderDetailResponse", "AiplatformOrderResponse")) {
             JsonNode type = property(schema, "deliverableType");
             assertThat(type.path("description").asText(""))
-                    .as("%s.deliverableType 应写明三值语义与冻结口径", schema)
-                    .contains("1=设计 2=系统 3=系统＋设计")
-                    .contains("下单冻结自项目终点类型")
-                    .contains("不随项目变更");
-            assertThat(exampleText(type)).as("%s.deliverableType 应附示例", schema).isNotBlank();
+                    .as("%s.deliverableType 应写明类型语义、冻结口径与系统单值", schema)
+                    .contains("下单冻结")
+                    .contains("系统单值")
+                    .contains("2=系统")
+                    .doesNotContain("1=设计")
+                    .doesNotContain("系统＋设计")
+                    .doesNotContain("design-package");
+            assertThat(exampleText(type)).as("%s.deliverableType 示例对齐 provider swagger", schema).isEqualTo("2");
         }
-        // 清单/详情两承载面另写明取件端点二选一（写回执面不写——回执无取件语义）
+        // 清单/详情两承载面另写明取件走源码包（写回执面不写——回执无取件语义）
         assertThat(property("AiplatformOrderSummaryResponse", "deliverableType")
                 .path("description").asText(""))
-                .contains("design-package")
+                .contains("source-package");
+        assertThat(property("AiplatformOrderDetailResponse", "deliverableType")
+                .path("description").asText(""))
                 .contains("source-package");
     }
 
@@ -1381,20 +1282,29 @@ class AiplatformSpringDocContractIntegrationTest {
         assertThat(retryArchive.path("description").asText(""))
                 .contains("唯一归档触发口");
 
-        // 双版本引用 schema 自描述（回执面 OrderResponse ＋详情面〔#120 增补，对接 aiplatform #391〕；
-        // 清单 Summary wire 无此字段——provider 事实，呈现完整性影响小未提票）
+        // 版本引用三肢 schema 自描述（回执面 OrderResponse ＋详情面；清单 Summary 不带——#660 第 2 节④）：
+        // confirmedVersionNo＝下单冻结的已确认用户面版本号（#629 旧两套版本引用收敛为一个，null＝遗留单）；
+        // prdVersionNo/demoVersionNo 留作遗留单读值（#629 起新单不写）
         for (String schema : List.of("AiplatformOrderResponse", "AiplatformOrderDetailResponse")) {
+            JsonNode confirmed = property(schema, "confirmedVersionNo");
+            assertThat(confirmed.path("description").asText(""))
+                    .as("%s.confirmedVersionNo 应写明已确认用户面版本号与遗留单 null", schema)
+                    .contains("已确认用户面版本号")
+                    .contains("null＝遗留单");
+            assertThat(exampleText(confirmed)).as("%s.confirmedVersionNo 示例", schema).isEqualTo("4");
             for (String field : List.of("prdVersionNo", "demoVersionNo")) {
                 JsonNode prop = property(schema, field);
-                assertThat(prop.isMissingNode())
-                        .as("%s.%s 缺字段（契约漂移——不镜像＝Jackson 静默丢弃，#75 先例）", schema, field)
-                        .isFalse();
                 assertThat(prop.path("description").asText(""))
-                        .as("%s.%s 应写明随单冻结口径", schema, field)
-                        .contains("随单冻结")
+                        .as("%s.%s 应写明新单不写、遗留单照读", schema, field)
+                        .contains("新单不写")
                         .contains("遗留单 null");
+                assertThat(exampleText(prop)).as("%s.%s 示例", schema, field)
+                        .isEqualTo("prdVersionNo".equals(field) ? "3" : "2");
             }
         }
+        assertThat(schemas().path("AiplatformOrderSummaryResponse").path("properties").has("confirmedVersionNo"))
+                .as("清单行不带 confirmedVersionNo（#660 第 2 节④：勿加）")
+                .isFalse();
         // scope 三段 schema（回执面＋详情面同款：工作副本现值语义＋未录入 null）
         for (String schema : List.of("AiplatformOrderResponse", "AiplatformOrderDetailResponse")) {
             for (String field : List.of("scopeDeliverables", "scopeAcceptance", "scopeTimeline")) {
@@ -1407,6 +1317,212 @@ class AiplatformSpringDocContractIntegrationTest {
                         .contains("工作副本")
                         .contains("未录入 null");
             }
+        }
+    }
+
+    @Test
+    @DisplayName("swagger 契约：confirmedVersionNo 全链——订单详情＋四写回执／合同详情＋七写回执 @Operation 在场，读面 schema 字段名与声明序逐字对齐 provider swagger（#143 对接 aiplatform #660 第 2 节④⑤与合并项）")
+    void given_confirmedVersionNoEndpoints_when_readOperationsAndSchemas_then_fullChainSelfDescribed() throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+        JsonNode schemas = schemas();
+
+        // 订单：详情＋四写口（报价/范围录入/运营取消/重试归档）回执共用同一响应记录——五处描述均在场
+        assertThat(paths.path("/api/admin/aiplatform/orders/{id}").path("get")
+                .path("description").asText(""))
+                .contains("confirmedVersionNo");
+        for (String action : List.of("quote", "scope", "cancel", "retry-archive")) {
+            JsonNode op = paths.path("/api/admin/aiplatform/orders/{id}/" + action).path("post");
+            assertThat(op.isMissingNode()).as("api-docs 应含订单写端点 %s", action).isFalse();
+            assertThat(op.path("description").asText(""))
+                    .as("订单写端点 %s 的回执说明应写明 confirmedVersionNo", action)
+                    .contains("confirmedVersionNo");
+        }
+
+        // 合同：详情＋七写口（创建重建/推进/失败/撤回/作废/签署标记/草稿重录）回执共用同一响应记录
+        assertThat(paths.path("/api/admin/aiplatform/contracts/{id}").path("get")
+                .path("description").asText(""))
+                .contains("confirmedVersionNo");
+        for (String path : List.of("/api/admin/aiplatform/contracts/orders/{orderId}",
+                "/api/admin/aiplatform/contracts/{id}/advance",
+                "/api/admin/aiplatform/contracts/{id}/fail",
+                "/api/admin/aiplatform/contracts/{id}/withdraw",
+                "/api/admin/aiplatform/contracts/{id}/void",
+                "/api/admin/aiplatform/contracts/{id}/sign",
+                "/api/admin/aiplatform/contracts/{id}/record")) {
+            JsonNode op = paths.path(path).path("post");
+            assertThat(op.isMissingNode()).as("api-docs 应含合同写端点 %s", path).isFalse();
+            assertThat(op.path("description").asText(""))
+                    .as("合同写端点 %s 的回执说明应写明 confirmedVersionNo", path)
+                    .contains("confirmedVersionNo");
+        }
+
+        // 读面 schema 字段名与声明序＝provider swagger（多一件少一件换序都红）：
+        // BackofficeOrderDetailResponse 30 件（confirmedVersionNo 紧随 demoVersionNo）
+        assertThat(schemas.path("AiplatformOrderDetailResponse").path("properties").fieldNames()).toIterable()
+                .containsExactly("id", "projectId", "projectName", "ownerExternalId", "ownerDisplayName",
+                        "status", "statusName", "deliverableType", "deliverableTypeName",
+                        "prdVersionNo", "demoVersionNo", "confirmedVersionNo",
+                        "amount", "currency", "note",
+                        "scopeDeliverables", "scopeAcceptance", "scopeTimeline",
+                        "priceEntries", "prdSnapshot",
+                        "createdAt", "quotedAt", "paidAt", "archivedAt",
+                        "archiveOperatorId", "archiveOperatorName",
+                        "cancelledAt", "cancelReason", "cancelOperatorId", "cancelOperatorName");
+        // OrderResponse 21 件（四写回执共用）
+        assertThat(schemas.path("AiplatformOrderResponse").path("properties").fieldNames()).toIterable()
+                .containsExactly("id", "projectId", "status", "statusName",
+                        "deliverableType", "deliverableTypeName",
+                        "prdVersionNo", "demoVersionNo", "confirmedVersionNo",
+                        "amount", "currency", "note",
+                        "scopeDeliverables", "scopeAcceptance", "scopeTimeline",
+                        "quotedAt", "priceEntries",
+                        "createdAt", "cancelledAt", "paidAt", "archivedAt");
+        // BackofficeOrderSummaryResponse 13 件——清单行不带版本引用三肢
+        assertThat(schemas.path("AiplatformOrderSummaryResponse").path("properties").fieldNames()).toIterable()
+                .containsExactly("id", "projectId", "projectName", "ownerExternalId", "ownerDisplayName",
+                        "status", "statusName", "deliverableType", "deliverableTypeName",
+                        "amount", "currency", "createdAt", "quotedAt");
+        // ContractResponse 24 件（详情 contract 段与七写回执共用；confirmedVersionNo 紧随 demoVersionNo）
+        assertThat(schemas.path("AiplatformContractResponse").path("properties").fieldNames()).toIterable()
+                .containsExactly("id", "contractNo", "orderId", "status", "statusName", "version", "needsUpdate",
+                        "partyA", "partyB", "projectScope", "paymentPlan",
+                        "scopeDeliverables", "scopeAcceptance", "scopeTimeline",
+                        "amount", "currency",
+                        "prdVersionNo", "demoVersionNo", "confirmedVersionNo",
+                        "partyASigned", "partyASignedAt", "partyBSigned", "partyBSignedAt", "createdAt");
+
+        // 合同面 confirmedVersionNo 自描述：新合同冻结单个已确认用户面版本号、遗留合同 null；
+        // 双版本引用留作遗留合同读值（新合同 null）
+        for (String schema : List.of("AiplatformContractResponse")) {
+            JsonNode confirmed = property(schema, "confirmedVersionNo");
+            assertThat(confirmed.path("description").asText(""))
+                    .contains("已确认用户面版本号")
+                    .contains("遗留合同 null");
+            assertThat(exampleText(confirmed)).isEqualTo("4");
+            for (String field : List.of("prdVersionNo", "demoVersionNo")) {
+                JsonNode prop = property(schema, field);
+                assertThat(prop.path("description").asText(""))
+                        .as("%s.%s 应写明新合同 null、历史合同照读", schema, field)
+                        .contains("新合同 null")
+                        .contains("历史合同照读");
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("swagger 契约：项目版本列表三件（versionNo/current/confirmed）＋详情 closing 恒 null 自描述（#143 对接 aiplatform #660 第 2 节⑥与第 6 节说明更正点）")
+    void given_versionEndpoints_when_readSchemasAndOperations_then_markersAndClosingSelfDescribed() throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+
+        // 版本列表：三件语义逐项在场——每轮生成探活通过自动记版／序列首条＝最新交付／
+        // 项目确认指针所指已用于签约／旧回滚版本 versionNo 为空
+        JsonNode list = paths.path("/api/admin/aiplatform/projects/{id}/versions").path("get");
+        assertThat(list.isMissingNode()).as("api-docs 应含版本列表端点").isFalse();
+        assertThat(list.path("description").asText(""))
+                .contains("versionNo")
+                .contains("current")
+                .contains("confirmed")
+                .contains("探活通过")
+                .contains("最新交付")
+                .contains("已用于签约")
+                .contains("confirmedVersionNo")
+                .contains("旧回滚版本")
+                .contains("versionNo 为空");
+
+        // 版本详情：形态不变——closing 恒为 null（收尾卡内容看对话史 kind=5 条目）、runId＝成版 run 标识
+        JsonNode detail = paths.path("/api/admin/aiplatform/projects/{id}/versions/{ref}").path("get");
+        assertThat(detail.isMissingNode()).as("api-docs 应含版本详情端点").isFalse();
+        assertThat(detail.path("description").asText(""))
+                .contains("closing 恒为 null")
+                .contains("kind=5")
+                .contains("成版 run 标识");
+        assertThat(detail.path("summary").asText(""))
+                .as("版本详情 summary 不得再写「锚定收尾卡」——版本与收尾卡的联接已退役")
+                .doesNotContain("锚定收尾卡");
+
+        // 版本列表行 schema：字段名与声明序＝provider swagger 的 VersionResponse 8 件
+        // （subject 后插 versionNo、尾部追加 current/confirmed）；三件自描述
+        assertThat(schemas().path("AiplatformVersionResponse").path("properties").fieldNames()).toIterable()
+                .containsExactly("commitHash", "subject", "versionNo", "runId", "rollbackFrom",
+                        "committedAt", "current", "confirmed");
+        JsonNode versionNo = property("AiplatformVersionResponse", "versionNo");
+        assertThat(versionNo.path("format").asText("")).isEqualTo("int32");
+        assertThat(versionNo.path("description").asText(""))
+                .contains("版本号")
+                .contains("旧回滚版本");
+        assertThat(property("AiplatformVersionResponse", "current").path("type").asText(""))
+                .isEqualTo("boolean");
+        assertThat(property("AiplatformVersionResponse", "current").path("description").asText(""))
+                .contains("序列首条")
+                .contains("最新交付");
+        assertThat(property("AiplatformVersionResponse", "confirmed").path("type").asText(""))
+                .isEqualTo("boolean");
+        assertThat(property("AiplatformVersionResponse", "confirmed").path("description").asText(""))
+                .contains("已用于签约");
+
+        // 版本详情 schema：形态不变 6 件；closing 自描述恒 null
+        assertThat(schemas().path("AiplatformVersionDetailResponse").path("properties").fieldNames()).toIterable()
+                .containsExactly("commitHash", "subject", "runId", "rollbackFrom", "committedAt", "closing");
+        assertThat(property("AiplatformVersionDetailResponse", "closing").path("description").asText(""))
+                .contains("恒为 null")
+                .contains("kind=5");
+    }
+
+    @Test
+    @DisplayName("swagger 契约：成本总览与项目成本行 byBucket 切片桶自描述（#143 对接 aiplatform #660 第 2 节⑩——1=获客成本 2=用户费用、按用量产生、没用量的桶不出现）")
+    void given_costBucketSurfaces_when_readSchemasAndOperations_then_byBucketSelfDescribed() throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+
+        // 总览：切片桶语义在场——两桶取值、翻转前后的分桶口径、没用量的桶不出现、不伪装 0
+        JsonNode overview = paths.path("/api/admin/aiplatform/costs/overview").path("get");
+        assertThat(overview.isMissingNode()).as("api-docs 应含成本总览端点").isFalse();
+        assertThat(overview.path("description").asText(""))
+                .contains("byBucket")
+                .contains("1=获客成本")
+                .contains("2=用户费用")
+                .contains("付费状态翻转")
+                .contains("没用量的桶不出现")
+                .contains("不伪装 0");
+
+        // 项目成本清单：行内切片桶同口径——未翻转项目全量获客成本桶、该桶 cost 与行 cost 同源相等
+        JsonNode projects = paths.path("/api/admin/aiplatform/costs/projects").path("get");
+        assertThat(projects.isMissingNode()).as("api-docs 应含项目成本清单端点").isFalse();
+        assertThat(projects.path("description").asText(""))
+                .contains("byBucket")
+                .contains("1=获客成本")
+                .contains("2=用户费用")
+                .contains("没用量的桶不出现");
+
+        // 总览 schema：字段名与声明序＝provider swagger 的 BackofficeCostOverviewResponse 8 件
+        // （byBucket 居尾）；项目成本行 schema：BackofficeProjectCostResponse 5 件（byBucket 居尾）
+        assertThat(schemas().path("AiplatformCostOverviewResponse").path("properties").fieldNames()).toIterable()
+                .containsExactly("from", "to", "total", "cost", "byModel", "byAgentKind", "byModelCost", "byBucket");
+        assertThat(schemas().path("AiplatformProjectCostResponse").path("properties").fieldNames()).toIterable()
+                .containsExactly("projectId", "total", "cost", "allUnpriced", "byBucket");
+
+        // 桶项 schema：与 provider 的 BucketCost 同名同形 4 件（bucket/bucketName/tokens/cost）；
+        // 桶码自描述、五档用量引用总览同款 TokenUsage、桶成本币种分桶且无价分量为空对象
+        assertThat(schemas().path("BucketCost").path("properties").fieldNames()).toIterable()
+                .containsExactly("bucket", "bucketName", "tokens", "cost");
+        JsonNode bucket = property("BucketCost", "bucket");
+        assertThat(bucket.path("format").asText("")).isEqualTo("int32");
+        assertThat(bucket.path("description").asText(""))
+                .contains("1=获客成本")
+                .contains("2=用户费用");
+        assertThat(exampleText(bucket)).isEqualTo("1");
+        assertThat(property("BucketCost", "tokens").path("$ref").asText(""))
+                .isEqualTo("#/components/schemas/AiplatformTokenUsageResponse");
+        assertThat(property("BucketCost", "cost").path("description").asText(""))
+                .contains("ISO 4217")
+                .contains("不伪装 0");
+
+        // 两承载面的 byBucket 自描述：桶取值两值＋用量驱动
+        for (String schema : List.of("AiplatformCostOverviewResponse", "AiplatformProjectCostResponse")) {
+            assertThat(property(schema, "byBucket").path("description").asText(""))
+                    .as("%s.byBucket 应写明切片桶取值与用量驱动口径", schema)
+                    .contains("1=获客成本")
+                    .contains("2=用户费用")
+                    .contains("没用量的桶不出现");
         }
     }
 
@@ -1810,7 +1926,7 @@ class AiplatformSpringDocContractIntegrationTest {
     }
 
     @Test
-    @DisplayName("swagger 契约：模型供应商域七端点 @Operation 描述镜像 provider（#110，通道语义/掩码口径/缺省肢语义/换 key 不重启 + PRJ_065~077 数字码在场）")
+    @DisplayName("swagger 契约：模型供应商域七端点 @Operation 描述镜像 provider（#110／#142，通道语义/vendor 归一供应商/掩码口径/缺省肢语义/换 key 不重启 + PRJ_065~077/087 数字码在场；对照结构配置键字段名）")
     void given_modelProviderEndpoints_when_readOperations_then_descriptionsMirrorProvider() throws Exception {
         JsonNode paths = apiDocs().path("paths");
 
@@ -1838,7 +1954,8 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("不解析不预校验")
                 .contains("PRJ_065").contains("4065");
 
-        // 创建：apiKey 收全量值（写面唯一明文入口）＋创建即留痕＋键名即协议路由前缀
+        // 创建：apiKey 收全量值（写面唯一明文入口）＋创建即留痕＋键名即协议路由前缀＋vendor
+        // 归一供应商（缺省＝providerKey 同值由 provider 落定；受控值非法 PRJ_087）
         JsonNode create = paths.path("/api/admin/aiplatform/model-providers").path("post");
         assertThat(create.isMissingNode()).as("api-docs 应含模型供应商创建端点").isFalse();
         assertThat(create.path("summary").asText(""))
@@ -1851,9 +1968,14 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("PRJ_067").contains("4067")
                 .contains("PRJ_069").contains("4069")
                 .contains("缺省 true")
-                .contains("PRJ_034").contains("4034");
+                .contains("PRJ_034").contains("4034")
+                .contains("归一供应商")
+                .contains("缺省＝providerKey 同值")
+                .contains("不从 providerKey 推导")
+                .contains("PRJ_087").contains("4087");
 
-        // 更新：baseUrl 终态替换＋缺省肢＝保持现值（wire 保真不臆造默认值）＋换 key 不重启＋round-trip
+        // 更新：baseUrl 终态替换＋缺省肢＝保持现值（wire 保真不臆造默认值；vendor 居其列）＋
+        // 换 key 不重启＋round-trip＋换归一＝显式写新值
         JsonNode update = paths.path("/api/admin/aiplatform/model-providers/{providerKey}").path("put");
         assertThat(update.isMissingNode()).as("api-docs 应含模型供应商更新端点").isFalse();
         assertThat(update.path("summary").asText(""))
@@ -1871,34 +1993,46 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("不作密钥找回面")
                 .contains("PRJ_065").contains("4065")
                 .contains("PRJ_069").contains("4069")
-                .contains("PRJ_034").contains("4034");
+                .contains("PRJ_034").contains("4034")
+                .contains("归一供应商")
+                .contains("换归一")
+                .contains("PRJ_087").contains("4087");
 
-        // 删除：被档位引用即拒（悬空引用不留静默坑）＋删成落痕跨行存活
+        // 删除：被模型配置或候选行引用即拒（悬空引用不留静默坑）＋删成落痕跨行存活
+        // （PRJ_072 文案 #146 终检追平上游——旧称「档位行」不回潮）
         JsonNode delete = paths.path("/api/admin/aiplatform/model-providers/{providerKey}").path("delete");
         assertThat(delete.isMissingNode()).as("api-docs 应含模型供应商删除端点").isFalse();
         assertThat(delete.path("summary").asText(""))
-                .contains("通道删除").contains("被档位引用即拒");
+                .contains("通道删除").contains("被配置或候选行引用即拒");
         assertThat(delete.path("description").asText(""))
                 .contains("PRJ_072").contains("4072")
-                .contains("先删改挂其下的档位行")
+                .contains("先删改这些配置行")
+                .doesNotContain("档位行")
                 .contains("留痕跨行存活")
                 .contains("PRJ_065").contains("4065")
                 .contains("PRJ_034").contains("4034");
 
-        // 远端清单拉取：对照结构（trackedTierKeys/staleTiers）＋只读探测不动库＋勾选入库复用档位创建写口
+        // 远端清单拉取：对照结构（trackedConfigKeys/staleConfigs——配置键字段名随模型配置域改名，
+        // 旧名 trackedTierKeys/staleTiers 不得回潮）＋只读探测不动库＋勾选入库复用配置创建写口
         JsonNode pull = paths
                 .path("/api/admin/aiplatform/model-providers/{providerKey}/remote-models").path("post");
         assertThat(pull.isMissingNode()).as("api-docs 应含远端模型清单拉取端点").isFalse();
         assertThat(pull.path("summary").asText(""))
-                .contains("远端模型清单手动拉取").contains("对照库内档位");
+                .contains("远端模型清单手动拉取").contains("对照库内配置");
         assertThat(pull.path("description").asText(""))
                 .contains("GET {baseUrl}/models")
+                .contains("trackedConfigKeys")
                 .contains("远端有库里无（建议入库）")
+                .contains("staleConfigs")
                 .contains("库内指向远端已无（提示过时）")
+                .doesNotContain("trackedTierKeys")
+                .doesNotContain("staleTiers")
                 .contains("每次全量真拉无缓存")
-                .contains("自动定时同步明确不做")
+                .contains("自动定时同步备案未来增强")
+                .doesNotContain("自动定时同步明确不做")
                 .contains("只读探测不动库")
-                .contains("复用档位创建写口")
+                .contains("复用配置创建写口")
+                .contains("POST /model-configs")
                 .contains("权限在彼处自然拦截")
                 .contains("Shutdown/Retiring")
                 .contains("上游不可用明确报错不静默")
@@ -1950,26 +2084,91 @@ class AiplatformSpringDocContractIntegrationTest {
                 .path("description").asText(""))
                 .contains("缺省 true")
                 .contains("不静默换道");
-        // 对照结构 schema 自描述：trackedTierKeys（空＝建议入库）＋staleTiers（过时判据）
-        assertThat(property("RemoteModelEntry", "trackedTierKeys")
+        // 对照结构 schema 自描述：trackedConfigKeys（空＝建议入库）＋StaleConfig.configKey
+        // （配置语义键——过时判据）
+        assertThat(property("RemoteModelEntry", "trackedConfigKeys")
                 .path("description").asText(""))
                 .contains("空＝远端有库里无——建议入库")
-                .contains("复用档位创建写口");
-        assertThat(property("StaleTier", "modelName")
+                .contains("配置键清单")
+                .contains("复用配置创建写口");
+        assertThat(property("StaleConfig", "configKey")
+                .path("description").asText(""))
+                .contains("配置语义键");
+        assertThat(property("StaleConfig", "modelName")
                 .path("description").asText(""))
                 .contains("不在远端清单——过时判据");
+
+        // 读面 schema：字段名与声明序＝provider swagger 的 BackofficeModelProviderResponse 8 件
+        // 精确相等（vendor 紧随 providerKey）；vendor 归一供应商自描述（同供应商多账号行同填）
+        assertThat(schemas().path("AiplatformModelProviderResponse").path("properties").fieldNames()).toIterable()
+                .containsExactly("providerKey", "vendor", "baseUrl", "apiKeyMasked", "enabled",
+                        "operatorId", "operatorName", "updatedAt");
+        assertThat(property("AiplatformModelProviderResponse", "vendor")
+                .path("description").asText(""))
+                .contains("归一供应商")
+                .contains("同供应商多账号行同填");
+        // 创建命令 schema：5 件精确相等（providerKey→vendor→baseUrl→apiKey→enabled）；vendor
+        // 可空肢自描述（缺省＝providerKey 同值、受控值 PRJ_087）
+        assertThat(schemas().path("AiplatformModelProviderCreateCommand").path("properties").fieldNames())
+                .toIterable()
+                .containsExactly("providerKey", "vendor", "baseUrl", "apiKey", "enabled");
+        assertThat(property("AiplatformModelProviderCreateCommand", "vendor")
+                .path("description").asText(""))
+                .contains("受控值")
+                .contains("缺省＝providerKey 同值")
+                .contains("PRJ_087").contains("4087");
+        // 更新命令 schema：4 件精确相等（vendor 居首）；vendor 缺省＝保持现值、换归一须显式写
+        assertThat(schemas().path("AiplatformModelProviderUpdateCommand").path("properties").fieldNames())
+                .toIterable()
+                .containsExactly("vendor", "baseUrl", "apiKey", "enabled");
+        assertThat(property("AiplatformModelProviderUpdateCommand", "vendor")
+                .path("description").asText(""))
+                .contains("缺省＝保持现值")
+                .contains("换归一")
+                .contains("PRJ_087").contains("4087");
+        // 留痕行 schema：12 件精确相等（oldVendor 紧随 id、newVendor 紧随 oldEnabled）；
+        // vendor 新旧值两肢可空自描述（创建痕/V80 前历史痕、删除痕）
+        assertThat(schemas().path("AiplatformModelProviderTraceResponse").path("properties").fieldNames())
+                .toIterable()
+                .containsExactly("id", "oldVendor", "oldBaseUrl", "oldApiKeyMasked", "oldEnabled",
+                        "newVendor", "newBaseUrl", "newApiKeyMasked", "newEnabled",
+                        "operatorId", "operatorName", "operatedAt");
+        assertThat(property("AiplatformModelProviderTraceResponse", "oldVendor")
+                .path("description").asText(""))
+                .contains("变更前归一供应商")
+                .contains("创建痕")
+                .contains("V80 前历史痕");
+        assertThat(property("AiplatformModelProviderTraceResponse", "newVendor")
+                .path("description").asText(""))
+                .contains("变更后归一供应商")
+                .contains("删除痕");
+        // 远端清单回执 schema：4 件与两个嵌套行（RemoteModelEntry 5 件／StaleConfig 4 件）精确
+        // 相等；旧嵌套 schema 名 StaleTier 不在场
+        assertThat(schemas().path("AiplatformRemoteModelCatalogResponse").path("properties").fieldNames())
+                .toIterable()
+                .containsExactly("providerKey", "pulledAt", "remoteModels", "staleConfigs");
+        assertThat(schemas().path("RemoteModelEntry").path("properties").fieldNames()).toIterable()
+                .containsExactly("modelId", "name", "status", "domain", "trackedConfigKeys");
+        assertThat(schemas().path("StaleConfig").path("properties").fieldNames()).toIterable()
+                .containsExactly("configKey", "modelName", "displayName", "enabled");
+        assertThat(schemas().has("StaleTier")).isFalse();
     }
 
     @Test
-    @DisplayName("swagger 契约：模型档位域六端点 @Operation 描述镜像 provider（#111，语义键与模型版本解耦/绑定下拉数据源/停用提示/先建通道再挂档位 + PRJ_066~073 数字码在场）")
-    void given_modelTierEndpoints_when_readOperations_then_descriptionsMirrorProvider() throws Exception {
+    @DisplayName("swagger 契约：模型配置域六端点 @Operation 描述镜像 provider（#138，configKey 寻址/深度思考开关/语义键与模型版本解耦/绑定下拉数据源/停用提示/先建通道再挂配置 + PRJ_066~073 数字码在场；旧 /model-tiers 路径不在场）")
+    void given_modelConfigEndpoints_when_readOperations_then_descriptionsMirrorProvider() throws Exception {
         JsonNode paths = apiDocs().path("paths");
 
-        // 清单：enabled=true 键集＝绑定下拉数据源＋语义键与模型版本解耦＋停用档提示口径
-        JsonNode list = paths.path("/api/admin/aiplatform/model-tiers").path("get");
-        assertThat(list.isMissingNode()).as("api-docs 应含模型档位清单端点").isFalse();
+        // 旧路径整体拆除：/model-tiers 六端点不得残留（无兼容期一次性切换）
+        assertThat(paths.has("/api/admin/aiplatform/model-tiers")).as("旧 /model-tiers 路径应已拆").isFalse();
+        assertThat(paths.has("/api/admin/aiplatform/model-tiers/{tierKey}")).isFalse();
+        assertThat(paths.has("/api/admin/aiplatform/model-tiers/{tierKey}/traces")).isFalse();
+
+        // 清单：enabled=true 键集＝绑定下拉数据源＋语义键与模型版本解耦＋停用态提示口径
+        JsonNode list = paths.path("/api/admin/aiplatform/model-configs").path("get");
+        assertThat(list.isMissingNode()).as("api-docs 应含模型配置清单端点").isFalse();
         assertThat(list.path("summary").asText(""))
-                .contains("档位清单读面").contains("绑定下拉数据源");
+                .contains("配置清单读面").contains("绑定下拉数据源");
         assertThat(list.path("description").asText(""))
                 .contains("enabled=true 键集")
                 .contains("即时校验放行值域")
@@ -1978,51 +2177,58 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("PRJ_075")
                 .contains("PRJ_061")
                 .contains("语义键与模型版本解耦")
-                .contains("全部绑定引用不动");
+                .contains("全部绑定引用不动")
+                .contains("深度思考开关");
 
-        // 单行：寻址键即绑定引用腿＋PRJ_066
-        JsonNode detail = paths.path("/api/admin/aiplatform/model-tiers/{tierKey}").path("get");
-        assertThat(detail.isMissingNode()).as("api-docs 应含模型档位单行端点").isFalse();
+        // 单行：寻址键即绑定引用腿＋PRJ_066（路径段 configKey）
+        JsonNode detail = paths.path("/api/admin/aiplatform/model-configs/{configKey}").path("get");
+        assertThat(detail.isMissingNode()).as("api-docs 应含模型配置单行端点").isFalse();
         assertThat(detail.path("summary").asText(""))
-                .contains("档位单行读面");
+                .contains("配置单行读面");
         assertThat(detail.path("description").asText(""))
                 .contains("寻址键即绑定引用腿")
                 .contains("不解析不预校验")
                 .contains("PRJ_066").contains("4066");
 
-        // 创建：语义键随体＋先建通道再挂档位＋勾选入库复用本写口＋创建即留痕
-        JsonNode create = paths.path("/api/admin/aiplatform/model-tiers").path("post");
-        assertThat(create.isMissingNode()).as("api-docs 应含模型档位创建端点").isFalse();
+        // 创建：语义键随体＋先建通道再挂配置＋勾选入库复用本写口＋创建即落痕＋两开关缺省口径
+        JsonNode create = paths.path("/api/admin/aiplatform/model-configs").path("post");
+        assertThat(create.isMissingNode()).as("api-docs 应含模型配置创建端点").isFalse();
         assertThat(create.path("summary").asText(""))
-                .contains("档位创建").contains("建行即可被绑定");
+                .contains("配置创建").contains("建行即可被绑定");
         assertThat(create.path("description").asText(""))
                 .contains("PRJ_068").contains("4068")
                 .contains("PRJ_071").contains("4071")
-                .contains("先建通道再挂档位")
+                .contains("先建通道再挂配置")
                 .contains("PRJ_070").contains("4070")
                 .contains("显示名可空")
-                .contains("缺省 true")
+                .contains("enabled 缺省 true")
+                .contains("thinkingEnabled 缺省 false")
                 .contains("创建即落痕")
                 .contains("勾选入库")
                 .contains("语义键人工命名")
                 .contains("PRJ_034").contains("4034");
 
-        // 更新：终态替换＋enabled 缺省＝保持现值＋升模型版本全部引用自动跟上＋停用不删行＋回滚口径
-        JsonNode update = paths.path("/api/admin/aiplatform/model-tiers/{tierKey}").path("put");
-        assertThat(update.isMissingNode()).as("api-docs 应含模型档位更新端点").isFalse();
+        // 更新：终态替换＋两开关缺省＝保持现值（不复启/不意外关）＋深度思考开关跟配置走＋
+        // 升模型版本全部引用自动跟上＋停用不删行＋回滚口径
+        JsonNode update = paths.path("/api/admin/aiplatform/model-configs/{configKey}").path("put");
+        assertThat(update.isMissingNode()).as("api-docs 应含模型配置更新端点").isFalse();
         assertThat(update.path("summary").asText(""))
-                .contains("档位更新").contains("换通道").contains("升模型版本")
-                .contains("改显示名").contains("停启用");
+                .contains("配置更新").contains("换通道").contains("升模型版本")
+                .contains("改显示名").contains("停启用").contains("开深度思考");
         assertThat(update.path("description").asText(""))
                 .contains("终态替换")
                 .contains("清显示名回落语义键")
                 .contains("缺省＝保持现值")
                 .contains("不被意外复启")
+                .contains("不被意外关")
                 .contains("缺省肢在 wire 请求体上保真")
                 .contains("不臆造默认值")
+                .contains("深度思考开关")
+                .contains("thinking 腿")
+                .contains("新模型实例")
                 .contains("全部引用自动跟上")
                 .contains("语义键与模型版本解耦")
-                .contains("换供应商只动档位不动绑定")
+                .contains("换供应商只动配置不动绑定")
                 .contains("下一轮命令构建即生效")
                 .contains("停用＝既有绑定装配报错 PRJ_061")
                 .contains("PRJ_075")
@@ -2034,14 +2240,15 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("PRJ_070").contains("4070")
                 .contains("PRJ_034").contains("4034");
 
-        // 删除：被绑定引用即拒（悬空绑定不留静默坑）＋临时下线用停用不删行＋删成落痕跨行存活
-        JsonNode delete = paths.path("/api/admin/aiplatform/model-tiers/{tierKey}").path("delete");
-        assertThat(delete.isMissingNode()).as("api-docs 应含模型档位删除端点").isFalse();
+        // 删除：被绑定引用即拒（悬空绑定不留静默坑——绑定引用腿已随改名换 model_config_key）
+        // ＋临时下线用停用不删行＋删成落痕跨行存活
+        JsonNode delete = paths.path("/api/admin/aiplatform/model-configs/{configKey}").path("delete");
+        assertThat(delete.isMissingNode()).as("api-docs 应含模型配置删除端点").isFalse();
         assertThat(delete.path("summary").asText(""))
-                .contains("档位删除").contains("被绑定引用即拒");
+                .contains("配置删除").contains("被绑定引用即拒");
         assertThat(delete.path("description").asText(""))
-                .contains("model_id")
-                .contains("routing_strong_model_id")
+                .contains("model_config_key")
+                .doesNotContain("routing_strong_model_id")
                 .contains("PRJ_073").contains("4073")
                 .contains("先改绑或清空绑定再删")
                 .contains("临时下线用停用不删行")
@@ -2049,18 +2256,21 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("PRJ_066").contains("4066")
                 .contains("PRJ_034").contains("4034");
 
-        // 留痕：append-only 跨行存活＋创建痕/删除痕 null 形＋留痕读面不要求行存在＋回滚口径
+        // 留痕：append-only 跨行存活＋创建痕/删除痕 null 形＋五件对含深度思考开关＋
+        // 留痕读面不要求行存在＋回滚口径
         JsonNode traces =
-                paths.path("/api/admin/aiplatform/model-tiers/{tierKey}/traces").path("get");
-        assertThat(traces.isMissingNode()).as("api-docs 应含档位变更留痕端点").isFalse();
+                paths.path("/api/admin/aiplatform/model-configs/{configKey}/traces").path("get");
+        assertThat(traces.isMissingNode()).as("api-docs 应含配置变更留痕端点").isFalse();
         assertThat(traces.path("summary").asText(""))
-                .contains("档位变更留痕读面").contains("回滚依据");
+                .contains("配置变更留痕读面").contains("回滚依据");
         assertThat(traces.path("description").asText(""))
                 .contains("时间倒序")
                 .contains("创建痕 old 全 null")
                 .contains("删除痕 new 全 null")
                 .contains("newDisplayName null")
                 .contains("清空回落语义键")
+                .contains("五件对")
+                .contains("深度思考开关")
                 .contains("跨行存活")
                 .contains("留痕读面不要求行存在")
                 .contains("未知键空清单 200 非 404")
@@ -2069,44 +2279,236 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("不做版本树");
 
         // 读面 schema 自描述：语义键（引用腿＋放行值域口径）与模型版本解耦（升版改指向）
-        assertThat(property("AiplatformModelTierResponse", "tierKey")
+        assertThat(property("AiplatformModelConfigResponse", "configKey")
                 .path("description").asText(""))
                 .contains("引用腿")
                 .contains("enabled=true 键集")
                 .contains("即时校验放行值域");
-        assertThat(property("AiplatformModelTierResponse", "modelName")
+        assertThat(property("AiplatformModelConfigResponse", "modelName")
                 .path("description").asText(""))
                 .contains("版本升级")
                 .contains("全部引用自动跟上");
-        assertThat(property("AiplatformModelTierResponse", "enabled")
+        assertThat(property("AiplatformModelConfigResponse", "enabled")
                 .path("description").asText(""))
                 .contains("停用＝既有绑定装配报错 PRJ_061")
                 .contains("新绑定被即时校验拒绝 PRJ_075")
                 .contains("临时下线用停用不删行");
-        // 命令体 schema 自描述：创建先建通道再挂档位/勾选入库；更新 displayName 终态清空
-        // 与通道 apiKey「null＝保持现值」之别＋enabled 保持现值
-        assertThat(property("AiplatformModelTierCreateCommand", "providerKey")
+        assertThat(property("AiplatformModelConfigResponse", "thinkingEnabled")
+                .path("description").asText(""))
+                .contains("深度思考开关")
+                .contains("thinking 腿");
+        // 命令体 schema 自描述：创建先建通道再挂配置/勾选入库/思考开关缺省关；更新
+        // displayName 终态清空与通道 apiKey「null＝保持现值」之别＋两开关保持现值
+        assertThat(property("AiplatformModelConfigCreateCommand", "providerKey")
                 .path("description").asText(""))
                 .contains("必须已存在")
-                .contains("先建通道行再挂档位");
-        assertThat(property("AiplatformModelTierCreateCommand", "modelName")
+                .contains("先建通道行再挂配置");
+        assertThat(property("AiplatformModelConfigCreateCommand", "modelName")
                 .path("description").asText(""))
                 .contains("勾选入库")
                 .contains("modelId");
-        assertThat(property("AiplatformModelTierUpdateCommand", "displayName")
+        assertThat(property("AiplatformModelConfigCreateCommand", "thinkingEnabled")
+                .path("description").asText(""))
+                .contains("缺省 false＝显式关");
+        assertThat(property("AiplatformModelConfigUpdateCommand", "displayName")
                 .path("description").asText(""))
                 .contains("null/空白＝清空")
                 .contains("回落语义键展示")
                 .contains("区别于")
                 .contains("保持现值");
-        assertThat(property("AiplatformModelTierUpdateCommand", "enabled")
+        assertThat(property("AiplatformModelConfigUpdateCommand", "enabled")
                 .path("description").asText(""))
                 .contains("缺省＝保持现值")
                 .contains("意外复启");
-        // 留痕行 schema 自描述：newDisplayName null＝本次清空回落语义键
-        assertThat(property("AiplatformModelTierTraceResponse", "newDisplayName")
+        assertThat(property("AiplatformModelConfigUpdateCommand", "thinkingEnabled")
+                .path("description").asText(""))
+                .contains("缺省＝保持现值")
+                .contains("意外关");
+        // 留痕行 schema 自描述：newDisplayName null＝本次清空回落语义键；思考开关对随创建/删除痕 null
+        assertThat(property("AiplatformModelConfigTraceResponse", "newDisplayName")
                 .path("description").asText(""))
                 .contains("本次清空回落语义键");
+        assertThat(property("AiplatformModelConfigTraceResponse", "newThinkingEnabled")
+                .path("description").asText(""))
+                .contains("删除痕");
+    }
+
+    @Test
+    @DisplayName("swagger 契约：候选队列五端点 @Operation 描述镜像 provider（#139，模型配置子资源 configKey/candidates/{priority} 寻址/追加插位/改序启停换指向/最后候选不可删/回执＝整队列 + PRJ_066/071/088~092/034 数字码在场；两读端点复用 model-config:read）")
+    void given_candidateEndpoints_when_readOperations_then_descriptionsMirrorProvider() throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+        String candidates = "/api/admin/aiplatform/model-configs/{configKey}/candidates";
+
+        // 清单：队列序＝priority 升序＋含停用行＋候选身份＋配置行现列＝队列头＋PRJ_066＋复用 read
+        JsonNode list = paths.path(candidates).path("get");
+        assertThat(list.isMissingNode()).as("api-docs 应含候选队列清单端点").isFalse();
+        assertThat(list.path("summary").asText(""))
+                .contains("候选队列读面").contains("priority 升序＝队列序").contains("透传 aiplatform");
+        assertThat(list.path("description").asText(""))
+                .contains("含停用行")
+                .contains("启停过滤是装配语义")
+                .contains("主备＝队列前两名")
+                .contains("通道×实际模型名")
+                .contains("队列内唯一")
+                .contains("配置行现列恒＝队列头")
+                .contains("隐式首选候选")
+                .contains("不解析不预校验")
+                .contains("PRJ_066").contains("4066")
+                .contains("不立菜单叶")
+                .contains("复用 model-config:read");
+
+        // 增：追加/插位＋身份唯一＋通道须已有行＋字段必填＋回执＝整队列＋创建即落痕＋PRJ 三码
+        JsonNode add = paths.path(candidates).path("post");
+        assertThat(add.isMissingNode()).as("api-docs 应含候选增端点").isFalse();
+        assertThat(add.path("summary").asText(""))
+                .contains("候选增").contains("追加/插位");
+        assertThat(add.path("description").asText(""))
+                .contains("缺省＝追加队尾")
+                .contains("插位")
+                .contains("既有候选顺移")
+                .contains("PRJ_090").contains("4090")
+                .contains("队列内唯一")
+                .contains("PRJ_091").contains("4091")
+                .contains("同故障物理单元无备胎价值")
+                .contains("PRJ_071").contains("4071")
+                .contains("先建通道行")
+                .contains("PRJ_088").contains("4088")
+                .contains("enabled 缺省 true")
+                .contains("隐式首选候选")
+                .contains("回执＝整队列")
+                .contains("下一轮命令构建即生效")
+                .contains("入队即落痕")
+                .contains("PRJ_066").contains("4066")
+                .contains("PRJ_034").contains("4034");
+
+        // 改：寻址＝队列序＋四肢缺省＝保持现值/原地＋排序即此＋镜像跟随＋缺省肢保真＋幂等不落痕
+        JsonNode update = paths.path(candidates + "/{priority}").path("put");
+        assertThat(update.isMissingNode()).as("api-docs 应含候选改端点").isFalse();
+        assertThat(update.path("summary").asText(""))
+                .contains("候选改").contains("换指向/启停/移动排序").contains("寻址＝队列序");
+        assertThat(update.path("description").asText(""))
+                .contains("PRJ_089").contains("4089")
+                .contains("缺省＝保持现值")
+                .contains("换指向即换候选身份")
+                .contains("旧身份删除痕＋新身份新增痕")
+                .contains("PRJ_091").contains("4091")
+                .contains("PRJ_071").contains("4071")
+                .contains("显式 true/false 才翻转")
+                .contains("priority 缺省＝原地")
+                .contains("与增的「缺省＝队尾」不同属")
+                .contains("区间候选顺移补位")
+                .contains("排序即此")
+                .contains("PRJ_090").contains("4090")
+                .contains("配置行现列镜像跟随")
+                .contains("缺省肢在 wire 请求体上保真")
+                .contains("不臆造默认值")
+                .contains("幂等回执不落痕")
+                .contains("回执＝整队列")
+                .contains("PRJ_066").contains("4066")
+                .contains("PRJ_034").contains("4034")
+                .contains("PUT");
+
+        // 删：队列压实＋最后候选不可删＋回执＝整队列（区别于配置删除口 data null）＋PUT/DELETE 动词
+        JsonNode delete = paths.path(candidates + "/{priority}").path("delete");
+        assertThat(delete.isMissingNode()).as("api-docs 应含候选删端点").isFalse();
+        assertThat(delete.path("summary").asText(""))
+                .contains("候选删").contains("队列压实");
+        assertThat(delete.path("description").asText(""))
+                .contains("PRJ_089").contains("4089")
+                .contains("顺移补位")
+                .contains("priority 密集无空洞")
+                .contains("最后一个候选不可删")
+                .contains("PRJ_092").contains("4092")
+                .contains("配置供给定义非空")
+                .contains("整队下线走配置停用不删空")
+                .contains("new 全 null")
+                .contains("原位重建")
+                .contains("回执＝整队列")
+                .contains("区别于配置删除口的 data null")
+                .contains("PRJ_066").contains("4066")
+                .contains("PRJ_034").contains("4034")
+                .contains("DELETE");
+
+        // 留痕：身份轴前后快照＋新增/删除痕 null 形＋换指向成对＋留痕读面不要求配置存在＋复用 read
+        JsonNode traces = paths.path(candidates + "/traces").path("get");
+        assertThat(traces.isMissingNode()).as("api-docs 应含候选编排留痕端点").isFalse();
+        assertThat(traces.path("summary").asText(""))
+                .contains("候选编排留痕读面").contains("回滚依据");
+        assertThat(traces.path("description").asText(""))
+                .contains("时间倒序")
+                .contains("身份轴前后快照")
+                .contains("新增痕 old 四件全 null")
+                .contains("删除痕 new 四件全 null")
+                .contains("priority/enabled 前后可见")
+                .contains("旧身份删除痕＋新身份新增痕两痕成对")
+                .contains("µs 步进")
+                .contains("append-only 跨行存活")
+                .contains("留痕读面不要求配置存在")
+                .contains("未知键空清单 200 非 404")
+                .contains("行读面负责 404 判别")
+                .contains("不做版本树")
+                .contains("复用 model-config:read");
+
+        // 路径形：五端点全挂 /model-configs/{configKey}/candidates 下（子资源路径——与 provider 路由
+        // 原形一致），candidates 与 candidates/{priority} 各两方法同路径
+        assertThat(paths.path(candidates).fieldNames()).toIterable()
+                .containsExactlyInAnyOrder("get", "post");
+        assertThat(paths.path(candidates + "/{priority}").fieldNames()).toIterable()
+                .containsExactlyInAnyOrder("put", "delete");
+
+        // 读面 schema 自描述：队列序＝队列头镜像不变式；候选身份；行级启停含停用行；种子写者 null
+        assertThat(property("AiplatformModelConfigCandidateResponse", "priority")
+                .path("description").asText(""))
+                .contains("主备＝队列前两名")
+                .contains("配置行现列恒＝队列头");
+        assertThat(property("AiplatformModelConfigCandidateResponse", "providerKey")
+                .path("description").asText(""))
+                .contains("故障物理单元")
+                .contains("队列内唯一");
+        assertThat(property("AiplatformModelConfigCandidateResponse", "enabled")
+                .path("description").asText(""))
+                .contains("读面剔除不参队")
+                .contains("含停用行");
+        assertThat(property("AiplatformModelConfigCandidateResponse", "operatorId")
+                .path("description").asText(""))
+                .contains("null＝种子/迁移写入")
+                .contains("隐式首选候选");
+        // 命令体 schema 自描述：创建先建通道行/插位越界/缺省启用；更新四肢缺省保持现值、原地不动
+        assertThat(property("AiplatformModelConfigCandidateCreateCommand", "providerKey")
+                .path("description").asText(""))
+                .contains("必须已在通道面建行")
+                .contains("先建通道行")
+                .contains("PRJ_088");
+        assertThat(property("AiplatformModelConfigCandidateCreateCommand", "modelName")
+                .path("description").asText(""))
+                .contains("候选身份")
+                .contains("同故障物理单元无备胎价值");
+        assertThat(property("AiplatformModelConfigCandidateCreateCommand", "priority")
+                .path("description").asText(""))
+                .contains("缺省＝追加队尾")
+                .contains("PRJ_090");
+        assertThat(property("AiplatformModelConfigCandidateCreateCommand", "enabled")
+                .path("description").asText(""))
+                .contains("缺省 true＝启用");
+        assertThat(property("AiplatformModelConfigCandidateUpdateCommand", "enabled")
+                .path("description").asText(""))
+                .contains("缺省＝保持现值")
+                .contains("显式 true/false 才翻转");
+        assertThat(property("AiplatformModelConfigCandidateUpdateCommand", "priority")
+                .path("description").asText(""))
+                .contains("缺省＝原地不动")
+                .contains("排序即此")
+                .contains("配置行现列镜像跟随");
+        // 留痕行 schema 自描述：新增/删除痕 null 语义＋µs 步进
+        assertThat(property("AiplatformModelConfigCandidateTraceResponse", "oldPriority")
+                .path("description").asText(""))
+                .contains("null＝新增痕");
+        assertThat(property("AiplatformModelConfigCandidateTraceResponse", "newEnabled")
+                .path("description").asText(""))
+                .contains("null＝删除痕");
+        assertThat(property("AiplatformModelConfigCandidateTraceResponse", "operatedAt")
+                .path("description").asText(""))
+                .contains("µs 步进");
     }
 
     @Test
@@ -2331,6 +2733,246 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("wsp_reclaim_actions");
     }
 
+    @Test
+    @DisplayName("swagger 契约：账户运营五端点 @Operation 描述镜像 provider（#144，#137 阶段 7——目标恰选其一/凭证三字段必填/调整不是入账/扣减源不动账/参数只影响此后结算 + BILL 数字码与缺头落空 NULL 在场；五写口各一码零读面）＋六 schema 字段名、声明序与 JSON 类型逐字对齐 provider（回执 6/赠送 4/手动充值 6/余额调整 4/扣减源 2/调参 1 件）")
+    void given_billingEndpoints_when_postOperations_then_descriptionsAndSchemasMirrorProvider() throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+        String billing = "/api/admin/aiplatform/billing";
+
+        // 赠送：三行同事务＋动作即选择＋目标恰选其一/金额非正/备注超长三码＋缺头落空＋不立菜单叶
+        JsonNode grant = paths.path(billing + "/grant").path("post");
+        assertThat(grant.isMissingNode()).as("api-docs 应含账户赠送端点").isFalse();
+        assertThat(grant.path("summary").asText(""))
+                .contains("赠送（默认入账户池、可指定项目池）").contains("透传 aiplatform");
+        assertThat(grant.path("description").asText(""))
+                .contains("入账＋流水＋动作留痕三行同事务")
+                .contains("动作即选择")
+                .contains("恰选其一")
+                .contains("BILL_001").contains("8001")
+                .contains("BILL_002").contains("8002")
+                .contains("BILL_006").contains("8006")
+                .contains("缺头落空 NULL")
+                .contains("动作回执六件")
+                .contains("不立菜单叶")
+                .contains("admin-web 定夺");
+
+        // 手动充值录入：凭证三字段必填零副作用＋入账口径同赠送＋缺省备注落 provider
+        JsonNode manualTopup = paths.path(billing + "/manual-topups").path("post");
+        assertThat(manualTopup.isMissingNode()).as("api-docs 应含手动充值录入端点").isFalse();
+        assertThat(manualTopup.path("summary").asText(""))
+                .contains("手动充值录入").contains("仿凭证核验留痕");
+        assertThat(manualTopup.path("description").asText(""))
+                .contains("实到金额/到账时间/依据三字段")
+                .contains("BILL_021").contains("8021")
+                .contains("零副作用")
+                .contains("对公转账手动充值")
+                .contains("BILL_001").contains("BILL_002").contains("BILL_006")
+                .contains("缺头落空 NULL")
+                .contains("动作回执六件");
+
+        // 余额调整：调整不是入账（池须已存在）＋带符号调整额＋原因必填
+        JsonNode adjust = paths.path(billing + "/adjustments").path("post");
+        assertThat(adjust.isMissingNode()).as("api-docs 应含余额调整端点").isFalse();
+        assertThat(adjust.path("summary").asText(""))
+                .contains("余额调整").contains("平台故障退款返还与纠错同载体");
+        assertThat(adjust.path("description").asText(""))
+                .contains("调整不是入账")
+                .contains("BILL_022").contains("8022")
+                .contains("正＝补入/返还、负＝追回")
+                .contains("BILL_003").contains("8003")
+                .contains("BILL_005").contains("8005")
+                .contains("BILL_006")
+                .contains("BILL_001")
+                .contains("缺头落空 NULL");
+
+        // 扣减源调整：不动账＋选账户余额须带账户定格＋源码取值两把 Integer code 直通
+        JsonNode deductionSource = paths.path(billing + "/projects/{projectId}/deduction-source").path("post");
+        assertThat(deductionSource.isMissingNode()).as("api-docs 应含扣减源调整端点").isFalse();
+        assertThat(deductionSource.path("summary").asText(""))
+                .contains("扣减源调整").contains("用户选错池的后台救济通道");
+        assertThat(deductionSource.path("description").asText(""))
+                .contains("覆盖既有选定")
+                .contains("BILL_009").contains("8009")
+                .contains("BILL_024").contains("8024")
+                .contains("1=账户余额").contains("2=项目余额")
+                .contains("不动账")
+                .contains("不预校验")
+                .contains("缺头落空 NULL");
+
+        // 计费运营参数调整：键不存在/值非正两码＋只影响此后结算＋回执 data null
+        JsonNode adjustParam = paths.path(billing + "/params/{paramKey}").path("post");
+        assertThat(adjustParam.isMissingNode()).as("api-docs 应含计费运营参数调整端点").isFalse();
+        assertThat(adjustParam.path("summary").asText(""))
+                .contains("计费运营参数调整").contains("全局折算率");
+        assertThat(adjustParam.path("description").asText(""))
+                .contains("BILL_015").contains("8015")
+                .contains("BILL_016").contains("8016")
+                .contains("只影响此后结算")
+                .contains("paramKey")
+                .contains("缺头落空 NULL")
+                .contains("data null");
+
+        // 路径形：五端点各自独立路径、只有 post（与 provider /billing/ 路由原形一致——无读面）
+        for (String suffix : List.of("/grant", "/manual-topups", "/adjustments",
+                "/projects/{projectId}/deduction-source", "/params/{paramKey}")) {
+            assertThat(paths.path(billing + suffix).fieldNames()).toIterable()
+                    .as("路径 %s 的 HTTP 方法", suffix)
+                    .containsExactly("post");
+        }
+        // 路径参数类型照 provider swagger：projectId integer/int64（Long）、paramKey string
+        assertThat(pathParameter(deductionSource, "projectId").path("type").asText(null)).isEqualTo("integer");
+        assertThat(pathParameter(deductionSource, "projectId").path("format").asText("")).isEqualTo("int64");
+        assertThat(pathParameter(adjustParam, "paramKey").path("type").asText(null)).isEqualTo("string");
+
+        // 六 schema 字段名与声明序逐字对齐 provider swagger（多一件少一件换序都红）
+        assertPropertyOrder("AiplatformBillingActionResponse",
+                "actionId", "actionType", "actionTypeName", "entryId", "poolId", "balanceAfter");
+        assertPropertyOrder("AiplatformBillingGrantCommand", "accountId", "projectId", "amountFen", "note");
+        assertPropertyOrder("AiplatformBillingManualTopupCommand",
+                "accountId", "projectId", "receivedAmountFen", "receivedAt", "evidence", "note");
+        assertPropertyOrder("AiplatformBillingBalanceAdjustCommand", "accountId", "projectId", "delta", "reason");
+        assertPropertyOrder("AiplatformBillingReselectSourceCommand", "source", "accountId");
+        assertPropertyOrder("AiplatformBillingAdjustParamCommand", "value");
+
+        // JSON 类型照 provider swagger：账户/项目/金额/锚点 Long→integer int64、种类码与源码 Integer→
+        // integer int32、receivedAt Instant→string date-time、value BigDecimal→number
+        assertPropertyType("AiplatformBillingActionResponse", "actionId", "integer", "int64");
+        assertPropertyType("AiplatformBillingActionResponse", "actionType", "integer", "int32");
+        assertPropertyType("AiplatformBillingActionResponse", "balanceAfter", "integer", "int64");
+        assertPropertyType("AiplatformBillingGrantCommand", "accountId", "integer", "int64");
+        assertPropertyType("AiplatformBillingGrantCommand", "amountFen", "integer", "int64");
+        assertPropertyType("AiplatformBillingManualTopupCommand", "receivedAt", "string", "date-time");
+        assertPropertyType("AiplatformBillingBalanceAdjustCommand", "delta", "integer", "int64");
+        assertPropertyType("AiplatformBillingReselectSourceCommand", "source", "integer", "int32");
+        assertPropertyType("AiplatformBillingAdjustParamCommand", "value", "number", "");
+
+        // 命令体 schema 自描述：恰选其一/动作即选择/必填与各码归属
+        assertThat(property("AiplatformBillingGrantCommand", "accountId").path("description").asText(""))
+                .contains("恰选其一").contains("BILL_001");
+        assertThat(property("AiplatformBillingGrantCommand", "projectId").path("description").asText(""))
+                .contains("动作即选定该项目扣减源");
+        assertThat(property("AiplatformBillingGrantCommand", "amountFen").path("description").asText(""))
+                .contains("BILL_002");
+        assertThat(property("AiplatformBillingManualTopupCommand", "receivedAt").path("description").asText(""))
+                .contains("必填").contains("BILL_021");
+        assertThat(property("AiplatformBillingManualTopupCommand", "evidence").path("description").asText(""))
+                .contains("必填").contains("BILL_021");
+        assertThat(property("AiplatformBillingBalanceAdjustCommand", "delta").path("description").asText(""))
+                .contains("正＝补入/返还、负＝追回").contains("BILL_003");
+        assertThat(property("AiplatformBillingBalanceAdjustCommand", "reason").path("description").asText(""))
+                .contains("必填").contains("BILL_005");
+        assertThat(property("AiplatformBillingReselectSourceCommand", "source").path("description").asText(""))
+                .contains("1=账户余额 2=项目余额").contains("BILL_024");
+        assertThat(property("AiplatformBillingReselectSourceCommand", "accountId").path("description").asText(""))
+                .contains("BILL_009");
+        assertThat(property("AiplatformBillingAdjustParamCommand", "value").path("description").asText(""))
+                .contains("BILL_016");
+        // 回执 schema 自描述：种类码四值＋不动账三件 null
+        assertThat(property("AiplatformBillingActionResponse", "actionType").path("description").asText(""))
+                .contains("1=赠送 2=手动充值 3=余额调整 4=扣减源调整");
+        assertThat(property("AiplatformBillingActionResponse", "entryId").path("description").asText(""))
+                .contains("不动账").contains("null");
+        // 示例为实值（非占位）：到账时间 ISO-8601、源码 Integer、种类码 Integer、参数值明文小数
+        assertThat(exampleText(property("AiplatformBillingManualTopupCommand", "receivedAt")))
+                .isEqualTo("2026-11-15T09:30:00Z");
+        assertThat(exampleText(property("AiplatformBillingReselectSourceCommand", "source"))).isEqualTo("2");
+        assertThat(exampleText(property("AiplatformBillingActionResponse", "actionType"))).isEqualTo("1");
+        assertThat(exampleText(property("AiplatformBillingAdjustParamCommand", "value"))).isEqualTo("1.25");
+    }
+
+    @Test
+    @DisplayName("swagger 契约：飞轮/知识观测三读端点（#145，#137 阶段 8）描述自描述（分组汇总全量口径/闭区间/降级可区分/当次探活）＋六 schema 字段名与声明序逐字对齐 provider（飞轮回执 5/项目行 7/汇总 6/留痕行 5/命中条目 4/健康 3 件）")
+    void given_flywheelAndKnowledgeEndpoints_when_readOperationsAndSchemas_then_descriptionsAndSchemasMirrorProvider() throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+
+        // 飞轮三个数：单读口 GET-only——分组汇总全量口径＋空数据零值＋行序定死＋total JSON string
+        JsonNode stats = paths.path("/api/admin/aiplatform/flywheel-stats").path("get");
+        assertThat(stats.isMissingNode()).as("api-docs 应含飞轮三个数端点").isFalse();
+        assertThat(stats.path("summary").asText(""))
+                .contains("飞轮三个数统计").contains("透传 aiplatform");
+        assertThat(stats.path("description").asText(""))
+                .contains("全量项目口径，不随分页变化")
+                .contains("组内零项目平均值为 0")
+                .contains("项目 id 倒序")
+                .contains("JSON string")
+                .contains("空数据返回零值");
+        assertThat(paths.path("/api/admin/aiplatform/flywheel-stats").fieldNames()).toIterable()
+                .as("飞轮三个数路径的 HTTP 方法").containsExactly("get");
+
+        // 命中留痕：闭区间（区别于成本域半开必填）＋降级与「真没有」可区分＋查无＝空清单＋检索时间倒序
+        JsonNode retrievals = paths.path("/api/admin/aiplatform/knowledge-retrievals").path("get");
+        assertThat(retrievals.isMissingNode()).as("api-docs 应含命中留痕清单端点").isFalse();
+        assertThat(retrievals.path("summary").asText(""))
+                .contains("命中留痕清单").contains("透传 aiplatform");
+        assertThat(retrievals.path("description").asText(""))
+                .contains("闭区间")
+                .contains("degraded=true")
+                .contains("真没有").contains("服务挂了")
+                .contains("查无＝空清单")
+                .contains("检索时间倒序");
+        assertThat(paths.path("/api/admin/aiplatform/knowledge-retrievals").fieldNames()).toIterable()
+                .as("命中留痕路径的 HTTP 方法").containsExactly("get");
+        // 查询参数五件：projectId/from/to 可缺省＋page/size（sort 不镜像——排序不开放）
+        List<String> retrievalParams = new ArrayList<>();
+        retrievals.path("parameters").forEach(p -> retrievalParams.add(p.path("name").asText()));
+        assertThat(retrievalParams).containsExactlyInAnyOrder("projectId", "from", "to", "page", "size");
+
+        // 向量健康：当次探活三件＋探活失败只报不可用
+        JsonNode health = paths.path("/api/admin/aiplatform/knowledge-health").path("get");
+        assertThat(health.isMissingNode()).as("api-docs 应含向量服务健康端点").isFalse();
+        assertThat(health.path("summary").asText(""))
+                .contains("向量服务健康探活").contains("透传 aiplatform");
+        assertThat(health.path("description").asText(""))
+                .contains("available").contains("checkedAt").contains("elapsedMs")
+                .contains("不影响检索或入库");
+        assertThat(paths.path("/api/admin/aiplatform/knowledge-health").fieldNames()).toIterable()
+                .as("向量健康路径的 HTTP 方法").containsExactly("get");
+
+        // 六 schema 字段名与声明序逐字对齐 provider swagger（多一件少一件换序都红；
+        // 嵌套 record springdoc 平铺命名——同 CostSummary 先例）
+        assertPropertyOrder("AiplatformFlywheelStatsResponse", "items", "total", "page", "size", "summary");
+        assertPropertyOrder("ProjectRow", "projectId", "projectName", "modificationRounds",
+                "missedRounds", "hitCount", "latestHitAt", "hasHit");
+        assertPropertyOrder("GroupSummary", "withHitProjectCount", "withoutHitProjectCount",
+                "withHitAverageModificationRounds", "withHitAverageMissedRounds",
+                "withoutHitAverageModificationRounds", "withoutHitAverageMissedRounds");
+        assertPropertyOrder("AiplatformKnowledgeRetrievalResponse",
+                "id", "projectId", "recordedAt", "degraded", "hits");
+        assertPropertyOrder("HitItem", "kind", "sourceProjectName", "title", "chunk");
+        assertPropertyOrder("AiplatformVectorHealthResponse", "available", "checkedAt", "elapsedMs");
+
+        // JSON 类型照 provider swagger：long→integer int64（ToStringSerializer 不改 springdoc
+        // 类型推断，provider swagger 同为 int64）、int→int32、Instant→string date-time、
+        // boolean→boolean、double→number double
+        assertPropertyType("AiplatformFlywheelStatsResponse", "total", "integer", "int64");
+        assertPropertyType("ProjectRow", "modificationRounds", "integer", "int32");
+        assertPropertyType("ProjectRow", "latestHitAt", "string", "date-time");
+        assertPropertyType("ProjectRow", "hasHit", "boolean", "");
+        assertPropertyType("GroupSummary", "withHitAverageModificationRounds", "number", "double");
+        assertPropertyType("AiplatformKnowledgeRetrievalResponse", "recordedAt", "string", "date-time");
+        assertPropertyType("AiplatformKnowledgeRetrievalResponse", "degraded", "boolean", "");
+        assertPropertyType("AiplatformVectorHealthResponse", "available", "boolean", "");
+        assertPropertyType("AiplatformVectorHealthResponse", "checkedAt", "string", "date-time");
+        assertPropertyType("AiplatformVectorHealthResponse", "elapsedMs", "integer", "int64");
+
+        // 字段自描述：三个数口径／降级可区分／kind 原值透出／当次探活
+        assertThat(property("ProjectRow", "modificationRounds").path("description").asText(""))
+                .contains("v2、v3");
+        assertThat(property("ProjectRow", "missedRounds").path("description").asText(""))
+                .contains("同一轮多条只算一轮");
+        assertThat(property("ProjectRow", "hasHit").path("description").asText(""))
+                .contains("检索成功但 0 条与降级都算无命中");
+        assertThat(property("AiplatformKnowledgeRetrievalResponse", "degraded").path("description").asText(""))
+                .contains("真没有").contains("服务挂了");
+        assertThat(property("HitItem", "kind").path("description").asText(""))
+                .contains("kind 原值");
+        assertThat(property("AiplatformVectorHealthResponse", "available").path("description").asText(""))
+                .contains("当次探活").contains("不影响检索或入库");
+        // 示例为实值（非占位）
+        assertThat(exampleText(property("ProjectRow", "modificationRounds"))).isEqualTo("3");
+        assertThat(exampleText(property("HitItem", "kind"))).isEqualTo("CASE");
+    }
+
     // ---------- 装载 ----------
     private JsonNode apiDocs() throws Exception {
         ResponseEntity<String> response = restTemplate.getForEntity(
@@ -2362,5 +3004,30 @@ class AiplatformSpringDocContractIntegrationTest {
             return "";
         }
         return example.isValueNode() ? example.asText() : example.toString();
+    }
+
+    /** schema 的字段名与声明序精确等于给定序列（多一件少一件换序都红——逐字对齐 provider swagger）。 */
+    private void assertPropertyOrder(String schema, String... fields) throws Exception {
+        assertThat(schemas().path(schema).path("properties").fieldNames())
+                .as("%s 字段名与声明序", schema)
+                .toIterable()
+                .containsExactly(fields);
+    }
+
+    /** schema 字段的 JSON 类型与格式照实对齐 provider swagger（无格式传空串）。 */
+    private void assertPropertyType(String schema, String field, String type, String format) throws Exception {
+        JsonNode property = property(schema, field);
+        assertThat(property.path("type").asText(null)).as("%s.%s type", schema, field).isEqualTo(type);
+        assertThat(property.path("format").asText("")).as("%s.%s format", schema, field).isEqualTo(format);
+    }
+
+    /** 操作的路径参数节点（按名定位；缺失即契约漂移，直接失败）。 */
+    private static JsonNode pathParameter(JsonNode operation, String name) {
+        for (JsonNode parameter : operation.path("parameters")) {
+            if (name.equals(parameter.path("name").asText()) && "path".equals(parameter.path("in").asText())) {
+                return parameter.path("schema");
+            }
+        }
+        throw new AssertionError("api-docs 操作缺路径参数 " + name + "（契约漂移）");
     }
 }

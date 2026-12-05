@@ -122,18 +122,19 @@ public class AiplatformProjectController {
             name = "AI 平台 / 项目查看",
             scope = AdminScopes.ADMIN
     )
-    @Operation(summary = "项目对话史（全量同序，含设计会话）——透传 aiplatform",
+    @Operation(summary = "项目对话史（全量同序）——透传 aiplatform",
             description = "还原用户与系统的交互过程：用户发言/智能体回复/问答卡/问答作答/收尾卡/"
                     + "平台轻引导，按写入序（id 升序＝对话序）全量返回；过程明细（解说段/动作卡流水）"
                     + "不在其中。kind Integer code（1=用户发言 2=智能体回复 3=问答卡 4=问答作答 "
-                    + "5=收尾卡 6=平台轻引导）+ kindName 中文名随行（aiplatform#186 已落——provider "
-                    + "出口提供，BFF 透传）。sessionSource 会话来源标识（#298）：2=设计会话"
-                    + "（每设计物一个——判据＝收尾卡携 drafts 稿清单：首产/改稿/定稿收尾卡）、"
-                    + "null=主会话缺省——对话史 tab 按来源分组或标注；作用域改稿发言无结构标记"
-                    + "不标注、设计会话完整稿本在智能体会话存储（存储不同构降级口径）、用户面"
-                    + "前端可忽略此字段。question＝question-raised 事件载荷原样（answered=false "
-                    + "即挂起待答）；closing＝run-finish 收口扩载同载荷（版本详情锚定的权威事实）；"
-                    + "attachments＝圈注附件数组——载荷 JSON 原样透传。归档项目照读（对话区只读终态）。"
+                    + "5=收尾卡 6=平台轻引导 7=报价卡）+ kindName 中文名随行（aiplatform#186 已落"
+                    + "——provider 出口提供，BFF 透传）。question＝question-raised 事件载荷原样"
+                    + "（answered=false 即挂起待答），同条携 questionOrdinal「第 N 问」序号"
+                    + "（#140：kind=3 携带、其余 kind 为 null——provider 读口按对话史重算服务端单源，"
+                    + "前端仅试用访谈期渲染序号徽标）；closing＝run-finish 收口扩载同载荷（收尾卡内容"
+                    + "只在本端点——版本详情的 closing 载荷位恒为 null）；attachments＝圈注附件数组；"
+                    + "quote＝报价卡载荷——载荷 JSON 原样"
+                    + "透传。sessionSource/sessionSourceName 会话来源对随设计线退役<strong>已删</strong>"
+                    + "（#140 镜像 aiplatform #611）。归档项目照读（对话区只读终态）。"
                     + "项目不存在 404 PRJ_001（数字业务码 4001）。")
     public ApiResponse<List<AiplatformConversationEntryResponse>> conversation(@PathVariable String id) {
         return ApiResponse.ok(projectAppService.getConversation(id));
@@ -164,10 +165,16 @@ public class AiplatformProjectController {
     )
     @Operation(summary = "项目版本列表（新→旧）——透传 aiplatform",
             description = "「上周五还好好的」按版本锚点回看的入口：git log 即版本序列（正本＝容器内 "
-                    + "git log 直读，无库表）——每轮编码 run 收口自动成版（commit 主题＝收口摘要、"
-                    + "Run-Id trailer 锚定收尾卡）；回滚版本 runId 空、rollbackFrom 锚定源版本。排序"
-                    + "新→旧定死；零版本（尚无收口）＝空列表非错误。归档项目照读。项目不存在 404 "
-                    + "PRJ_001（数字业务码 4001）；环境故障 500 WSP_002（1002）。")
+                    + "git log 直读，无库表）——每轮生成（首建／迭代）<strong>探活通过即自动记一个用户面"
+                    + "版本</strong>（#626：带 Platform-Version 提交标记与成版 run 标识；回到某版成功"
+                    + "同样记为新版本，主题一般为「回到 vN」）。每条另带三个标记字段：versionNo＝版本号"
+                    + "（vN）；current＝当前版（序列首条＝<strong>最新交付</strong>）；confirmed＝已确认"
+                    + "（项目确认指针所指的那一版，<strong>已用于签约</strong>——下单时冻结为订单的 "
+                    + "confirmedVersionNo；换选后标记随移，未确认过为 false）。旧回滚版本（历史数据，带 "
+                    + "Rollback-From trailer）同在序列：<strong>versionNo 为空</strong>、runId 空、"
+                    + "rollbackFrom 锚定源版本。排序新→旧定死；零版本（尚无收口）＝空列表非错误。"
+                    + "归档项目照读。项目不存在 404 PRJ_001（数字业务码 4001）；环境故障 500 WSP_002"
+                    + "（1002）。")
     public ApiResponse<List<AiplatformVersionResponse>> versions(@PathVariable String id) {
         return ApiResponse.ok(projectAppService.listVersions(id));
     }
@@ -179,10 +186,12 @@ public class AiplatformProjectController {
             name = "AI 平台 / 项目查看",
             scope = AdminScopes.ADMIN
     )
-    @Operation(summary = "项目版本详情（锚定收尾卡）——透传 aiplatform",
-            description = "版本元数据（hash/摘要/锚定 run/成版时刻）＋收尾卡载荷（Run-Id 联接对话史 "
-                    + "closing 条目，同载荷复用；收尾卡缺位时 closing 为 null）＋rollbackFrom（回滚"
-                    + "版本锚定源版本、runId 空；run 版本反之）。ref＝commit hash（hex 40 位）——"
+    @Operation(summary = "项目版本详情（版本元数据）——透传 aiplatform",
+            description = "版本元数据（commit hash / 提交主题 / 成版 run 标识 / 成版时刻）＋closing＋"
+                    + "rollbackFrom。<strong>closing 恒为 null</strong>（版本不挂收尾卡——收尾卡内容看"
+                    + "对话史 GET /api/admin/aiplatform/projects/{id}/conversation 的 kind=5 条目）。"
+                    + "runId＝成版 run 标识（用户面版本携带；旧回滚版本为 null）；rollbackFrom＝源版本 "
+                    + "commit hash（仅旧回滚版本携带，其余为 null）。ref＝commit hash（hex 40 位）——"
                     + "非 hash 形态 404 PRJ_028（数字业务码 4028，provider 裁决且不触工作区）。"
                     + "项目不存在 404 PRJ_001（4001）；环境故障 500 WSP_002（1002）。")
     public ApiResponse<AiplatformVersionDetailResponse> versionDetail(

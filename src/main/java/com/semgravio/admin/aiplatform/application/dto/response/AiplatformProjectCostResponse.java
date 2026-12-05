@@ -1,13 +1,14 @@
 package com.semgravio.admin.aiplatform.application.dto.response;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * 项目成本清单行响应（BFF 北向出口）——逐字镜像 aiplatform {@code BackofficeProjectCostResponse}
- * （issue #67）：窗口内该项目的总量 + 平台成本（币种分桶）+ 全未配价标注。
+ * （issue #67）：窗口内该项目的总量 + 平台成本（币种分桶）+ 全未配价标注 + 成本观测切片桶。
  *
  * <p>排序服务端定死成本降序（全未配价项目排后且 allUnpriced=true、同序按 projectId 升序稳定）；
  * 用量驱动：无用量项目不出现在清单（空窗＝空清单）。{@code projectId} 为计量 subject 原值
@@ -31,6 +32,13 @@ public record AiplatformProjectCostResponse(
         Map<String, BigDecimal> cost,
 
         /** 全未配价标注（有用量但无任何已配价分量——true 时成本不完整） */
-        boolean allUnpriced
+        boolean allUnpriced,
+
+        /** 成本观测切片桶（#536：1=获客成本 2=用户费用——按付费状态翻转时点对事件时间戳分桶，
+         * 未翻转项目全量获客成本桶〔该桶 cost 与行 cost 同源相等〕；按用量产生、没用量的桶不出现） */
+        @Schema(description = "行内成本观测切片桶（1=获客成本 2=用户费用——按付费状态翻转时点对事件"
+                + "时间戳分桶，翻转前＝获客成本、翻转后＝用户费用；未翻转项目全量获客成本桶〔该桶 cost"
+                + " 与行 cost 同源相等〕；按用量产生，窗口内没用量的桶不出现、不伪装 0）")
+        List<AiplatformCostOverviewResponse.BucketCost> byBucket
 ) {
 }

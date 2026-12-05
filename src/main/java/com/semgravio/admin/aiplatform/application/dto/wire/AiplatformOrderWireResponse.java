@@ -5,11 +5,11 @@ import java.util.List;
 
 /**
  * aiplatform 订单写路径回执的 wire 镜像——与 aiplatform {@code OrderResponse}（用户面
- * 订单详情同构 DTO，下单/详情/取消/报价/支付共用拼装）字段同构（20 字段，含内嵌改价历史
- * ＋#298 交付物类型字段对＋#335 双版本引用＋#336 范围文本三段），逐字镜像、无增删。
- * 报价/取消/重试归档/范围录入四写操作共用本回执。
+ * 订单详情同构 DTO，下单/详情/取消/报价/支付共用拼装）字段同构（21 字段，含内嵌改价历史
+ * ＋#298 交付物类型字段对＋#335 双版本引用＋#629 confirmedVersionNo＋#336 范围文本三段），
+ * 逐字镜像、无增删。报价/取消/重试归档/范围录入四写操作共用本回执。
  *
- * <p>与 {@link AiplatformOrderDetailWireResponse}（后台详情 27 字段）的差异：无
+ * <p>与 {@link AiplatformOrderDetailWireResponse}（后台详情 30 字段）的差异：无
  * projectName/ownerDisplayName/prdSnapshot/取消归档操作者留痕两肢——回执是 provider 的
  * 用户面 DTO（含 {@code statusName} 中文名）；内嵌价目行为<strong>五字段</strong>
  * {@link PriceEntry}（无操作者留痕，区别于后台详情的七字段价目行）。</p>
@@ -31,9 +31,9 @@ public record AiplatformOrderWireResponse(
         String statusName,
 
         /**
-         * 交付物类型（1=设计 2=系统 3=系统＋设计；#297 下单冻结自项目终点类型，此后不随项目
-         * 变更）。Integer code 直通不建 typed enum（provider 枚举非本应用领域枚举，对齐
-         * tokenKind 先例）——provider 用户面回执同步携带（#298），admin 镜像随行。
+         * 交付物类型（#297 下单冻结；#611 收窄为系统单值——存量 1/3 行已收敛为 2=系统）。
+         * Integer code 直通不建 typed enum（provider 枚举非本应用领域枚举，对齐 tokenKind
+         * 先例）——provider 用户面回执同步携带（#298），admin 镜像随行。
          */
         Integer deliverableType,
 
@@ -41,13 +41,16 @@ public record AiplatformOrderWireResponse(
         String deliverableTypeName,
 
         /**
-         * 下单冻结的已确认 PRD 版本号（provider #335 V37 双版本引用——下单前置＝已确认 PRD
-         * 版本＋Demo 确认版本，双版本随单冻结；遗留单 NULL）。Integer 直通。
+         * 下单冻结的已确认 PRD 版本号（provider #335 V37 双版本引用——#629 起新单不写、遗留单
+         * NULL）。Integer 直通。
          */
         Integer prdVersionNo,
 
-        /** 下单冻结的已确认 Demo 版本号（provider #335；遗留单 NULL） */
+        /** 下单冻结的已确认 Demo 版本号（provider #335；#629 起新单不写、遗留单 NULL） */
         Integer demoVersionNo,
+
+        /** 下单冻结的已确认用户面版本号（provider #629：旧的两套版本引用收敛为一个；遗留单 NULL） */
+        Integer confirmedVersionNo,
 
         /** 当前总价（分；待报价 NULL，改价取最新价目行） */
         Long amount,

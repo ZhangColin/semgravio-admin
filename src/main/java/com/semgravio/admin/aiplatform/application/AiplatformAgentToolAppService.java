@@ -39,12 +39,10 @@ public class AiplatformAgentToolAppService {
     }
 
     /**
-     * 工具面清单读面（透传 aiplatform）——按职能槽位（main=主智能体 / executor=run
-     * 执行体 / subagent=子智能体，与技能槽位同键）列当前挂载工具。三呈现源：平台资产
-     * （骨架=编排链路＋项目事实只读件；增强=联网搜索/网页抓取，enabled 按运营配置生效态
-     * ——false＝在册但退出装配面）、harness 内建编码工具（executor 槽，不可开关；main
-     * 只读面结构性无）、子智能体声明工具面。呈现序 provider 定死（平台资产在前、harness
-     * 内建在后），admin 原样保序透传。
+     * 工具面清单读面（透传 aiplatform）——按职能槽位（main=主智能体 / executor=run 执行体，
+     * 与技能槽位同键；当前实行集只有 main）列当前挂载工具。呈现源：平台资产（骨架=编排
+     * 链路＋项目事实只读件；增强=联网搜索/网页抓取，enabled 按运营配置生效态——false＝在册
+     * 但退出装配面）。呈现序 provider 定死，admin 原样保序透传。
      */
     public List<AiplatformAgentToolSlotResponse> listToolSlots() {
         return aiplatformClient.listAgentTools().stream()

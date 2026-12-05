@@ -180,7 +180,8 @@ public class AiplatformPaymentController {
     @Operation(summary = "付款凭证内容（后台核验看证，二进制直出，无 ApiResponse 信封）——透传 aiplatform",
             description = "凭证文件字节直出——后台核验前看证的唯一触字节口（元数据行上的"
                     + "fileName/contentType 随行进响应头）。响应为二进制文件流（<strong>不走 "
-                    + "ApiResponse JSON 信封</strong>，先例＝源码包/设计资产包端点）：Content-Type"
+                    + "ApiResponse JSON 信封</strong>，先例＝源码包端点——设计资产包端点已随设计线"
+                    + "退役）：Content-Type"
                     + "（真实媒体类型 application/pdf | image/png | image/jpeg）+ Content-Disposition "
                     + "attachment 文件名均取 <strong>provider 原值透传</strong>（不打解析、不重构"
                     + "文件名）；字节全量缓冲内存中转不落盘。凭证不存在（含畸形 id／伴行字节缺行）"
