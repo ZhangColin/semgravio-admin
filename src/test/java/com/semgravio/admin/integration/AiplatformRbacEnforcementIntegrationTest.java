@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -54,6 +55,12 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingRese
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCostOverviewWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCostWindowWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformFlywheelStatsWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformRunDailySummaryWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformRunRecordWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformDistributionWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformErrorSummaryWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSignalsWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformTimeBreakdownWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformConversationEntryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformEdgeModelConfigWireResponse;
@@ -592,6 +599,12 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String KNOWLEDGE_RETRIEVALS_ENDPOINT = "/api/admin/aiplatform/knowledge-retrievals";
     private static final String KNOWLEDGE_HEALTH_ENDPOINT = "/api/admin/aiplatform/knowledge-health";
 
+    // 生成过程统计（issue #147——run-records 六读口同域同只读观测性质共用 run-records:read 一码：
+    // 按项目逐场列表＋daily/errors/time-breakdown/distributions/signals 五聚合口，镜像 aiplatform
+    // #677/#682/#683）
+    private static final String RUN_RECORDS_READ_PERMISSION = "admin:aiplatform:run-records:read";
+    private static final String RUN_RECORDS_BASE_ENDPOINT = "/api/admin/aiplatform/run-records";
+
     private final AdminUserManagementAppService userAppService;
     private final RoleManagementAppService roleAppService;
     private final TestRestTemplate restTemplate;
@@ -639,6 +652,7 @@ class AiplatformRbacEnforcementIntegrationTest {
     private String usernameWithBillingGrantOnly;
     private String usernameWithFlywheelOnly;
     private String usernameWithKnowledgeOnly;
+    private String usernameWithRunRecordsOnly;
 
     // 在 mocked client 调用瞬间抓取 RequestContext——证明 operator 身份抵达出站调用点
     // （供 OpenApiClient 带 X-User-Id/X-User-Name 出站头，issue #66/#69/#70 断言必带）
@@ -750,6 +764,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         usernameWithBillingGrantOnly = "aiplabgon" + suffix;
         usernameWithFlywheelOnly = "aiplaflyo" + suffix;
         usernameWithKnowledgeOnly = "aiplakno" + suffix;
+        usernameWithRunRecordsOnly = "aiplarro" + suffix;
 
         Long readRoleId = roleAppService.create(
                 new CreateRoleCommand("AI平台读权限_" + suffix, "AIPLAREAD_" + suffix,
@@ -764,7 +779,8 @@ class AiplatformRbacEnforcementIntegrationTest {
                         MODEL_PROVIDER_READ_PERMISSION, MODEL_CONFIG_READ_PERMISSION,
                         SEDIMENT_DRAFT_READ_PERMISSION, RESOURCE_READ_PERMISSION,
                         TIME_BAND_RULE_READ_PERMISSION,
-                        FLYWHEEL_READ_PERMISSION, KNOWLEDGE_READ_PERMISSION)));
+                        FLYWHEEL_READ_PERMISSION, KNOWLEDGE_READ_PERMISSION,
+                        RUN_RECORDS_READ_PERMISSION)));
 
         Long userWithReadId = userAppService.create(
                 new CreateAdminUserCommand(usernameWithReadPermission, PASSWORD, "只读运营_" + suffix, null, null, null));
@@ -1245,6 +1261,19 @@ class AiplatformRbacEnforcementIntegrationTest {
         userAppService.assignRoles(knowledgeOnlyUserId,
                 new AssignRolesCommand(List.of(knowledgeOnlyRoleId)));
 
+        // 仅 run-records:read 单读码——钉死六读口共用一码（逐场列表＋五聚合口同码放行）且不越权
+        // 飞轮/知识观测（#147：观测面分域授受）
+        Long runRecordsOnlyRoleId = roleAppService.create(
+                new CreateRoleCommand("AI平台生成统计仅读_" + suffix, "AIPLARRO_" + suffix,
+                        "AI 平台生成过程统计仅读权限", 128, null));
+        roleAppService.assignPermissions(runRecordsOnlyRoleId,
+                new AssignPermissionsCommand(List.of(RUN_RECORDS_READ_PERMISSION)));
+        Long runRecordsOnlyUserId = userAppService.create(
+                new CreateAdminUserCommand(usernameWithRunRecordsOnly, PASSWORD,
+                        "生成统计观测员_" + suffix, null, null, null));
+        userAppService.assignRoles(runRecordsOnlyUserId,
+                new AssignRolesCommand(List.of(runRecordsOnlyRoleId)));
+
         // 200 用例：aiplatform 下游 mock，证明通路接通（不依赖真实 aiplatform 服务）
         when(aiplatformClient.getAccountProfile(eq(EXTERNAL_ID))).thenReturn(
                 new AiplatformAccountProfileWireResponse(
@@ -1634,6 +1663,64 @@ class AiplatformRbacEnforcementIntegrationTest {
         when(aiplatformClient.getVectorHealth())
                 .thenReturn(new AiplatformVectorHealthWireResponse(
                         true, Instant.parse("2026-12-01T03:20:10Z"), 17L));
+        // 生成过程统计六读口 mock（#147）：逐场列表（kind=5 全件含 stats 新键＋#677 前老档 null stats）/
+        // 按日汇总（正常日＋老档 unknown 桶空费用日）/ 错误类别（两类行＋未归类排前文案）/
+        // 耗时结构（四桶＋占比＋命令分布＋交回）/ 分位数（时长对＋两币种）/ 苗头（三信号、todoStuck 分母 0）
+        when(aiplatformClient.listRunRecords(any(Long.class), anyInt(), anyInt()))
+                .thenReturn(new PageResponse<>(List.of(
+                        new AiplatformRunRecordWireResponse(
+                                "6750001", 5, "工作总结",
+                                LocalDateTime.of(2026, 12, 8, 16, 40, 12),
+                                "natural", true,
+                                Map.of("runType", "generate", "platformVersion", "e14b9c02",
+                                        "durationMs", 1146000L, "handbacks", 1L,
+                                        "errorCategories", Map.of("timeout", 2L))),
+                        new AiplatformRunRecordWireResponse(
+                                "6740120", 5, "工作总结",
+                                LocalDateTime.of(2026, 11, 2, 9, 10, 0),
+                                null, null, null)), 2, 1, 20));
+        when(aiplatformClient.getRunDailySummary(any(), any(), any(), any()))
+                .thenReturn(new AiplatformRunDailySummaryWireResponse(
+                        LocalDate.of(2026, 12, 3), LocalDate.of(2026, 12, 9),
+                        List.of(new AiplatformRunDailySummaryWireResponse.DaySummary(
+                                        LocalDate.of(2026, 12, 8), 3L,
+                                        Map.of("natural", 2L, "platform_interrupted", 1L),
+                                        3600000L, Map.of("USD", new BigDecimal("0.012"))),
+                                new AiplatformRunDailySummaryWireResponse.DaySummary(
+                                        LocalDate.of(2026, 12, 7), 1L,
+                                        Map.of("unknown", 1L),
+                                        600000L, Map.of()))));
+        when(aiplatformClient.getRunErrorSummary(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new AiplatformErrorSummaryWireResponse(
+                        LocalDate.of(2026, 12, 3), LocalDate.of(2026, 12, 9),
+                        List.of(new AiplatformErrorSummaryWireResponse.CategoryRow(
+                                        "timeout", 40L, 2, 29L, 4600000L,
+                                        List.of(new AiplatformErrorSummaryWireResponse.ProjectCount(
+                                                3829492007654321L, 30L))),
+                                new AiplatformErrorSummaryWireResponse.CategoryRow(
+                                        "file_not_found", 7L, 1, 7L, 0L,
+                                        List.of(new AiplatformErrorSummaryWireResponse.ProjectCount(
+                                                3829492007654321L, 7L)))),
+                        List.of(new AiplatformErrorSummaryWireResponse.TopReason(
+                                "bash", "command not found", 3L))));
+        when(aiplatformClient.getRunTimeBreakdown(any(), any(), any(), any()))
+                .thenReturn(new AiplatformTimeBreakdownWireResponse(
+                        LocalDate.of(2026, 12, 3), LocalDate.of(2026, 12, 9),
+                        42L, 1500000L, 800000L, 50000L, 15000L, 2365000L,
+                        Map.of("modelMs", 0.634, "commandMs", 0.338),
+                        Map.of("install", 500000L, "build", 200000L), 17L));
+        when(aiplatformClient.getRunDistributions(any(), any(), any(), any()))
+                .thenReturn(new AiplatformDistributionWireResponse(
+                        LocalDate.of(2026, 12, 3), LocalDate.of(2026, 12, 9), 42L,
+                        new AiplatformDistributionWireResponse.Quantile(1146000L, 2750400L),
+                        Map.of("USD", new AiplatformDistributionWireResponse.CostQuantile(
+                                12L, new BigDecimal("0.02"), new BigDecimal("0.03")))));
+        when(aiplatformClient.getRunSignals(any(), any(), any(), any()))
+                .thenReturn(new AiplatformSignalsWireResponse(
+                        LocalDate.of(2026, 12, 3), LocalDate.of(2026, 12, 9),
+                        new AiplatformSignalsWireResponse.SignalRate(7L, 42L, 0.17),
+                        new AiplatformSignalsWireResponse.SignalRate(2L, 42L, 0.05),
+                        new AiplatformSignalsWireResponse.SignalRate(0L, 0L, null)));
         doAnswer(inv -> {
             capture.run();
             return workspaceActionReceiptWire(1, "运行", 1, "运行中", null, null);
@@ -7102,6 +7189,225 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(getWithToken(FLYWHEEL_STATS_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(getWithToken(KNOWLEDGE_RETRIEVALS_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(getWithToken(KNOWLEDGE_HEALTH_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    // ========== 生成过程统计（#147——run-records:read 一码六口共用，镜像 aiplatform #677/#682/#683）
+    // · 权限三态 + 北向出口形状 + 绑定层裁决 ==========
+
+    @Test
+    @DisplayName("非超管且拥有 admin:aiplatform:run-records:read → 逐场列表 200，行七件＋行内 stats 新键镜像 provider")
+    void given_nonSuperAdminWithRunRecordsRead_when_projectRuns_then_200AndShapeMirrorsProvider() throws Exception {
+        String token = login(usernameWithReadPermission);
+
+        ResponseEntity<String> response = getWithToken(
+                RUN_RECORDS_BASE_ENDPOINT + "/projects/" + PROJECT_ID + "?page=1&size=20", token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode page = objectMapper.readTree(response.getBody()).path("data");
+        // cartisan PageResponse：total Long——JSON string（cartisan-web 全局 Long→ToStringSerializer）
+        // ＋分页回显 provider 回报值
+        assertThat(page.path("total").isTextual()).isTrue();
+        assertThat(page.path("total").asText()).isEqualTo("2");
+        assertThat(page.path("page").asInt()).isEqualTo(1);
+        assertThat(page.path("size").asInt()).isEqualTo(20);
+        // 首行 kind=5 工作总结：行七件——stats 原样透出（含 #683 runType/platformVersion 与
+        // #682 errorCategories 新键）、continued true（选了「继续做完」）
+        JsonNode closingRow = page.path("items").get(0);
+        assertThat(closingRow.path("runId").asText()).isEqualTo("6750001");
+        assertThat(closingRow.path("kind").asInt()).isEqualTo(5);
+        assertThat(closingRow.path("kindName").asText()).isEqualTo("工作总结");
+        assertThat(closingRow.path("createdAt").asText()).isEqualTo("2026-12-08T16:40:12");
+        assertThat(closingRow.path("ending").asText()).isEqualTo("natural");
+        assertThat(closingRow.path("continued").asBoolean()).isTrue();
+        assertThat(closingRow.path("stats").path("runType").asText()).isEqualTo("generate");
+        assertThat(closingRow.path("stats").path("platformVersion").asText()).isEqualTo("e14b9c02");
+        assertThat(closingRow.path("stats").path("errorCategories").path("timeout").asLong()).isEqualTo(2L);
+        // 次行 #677 之前的老档：stats null、ending null、continued null——不伪装
+        JsonNode legacyRow = page.path("items").get(1);
+        assertThat(legacyRow.path("stats").isNull()).isTrue();
+        assertThat(legacyRow.path("ending").isNull()).isTrue();
+        assertThat(legacyRow.path("continued").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("非超管且有码 → daily/errors 两聚合口 200，日汇总五件＋类别行五项＋未归类排前镜像 provider")
+    void given_nonSuperAdminWithRunRecordsRead_when_dailyAndErrors_then_200AndShapeMirrorsProvider() throws Exception {
+        String token = login(usernameWithReadPermission);
+
+        // 按日汇总：场数/结束方式分桶/总用时/总费用（币种分桶）；老档 ending 缺席归 unknown 桶
+        ResponseEntity<String> daily = getWithToken(
+                RUN_RECORDS_BASE_ENDPOINT + "/daily?from=2026-12-03&to=2026-12-09", token);
+        assertThat(daily.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode dailyData = objectMapper.readTree(daily.getBody()).path("data");
+        assertThat(dailyData.path("from").asText()).isEqualTo("2026-12-03");
+        assertThat(dailyData.path("to").asText()).isEqualTo("2026-12-09");
+        JsonNode firstDay = dailyData.path("days").get(0);
+        assertThat(firstDay.path("runs").asText()).isEqualTo("3");
+        assertThat(firstDay.path("byEnding").path("natural").asText()).isEqualTo("2");
+        assertThat(firstDay.path("durationMs").asText()).isEqualTo("3600000");
+        assertThat(firstDay.path("cost").path("USD").asDouble()).isEqualTo(0.012);
+        JsonNode secondDay = dailyData.path("days").get(1);
+        assertThat(secondDay.path("byEnding").path("unknown").asText()).isEqualTo("1");
+        assertThat(secondDay.path("cost").isEmpty()).isTrue();
+
+        // 错误类别聚合：行＝类别码（五项指标＋按项目分布）＋未归类排前文案
+        ResponseEntity<String> errors = getWithToken(
+                RUN_RECORDS_BASE_ENDPOINT + "/errors?runKind=8", token);
+        assertThat(errors.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode errorData = objectMapper.readTree(errors.getBody()).path("data");
+        JsonNode timeoutRow = errorData.path("rows").get(0);
+        assertThat(timeoutRow.path("category").asText()).isEqualTo("timeout");
+        assertThat(timeoutRow.path("count").asText()).isEqualTo("40");
+        assertThat(timeoutRow.path("projects").asInt()).isEqualTo(2);
+        assertThat(timeoutRow.path("recovered").asText()).isEqualTo("29");
+        assertThat(timeoutRow.path("wastedMsApprox").asText()).isEqualTo("4600000");
+        assertThat(timeoutRow.path("byProject").get(0).path("projectId").asLong())
+                .isEqualTo(3829492007654321L);
+        JsonNode topReason = errorData.path("unclassifiedTopReasons").get(0);
+        assertThat(topReason.path("tool").asText()).isEqualTo("bash");
+        assertThat(topReason.path("reason").asText()).isEqualTo("command not found");
+    }
+
+    @Test
+    @DisplayName("非超管且有码 → time-breakdown/distributions/signals 三口 200，四桶＋分位对＋三信号镜像 provider")
+    void given_nonSuperAdminWithRunRecordsRead_when_breakdownDistSignals_then_200AndShapeMirrorsProvider()
+            throws Exception {
+        String token = login(usernameWithReadPermission);
+
+        // 耗时结构：四桶合计＋占比＋命令分布＋交回次数（long 均 JSON string）
+        ResponseEntity<String> breakdown = getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/time-breakdown", token);
+        assertThat(breakdown.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode tb = objectMapper.readTree(breakdown.getBody()).path("data");
+        assertThat(tb.path("runs").asText()).isEqualTo("42");
+        assertThat(tb.path("modelMs").asText()).isEqualTo("1500000");
+        assertThat(tb.path("totalMs").asText()).isEqualTo("2365000");
+        assertThat(tb.path("proportions").path("modelMs").asDouble()).isEqualTo(0.634);
+        assertThat(tb.path("commandByAction").path("install").asText()).isEqualTo("500000");
+        assertThat(tb.path("handbacks").asText()).isEqualTo("17");
+
+        // 分位数：时长分位对（medianMs/p90Ms）＋费用按币种各算（runs/median/p90）
+        ResponseEntity<String> dist = getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/distributions", token);
+        assertThat(dist.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode dq = objectMapper.readTree(dist.getBody()).path("data");
+        assertThat(dq.path("durationMs").path("medianMs").asText()).isEqualTo("1146000");
+        assertThat(dq.path("durationMs").path("p90Ms").asText()).isEqualTo("2750400");
+        assertThat(dq.path("cost").path("USD").path("runs").asText()).isEqualTo("12");
+        assertThat(dq.path("cost").path("USD").path("median").asDouble()).isEqualTo(0.02);
+
+        // 苗头：三信号 triggered/runs/rate——todoStuck 分母 0＝rate null 不伪装 0
+        ResponseEntity<String> signals = getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/signals", token);
+        assertThat(signals.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode sg = objectMapper.readTree(signals.getBody()).path("data");
+        assertThat(sg.path("repeatReminders").path("triggered").asText()).isEqualTo("7");
+        assertThat(sg.path("repeatReminders").path("rate").asDouble()).isEqualTo(0.17);
+        assertThat(sg.path("todoStuck").path("rate").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("聚合过滤全缺省 → 200（缺省＝近 7 天，窗口解析归 provider）；非 yyyy-MM-dd from / 非整数 page / 非数值 projectId → 404（绑定层裁决）")
+    void given_optionalFilters_when_runRecordsAggregates_then_defaultsPassAndBindingLayerRejects() {
+        String token = login(usernameWithReadPermission);
+
+        // 六口过滤均可缺省——不带参数照常 200（缺省窗口解析归 provider）
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/daily", token)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/errors", token)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        // 非日期 from（banana/2026-13-99）→ 404（框架 handleTypeMismatch → NOT_FOUND 既定口径，不到
+        // provider）。注：斜杠形「2026/12/03」经 Spring Boot WebConversionService 宽融解析为
+        // LocalDate 照常 200——admin 与 provider 同栈同行为（忠实镜像，不额外收紧；banana/
+        // 不可能日期/点形/纯数字均 404 不变）
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/daily?from=banana", token)
+                .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/daily?from=2026-13-99", token)
+                .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        // 非整数 page → 404（逐场列表分页绑定层）
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/projects/" + PROJECT_ID + "?page=abc", token)
+                .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        // 非数值 projectId 路径段 → 404（类型不匹配）
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/projects/not-a-number", token)
+                .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        // 非整数 runKind → 404（errors 过滤参数绑定层）
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/errors?runKind=abc", token)
+                .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("非超管且缺少权限 → run-records 六端点 403（独立权限码 run-records:read）")
+    void given_nonSuperAdminWithoutPermission_when_runRecordsEndpoints_then_403() {
+        String token = login(usernameWithoutPermission);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/projects/" + PROJECT_ID, token)
+                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/daily", token)
+                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/errors", token)
+                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/time-breakdown", token)
+                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/distributions", token)
+                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/signals", token)
+                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("未登录访问 run-records 六端点返回 401")
+    void given_unauthenticated_when_runRecordsEndpoints_then_401() {
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/projects/" + PROJECT_ID, null)
+                .getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/daily", null)
+                .getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/signals", null)
+                .getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    @DisplayName("仅 run-records:read → 六口同码放行、飞轮/知识观测 403；仅 knowledge:read → run-records 403（读码互不串）")
+    void given_singleDomainReadCodes_when_runRecordsCrossDomainAccess_then_noCodeBleed() {
+        // 仅生成统计读码：六读口同码放行（共用一码——同域同观测性质）、飞轮/知识观测 403
+        String runRecordsToken = login(usernameWithRunRecordsOnly);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/projects/" + PROJECT_ID, runRecordsToken)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/daily", runRecordsToken)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/errors", runRecordsToken)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/time-breakdown", runRecordsToken)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/distributions", runRecordsToken)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/signals", runRecordsToken)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(FLYWHEEL_STATS_ENDPOINT, runRecordsToken).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(KNOWLEDGE_RETRIEVALS_ENDPOINT, runRecordsToken).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+
+        // 仅知识读码：run-records 六口 403（观测面分域授受）
+        String knowledgeToken = login(usernameWithKnowledgeOnly);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/daily", knowledgeToken)
+                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("超管（SUPER_ADMIN 角色、未授予 run-records:read）→ 六读口 200（框架 bypass 放行）")
+    void given_superAdminWithoutRunRecordsCode_when_sixReads_then_200ByBypass() {
+        // 超管自包含种子（#144/#145 同款）：不授予任何权限，完全依赖框架
+        // AuthorizationBypassResolver 放行——票面验收点名三态「无码 403/有码放行/超管 bypass」
+        String token = loginFreshSuperAdmin("aiplarrosa");
+
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/projects/" + PROJECT_ID, token)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/daily", token)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/errors", token)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/time-breakdown", token)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/distributions", token)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/signals", token)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
     // ========== 错误信封透传（忠实透传，不做映射） ==========

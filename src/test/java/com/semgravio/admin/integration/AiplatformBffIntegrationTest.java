@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.net.http.HttpHeaders;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,6 +32,7 @@ import com.semgravio.admin.aiplatform.application.AiplatformContractAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformCostAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformFlywheelAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformKnowledgeAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformRunRecordAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformMaterialAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformModelProviderAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformModelConfigAppService;
@@ -84,6 +86,12 @@ import com.semgravio.admin.aiplatform.application.dto.response.AiplatformContrac
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformCostOverviewResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformFlywheelStatsResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformKnowledgeRetrievalResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformDistributionResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformErrorSummaryResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformRunDailySummaryResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformRunRecordResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformSignalsResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformTimeBreakdownResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformMaterialDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformMaterialSummaryResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformOrderResponse;
@@ -116,6 +124,12 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformEdgeModelUp
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformFlywheelStatsWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalListWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformRunDailySummaryWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformRunRecordWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformDistributionWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformErrorSummaryWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSignalsWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformTimeBreakdownWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialListWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialSummaryWireResponse;
@@ -267,6 +281,9 @@ class AiplatformBffIntegrationTest {
 
     @Autowired
     private AiplatformKnowledgeAppService knowledgeAppService;
+
+    @Autowired
+    private AiplatformRunRecordAppService runRecordAppService;
 
     @MockBean
     private AiplatformClient aiplatformClient;
@@ -3143,6 +3160,166 @@ class AiplatformBffIntegrationTest {
 
         assertThatThrownBy(() -> knowledgeAppService.listRetrievals(
                 new AiplatformKnowledgeRetrievalQuery(null, null, null), 1, 20))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(400);
+                    assertThat(upstream.envelopeCode()).isEqualTo(400);
+                    assertThat(upstream.getMessage()).isEqualTo("Parameter validation failed");
+                });
+    }
+
+    // ========== 生成过程统计 · 逐场列表分页透传 + 行映射（#147）==========
+
+    @Test
+    void given_pageAndSize_when_projectRuns_then_rowsMappedAndPageEchoed() {
+        when(aiplatformClient.listRunRecords(3829492007654321L, 1, 20)).thenReturn(
+                new PageResponse<>(List.of(
+                        new AiplatformRunRecordWireResponse(
+                                "6750001", 5, "工作总结",
+                                LocalDateTime.of(2026, 12, 8, 16, 40, 12),
+                                "natural", true,
+                                Map.of("runType", "generate", "platformVersion", "e14b9c02")),
+                        // #677 之前的老档：stats/ending/continued null 如实照传（不伪装）
+                        new AiplatformRunRecordWireResponse(
+                                "6740120", 5, "工作总结",
+                                LocalDateTime.of(2026, 11, 2, 9, 10, 0),
+                                null, null, null)),
+                        2L, 1, 20));
+
+        PageResponse<AiplatformRunRecordResponse> page =
+                runRecordAppService.projectRuns(3829492007654321L, 1, 20);
+
+        // 出站：projectId/page/size 直传零换算（1-based）；回显 provider 回报值
+        verify(aiplatformClient).listRunRecords(3829492007654321L, 1, 20);
+        assertThat(page.total()).isEqualTo(2L);
+        assertThat(page.page()).isEqualTo(1);
+        assertThat(page.size()).isEqualTo(20);
+
+        // 首行七件逐字段——stats Map 原样透出（含 #683 runType/platformVersion 新键）
+        var closingRow = page.items().get(0);
+        assertThat(closingRow.runId()).isEqualTo("6750001");
+        assertThat(closingRow.kind()).isEqualTo(5);
+        assertThat(closingRow.kindName()).isEqualTo("工作总结");
+        assertThat(closingRow.createdAt()).isEqualTo(LocalDateTime.of(2026, 12, 8, 16, 40, 12));
+        assertThat(closingRow.ending()).isEqualTo("natural");
+        assertThat(closingRow.continued()).isTrue();
+        assertThat(closingRow.stats())
+                .containsEntry("runType", "generate")
+                .containsEntry("platformVersion", "e14b9c02");
+
+        // 次行老档：null 三肢如实照传
+        var legacyRow = page.items().get(1);
+        assertThat(legacyRow.stats()).isNull();
+        assertThat(legacyRow.ending()).isNull();
+        assertThat(legacyRow.continued()).isNull();
+    }
+
+    // ========== 生成过程统计 · daily/errors 过滤映射 + 行映射（#147）==========
+
+    @Test
+    void given_filters_when_dailyAndErrors_then_wireFiltersMappedAndRowsMapped() {
+        LocalDate from = LocalDate.of(2026, 12, 3);
+        LocalDate to = LocalDate.of(2026, 12, 9);
+        when(aiplatformClient.getRunDailySummary(from, to, "fix", null)).thenReturn(
+                new AiplatformRunDailySummaryWireResponse(
+                        from, to,
+                        List.of(new AiplatformRunDailySummaryWireResponse.DaySummary(
+                                LocalDate.of(2026, 12, 8), 3L,
+                                Map.of("natural", 2L, "platform_interrupted", 1L),
+                                3600000L, Map.of("USD", new BigDecimal("0.012"))))));
+        when(aiplatformClient.getRunErrorSummary(from, to, 3829492007654321L, 8, "generate", null))
+                .thenReturn(new AiplatformErrorSummaryWireResponse(
+                        from, to,
+                        List.of(new AiplatformErrorSummaryWireResponse.CategoryRow(
+                                "timeout", 40L, 2, 29L, 4600000L,
+                                List.of(new AiplatformErrorSummaryWireResponse.ProjectCount(
+                                        3829492007654321L, 30L)))),
+                        List.of(new AiplatformErrorSummaryWireResponse.TopReason(
+                                "bash", "command not found", 3L))));
+
+        AiplatformRunDailySummaryResponse daily =
+                runRecordAppService.dailySummary(from, to, "fix", null);
+        AiplatformErrorSummaryResponse errors = runRecordAppService.errorSummary(
+                from, to, 3829492007654321L, 8, "generate", null);
+
+        // 出站：过滤肢逐字段（LocalDate 原值＋runType/version/projectId/runKind）；回执窗口回显
+        verify(aiplatformClient).getRunDailySummary(from, to, "fix", null);
+        verify(aiplatformClient).getRunErrorSummary(from, to, 3829492007654321L, 8, "generate", null);
+        assertThat(daily.from()).isEqualTo(from);
+        assertThat(daily.to()).isEqualTo(to);
+
+        // 日汇总行五件：runs/byEnding/durationMs/cost（BigDecimal 原值）
+        var day = daily.days().get(0);
+        assertThat(day.runs()).isEqualTo(3L);
+        assertThat(day.byEnding()).containsEntry("natural", 2L);
+        assertThat(day.durationMs()).isEqualTo(3600000L);
+        assertThat(day.cost().get("USD")).isEqualByComparingTo("0.012");
+
+        // 类别行五项＋byProject＋未归类排前
+        var row = errors.rows().get(0);
+        assertThat(row.category()).isEqualTo("timeout");
+        assertThat(row.count()).isEqualTo(40L);
+        assertThat(row.projects()).isEqualTo(2);
+        assertThat(row.recovered()).isEqualTo(29L);
+        assertThat(row.wastedMsApprox()).isEqualTo(4600000L);
+        assertThat(row.byProject().get(0).count()).isEqualTo(30L);
+        assertThat(errors.unclassifiedTopReasons().get(0).reason()).isEqualTo("command not found");
+    }
+
+    // ========== 生成过程统计 · time-breakdown/distributions/signals 映射（#147）==========
+
+    @Test
+    void given_aggregateWire_when_breakdownDistSignals_then_mappedIncludingNullFaces() {
+        when(aiplatformClient.getRunTimeBreakdown(any(), any(), any(), any())).thenReturn(
+                new AiplatformTimeBreakdownWireResponse(
+                        LocalDate.of(2026, 12, 3), LocalDate.of(2026, 12, 9),
+                        42L, 1500000L, 800000L, 50000L, 15000L, 2365000L,
+                        Map.of("modelMs", 0.634), Map.of("install", 500000L), 17L));
+        when(aiplatformClient.getRunDistributions(any(), any(), any(), any())).thenReturn(
+                new AiplatformDistributionWireResponse(
+                        LocalDate.of(2026, 12, 3), LocalDate.of(2026, 12, 9), 0L,
+                        null, Map.of()));
+        when(aiplatformClient.getRunSignals(any(), any(), any(), any())).thenReturn(
+                new AiplatformSignalsWireResponse(
+                        LocalDate.of(2026, 12, 3), LocalDate.of(2026, 12, 9),
+                        new AiplatformSignalsWireResponse.SignalRate(7L, 42L, 0.17),
+                        null,
+                        new AiplatformSignalsWireResponse.SignalRate(0L, 0L, null)));
+
+        AiplatformTimeBreakdownResponse breakdown =
+                runRecordAppService.timeBreakdown(null, null, null, null);
+        AiplatformDistributionResponse distribution =
+                runRecordAppService.distributions(null, null, null, null);
+        AiplatformSignalsResponse signals = runRecordAppService.signals(null, null, null, null);
+
+        // 耗时结构：四桶＋合计＋占比＋命令分布＋交回
+        assertThat(breakdown.modelMs()).isEqualTo(1500000L);
+        assertThat(breakdown.totalMs()).isEqualTo(2365000L);
+        assertThat(breakdown.proportions()).containsEntry("modelMs", 0.634);
+        assertThat(breakdown.commandByAction()).containsEntry("install", 500000L);
+        assertThat(breakdown.handbacks()).isEqualTo(17L);
+
+        // 分位空窗：runs 0＋时长分位 null＋费用空对象——null 面如实透传（不伪装）
+        assertThat(distribution.runs()).isZero();
+        assertThat(distribution.durationMs()).isNull();
+        assertThat(distribution.cost()).isEmpty();
+
+        // 苗头：errorStreak 信号整肢 null 照传；todoStuck 分母 0＝rate null
+        assertThat(signals.repeatReminders().rate()).isEqualTo(0.17);
+        assertThat(signals.errorStreak()).isNull();
+        assertThat(signals.todoStuck().rate()).isNull();
+    }
+
+    // ========== 生成过程统计域错误 · 透传不映射 ==========
+
+    @Test
+    void given_badRequestFromDownstream_when_dailySummary_then_propagateWithoutMapping() {
+        when(aiplatformClient.getRunDailySummary(any(), any(), any(), any())).thenThrow(
+                AiplatformUpstreamException.from(new OpenApiClientException(400,
+                        "{\"code\":400,\"message\":\"Parameter validation failed\",\"data\":null}")));
+
+        assertThatThrownBy(() -> runRecordAppService.dailySummary(null, null, null, null))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
                     var upstream = (AiplatformUpstreamException) e;

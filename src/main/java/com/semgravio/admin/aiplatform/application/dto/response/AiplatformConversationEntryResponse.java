@@ -78,12 +78,12 @@ public record AiplatformConversationEntryResponse(
                         + "\"version\":\"a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2\"}")
         Map<String, Object> closing,
 
-        /** 用户发言随带的圈注附件 JSON 数组（无附件为 null/空） */
-        @Schema(description = "圈注附件数组（kind=1 user 可携带，其余 kind 为 null，#97）："
+        /** 用户发言随带的圈选附件 JSON 数组（无附件为 null/空） */
+        @Schema(description = "圈选附件数组（kind=1 user 可携带，其余 kind 为 null，#97）："
                 + "元素＝{attachmentType:\"annotation\", annotation:{kind, anchor:{selector?,"
                 + "text?,region?{x,y,width,height}}, note?}}——结构化定位＋标注类型"
                 + "（kind=select 点选锚定 / circle 拖框圈区域 / comment 历史兼容），"
-                + "据此重建圈注 chip（非截图）",
+                + "据此重建圈选 chip（非截图）",
                 example = "[{\"attachmentType\":\"annotation\",\"annotation\":{\"kind\":\"select\","
                         + "\"anchor\":{\"selector\":\"#login-btn\",\"text\":\"登录\"}}}]")
         List<Map<String, Object>> attachments,

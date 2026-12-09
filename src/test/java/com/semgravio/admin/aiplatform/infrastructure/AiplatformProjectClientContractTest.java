@@ -169,7 +169,7 @@ class AiplatformProjectClientContractTest {
 
     /**
      * aiplatform GET /api/backoffice/projects/{id}/conversation 的真实成功响应形状（data 裸 List）：
-     * 用户发言（带圈注附件）/问答卡（挂起待答，携 questionOrdinal）/收尾卡（run-finish 载荷）/报价卡
+     * 用户发言（带圈选附件）/问答卡（挂起待答，携 questionOrdinal）/收尾卡（run-finish 载荷）/报价卡
      * （quote 载荷，provider #203 报价感知后新增肢）/失败留账（failure 载荷，provider #418 失败片
      * 落库面——#146 终检补镜）五条，id 升序＝对话序。kindName 随行——
      * aiplatform#186 已落（f01d984），BFF 透传 provider 值。
@@ -691,7 +691,7 @@ class AiplatformProjectClientContractTest {
         assertThat(entries).hasSize(5);
 
         // 用户发言（kind=1）：kindName 中文名随行（aiplatform#186 已落——provider 出口提供，BFF 透传）；
-        // id 为 Long（provider Long→JSON string 出口、反序列化回 Long）；圈注附件数组原样；
+        // id 为 Long（provider Long→JSON string 出口、反序列化回 Long）；圈选附件数组原样；
         // questionOrdinal 非 kind=3 恒 null（provider 出口显式 null 照透——#140）
         var user = entries.get(0);
         assertThat(user.id()).isEqualTo(90001L);

@@ -131,7 +131,7 @@ public class AiplatformProjectController {
                     + "（answered=false 即挂起待答），同条携 questionOrdinal「第 N 问」序号"
                     + "（#140：kind=3 携带、其余 kind 为 null——provider 读口按对话史重算服务端单源，"
                     + "前端仅试用访谈期渲染序号徽标）；closing＝run-finish 收口扩载同载荷（收尾卡内容"
-                    + "只在本端点——版本详情的 closing 载荷位恒为 null）；attachments＝圈注附件数组；"
+                    + "只在本端点——版本详情的 closing 载荷位恒为 null）；attachments＝圈选附件数组；"
                     + "quote＝报价卡载荷——载荷 JSON 原样"
                     + "透传。sessionSource/sessionSourceName 会话来源对随设计线退役<strong>已删</strong>"
                     + "（#140 镜像 aiplatform #611）。归档项目照读（对话区只读终态）。"
