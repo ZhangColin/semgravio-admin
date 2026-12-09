@@ -52,7 +52,7 @@ public record AiplatformConversationEntryWireResponse(
         /** 收尾卡载荷原样（run-finish 收口扩载，#88 同载荷；非收尾卡为 null） */
         Map<String, Object> closing,
 
-        /** 用户发言随带的圈注附件 JSON 数组（#97 圈注 B 档；无附件为 null/空） */
+        /** 用户发言随带的圈选附件 JSON 数组（#97 圈选 B 档；无附件为 null/空） */
         List<Map<String, Object>> attachments,
 
         /** 报价卡载荷原样（仅事件＋订单引用，不含金额——视镜语义 ADR-0017；非报价卡为 null） */

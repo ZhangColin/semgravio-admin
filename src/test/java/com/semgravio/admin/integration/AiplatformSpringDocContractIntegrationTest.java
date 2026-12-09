@@ -165,6 +165,17 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *       快照两肢与 vendor 新旧值、更新命令体缺省肢语义、创建命令体 enabled 缺省 true 装箱与
  *       对照结构（RemoteModelEntry/StaleConfig 嵌套行）同步自描述，字段名与声明序逐字段对齐
  *       provider swagger。</li>
+ *   <li>生成过程统计六读端点 @Operation 描述镜像（issue #147——镜像 aiplatform #677/#682/#683
+ *       run-records 面）：按项目逐场列表（行内 stats 原样含 runType/platformVersion/
+ *       errorCategories 新键、#677 前老档 null 不伪装、查无＝空清单 200）、按日汇总（老档
+ *       unknown 桶、无场次日期不出现、runType/version 筛选）、错误类别聚合（九类机制码、
+ *       白烧时间近似、未归类排前前 10、runKind 记录种类）、耗时结构（四桶＋占比＋命令动作
+ *       分布、totalMs 非墙钟之和）、时长与费用分位数（最近秩法不取平均、费用按币种各算、
+ *       首建/迭代分开看）、失控苗头触发率（三信号定义、分母 0＝null 不伪装 0）的 summary＋
+ *       description 逐字镜像 provider；北向十三 schema（逐场行 7／日汇总 3＋DaySummary 5／
+ *       错误 3＋CategoryRow 6＋ProjectCount 2＋TopReason 3／耗时 11／分位 3＋Quantile 2＋
+ *       CostQuantile 3／苗头 3＋SignalRate 3 件）字段名、声明序与 JSON 类型逐字对齐 provider
+ *       swagger。</li>
  * </ul>
  *
  * <p>载具照 {@link AiplatformNorthboundSmokeIntegrationTest} 先例（RANDOM_PORT 真实 MVC
@@ -2971,6 +2982,142 @@ class AiplatformSpringDocContractIntegrationTest {
         // 示例为实值（非占位）
         assertThat(exampleText(property("ProjectRow", "modificationRounds"))).isEqualTo("3");
         assertThat(exampleText(property("HitItem", "kind"))).isEqualTo("CASE");
+    }
+
+    @Test
+    @DisplayName("swagger 契约：生成过程统计六读端点（#147）描述自描述（窗口闭区间缺省近 7 天/老档不进不伪装/分位不取平均/苗头分母 0 null/首建迭代分开）＋十三 schema 字段名与声明序逐字对齐 provider（逐场行 7/日汇总 3+5/错误行 3+6+2+3/耗时 11/分位 3+2+3/苗头 3+3 件）")
+    void given_runRecordsEndpoints_when_readOperationsAndSchemas_then_descriptionsAndSchemasMirrorProvider() throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+        String base = "/api/admin/aiplatform/run-records";
+
+        // 按项目逐场列表：行内 stats 原样（含 #682/#683 新键）＋老档 null 不伪装＋查无＝空清单 200
+        JsonNode projectRuns = paths.path(base + "/projects/{projectId}").path("get");
+        assertThat(projectRuns.isMissingNode()).as("api-docs 应含按项目逐场列表端点").isFalse();
+        assertThat(projectRuns.path("summary").asText(""))
+                .contains("按项目列出每场记录").contains("透传 aiplatform");
+        assertThat(projectRuns.path("description").asText(""))
+                .contains("stats.runType")
+                .contains("stats.platformVersion")
+                .contains("stats.errorCategories")
+                .contains("老档无 stats 为 null，不伪装")
+                .contains("空清单 200");
+        assertThat(paths.path(base + "/projects/{projectId}").fieldNames()).toIterable()
+                .as("逐场列表路径的 HTTP 方法").containsExactly("get");
+        List<String> projectRunsParams = new ArrayList<>();
+        projectRuns.path("parameters").forEach(p -> projectRunsParams.add(p.path("name").asText()));
+        assertThat(projectRunsParams).containsExactlyInAnyOrder("projectId", "page", "size");
+
+        // 按日汇总：老档 unknown 桶＋无场次日期不出现＋runType/version 筛选
+        JsonNode daily = paths.path(base + "/daily").path("get");
+        assertThat(daily.isMissingNode()).as("api-docs 应含按日汇总端点").isFalse();
+        assertThat(daily.path("description").asText(""))
+                .contains("unknown 桶")
+                .contains("无场次的日期不出现")
+                .contains("不携该键的场只在未筛选时进汇总");
+        assertThat(paths.path(base + "/daily").fieldNames()).toIterable()
+                .as("按日汇总路径的 HTTP 方法").containsExactly("get");
+        List<String> dailyParams = new ArrayList<>();
+        daily.path("parameters").forEach(p -> dailyParams.add(p.path("name").asText()));
+        assertThat(dailyParams).containsExactlyInAnyOrder("from", "to", "runType", "version");
+
+        // 错误类别：九类码清单＋白烧时间近似口径＋对比两窗对齐＋runKind 记录种类
+        JsonNode errors = paths.path(base + "/errors").path("get");
+        assertThat(errors.isMissingNode()).as("api-docs 应含错误类别聚合端点").isFalse();
+        assertThat(errors.path("description").asText(""))
+                .contains("guard_rejected")
+                .contains("白烧时间近似")
+                .contains("runKind")
+                .contains("不归 unclassified 不伪装");
+        assertThat(paths.path(base + "/errors").fieldNames()).toIterable()
+                .as("错误类别路径的 HTTP 方法").containsExactly("get");
+        List<String> errorsParams = new ArrayList<>();
+        errors.path("parameters").forEach(p -> errorsParams.add(p.path("name").asText()));
+        assertThat(errorsParams)
+                .containsExactlyInAnyOrder("from", "to", "projectId", "runKind", "runType", "version");
+
+        // 耗时结构：四桶＋totalMs 非墙钟之和＋命令动作分布＋老档不进
+        JsonNode breakdown = paths.path(base + "/time-breakdown").path("get");
+        assertThat(breakdown.isMissingNode()).as("api-docs 应含耗时结构聚合端点").isFalse();
+        assertThat(breakdown.path("description").asText(""))
+                .contains("非各场墙钟之和")
+                .contains("install/build/typecheck")
+                .contains("老档不进");
+        assertThat(paths.path(base + "/time-breakdown").fieldNames()).toIterable()
+                .as("耗时结构路径的 HTTP 方法").containsExactly("get");
+
+        // 分位数：最近秩法不取平均＋费用按币种各算＋首建/迭代分开看
+        JsonNode dist = paths.path(base + "/distributions").path("get");
+        assertThat(dist.isMissingNode()).as("api-docs 应含时长与费用分位端点").isFalse();
+        assertThat(dist.path("summary").asText(""))
+                .contains("最近秩法").contains("不取平均");
+        assertThat(dist.path("description").asText(""))
+                .contains("最近秩法")
+                .contains("均值会骗人")
+                .contains("原值直读不折算")
+                .contains("首建与迭代基准完全不同");
+        assertThat(paths.path(base + "/distributions").fieldNames()).toIterable()
+                .as("分位数路径的 HTTP 方法").containsExactly("get");
+
+        // 苗头：三信号定义＋分母 0＝null 不伪装 0
+        JsonNode signals = paths.path(base + "/signals").path("get");
+        assertThat(signals.isMissingNode()).as("api-docs 应含失控苗头触发率端点").isFalse();
+        assertThat(signals.path("description").asText(""))
+                .contains("重复提醒")
+                .contains("最长连续出错＞3")
+                .contains("超 30 分钟")
+                .contains("分母 0＝null，不伪装 0");
+        assertThat(paths.path(base + "/signals").fieldNames()).toIterable()
+                .as("苗头路径的 HTTP 方法").containsExactly("get");
+
+        // 十三 schema 字段名与声明序逐字对齐 provider swagger（嵌套 record springdoc 平铺命名）
+        assertPropertyOrder("AiplatformRunRecordResponse",
+                "runId", "kind", "kindName", "createdAt", "ending", "continued", "stats");
+        assertPropertyOrder("AiplatformRunDailySummaryResponse", "from", "to", "days");
+        assertPropertyOrder("DaySummary", "date", "runs", "byEnding", "durationMs", "cost");
+        assertPropertyOrder("AiplatformErrorSummaryResponse", "from", "to", "rows", "unclassifiedTopReasons");
+        assertPropertyOrder("CategoryRow", "category", "count", "projects", "recovered",
+                "wastedMsApprox", "byProject");
+        assertPropertyOrder("ProjectCount", "projectId", "count");
+        assertPropertyOrder("TopReason", "tool", "reason", "count");
+        assertPropertyOrder("AiplatformTimeBreakdownResponse",
+                "from", "to", "runs", "modelMs", "commandMs", "toolMs", "platformMs", "totalMs",
+                "proportions", "commandByAction", "handbacks");
+        assertPropertyOrder("AiplatformDistributionResponse", "from", "to", "runs", "durationMs", "cost");
+        assertPropertyOrder("Quantile", "medianMs", "p90Ms");
+        assertPropertyOrder("CostQuantile", "runs", "median", "p90");
+        assertPropertyOrder("AiplatformSignalsResponse", "from", "to",
+                "repeatReminders", "errorStreak", "todoStuck");
+        assertPropertyOrder("SignalRate", "triggered", "runs", "rate");
+
+        // JSON 类型照 provider swagger：long→integer int64、int→int32、LocalDate→string date、
+        // LocalDateTime→string date-time、Double→number double、BigDecimal→number（任意精度）
+        assertPropertyType("AiplatformRunRecordResponse", "kind", "integer", "int32");
+        assertPropertyType("AiplatformRunRecordResponse", "createdAt", "string", "date-time");
+        assertPropertyType("AiplatformRunRecordResponse", "stats", "object", "");
+        assertPropertyType("AiplatformRunDailySummaryResponse", "from", "string", "date");
+        assertPropertyType("DaySummary", "runs", "integer", "int64");
+        assertPropertyType("DaySummary", "cost", "object", "");
+        assertPropertyType("CategoryRow", "projects", "integer", "int32");
+        assertPropertyType("CategoryRow", "count", "integer", "int64");
+        assertPropertyType("AiplatformTimeBreakdownResponse", "modelMs", "integer", "int64");
+        assertPropertyType("AiplatformTimeBreakdownResponse", "proportions", "object", "");
+        assertPropertyType("Quantile", "medianMs", "integer", "int64");
+        assertPropertyType("CostQuantile", "median", "number", "");
+        assertPropertyType("SignalRate", "rate", "number", "double");
+
+        // 字段自描述：五新键口径／白烧近似／恢复归属／版本戳互查／continued 位
+        assertThat(property("AiplatformRunRecordResponse", "stats").path("description").asText(""))
+                .contains("runType").contains("platformVersion").contains("errorCategories");
+        assertThat(property("AiplatformRunRecordResponse", "continued").path("description").asText(""))
+                .contains("继续做完");
+        assertThat(property("CategoryRow", "wastedMsApprox").path("description").asText(""))
+                .contains("白烧时间近似").contains("平均一轮耗时");
+        assertThat(property("CategoryRow", "recovered").path("description").asText(""))
+                .contains("下一次调用即成功");
+        assertThat(property("CostQuantile", "runs").path("description").asText(""))
+                .contains("携该币种费用的场");
+        assertThat(property("SignalRate", "runs").path("description").asText(""))
+                .contains("不进分母");
     }
 
     // ---------- 装载 ----------

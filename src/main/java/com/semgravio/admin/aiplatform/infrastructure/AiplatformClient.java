@@ -1,5 +1,6 @@
 package com.semgravio.admin.aiplatform.infrastructure;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -53,6 +54,12 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCostWindowW
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformFlywheelStatsWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalListWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformRunDailySummaryWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformRunRecordWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformDistributionWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformErrorSummaryWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSignalsWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformTimeBreakdownWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialListWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialSummaryWireResponse;
@@ -426,6 +433,27 @@ public class AiplatformClient {
             new TypeReference<>() {};
 
     private static final TypeReference<ApiResponse<AiplatformVectorHealthWireResponse>> VECTOR_HEALTH_TYPEREF =
+            new TypeReference<>() {};
+
+    // 生成过程统计域（run-records 面，issue #147——镜像 provider #677/#682/#683）：按项目逐场
+    // 列表＝cartisan PageResponse（total Long＝JSON string）；其余五聚合口均裸对象（daily/
+    // errors/time-breakdown/distributions/signals——long 字段 JSON string 同口径）
+    private static final TypeReference<ApiResponse<PageResponse<AiplatformRunRecordWireResponse>>> RUN_RECORD_PAGE_TYPEREF =
+            new TypeReference<>() {};
+
+    private static final TypeReference<ApiResponse<AiplatformRunDailySummaryWireResponse>> RUN_DAILY_SUMMARY_TYPEREF =
+            new TypeReference<>() {};
+
+    private static final TypeReference<ApiResponse<AiplatformErrorSummaryWireResponse>> RUN_ERROR_SUMMARY_TYPEREF =
+            new TypeReference<>() {};
+
+    private static final TypeReference<ApiResponse<AiplatformTimeBreakdownWireResponse>> RUN_TIME_BREAKDOWN_TYPEREF =
+            new TypeReference<>() {};
+
+    private static final TypeReference<ApiResponse<AiplatformDistributionWireResponse>> RUN_DISTRIBUTION_TYPEREF =
+            new TypeReference<>() {};
+
+    private static final TypeReference<ApiResponse<AiplatformSignalsWireResponse>> RUN_SIGNALS_TYPEREF =
             new TypeReference<>() {};
 
     // 出站时间参数定长格式（秒恒在场）：LocalDateTime.toString() 会省略零秒（"T00:00"），
@@ -3631,6 +3659,190 @@ public class AiplatformClient {
         try {
             ApiResponse<AiplatformVectorHealthWireResponse> resp =
                     openApiClient.get(url, VECTOR_HEALTH_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 按项目列出每场记录（透传 aiplatform，生成过程统计域读口）——该项目每场生成/迭代的终态
+     * 记录（#677）：工作总结（kind=5）与失败留账（kind=8）两类，最新在前；行内 stats 为每场
+     * 统计载荷原样（#682/#683 后含错误类别三键、runType、platformVersion；#677 之前的老档
+     * 无 stats 为 null 不伪装）。projectId 不解释存在性：无记录/查无此号返回空清单 200（同
+     * 成本下钻口径）。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/run-records/projects/{projectId}}：返回
+     * {@code ApiResponse<PageResponse<BackofficeRunRecordResponse>>}（page 1-based、total JSON
+     * string——cartisan-web 全局 Long→ToStringSerializer）。行序服务端定死＝id 倒序（最新在
+     * 前）；page 1-based 直传零换算，provider clamp（page≥1、size∈[1,100] 缺省 20）行为透传、
+     * 本客户端不重复夹取。只读不写表。</p>
+     *
+     * @param projectId 项目 id（不解释存在性——查无＝空清单 200）
+     * @param page      页码，<strong>1-based</strong>（北向原样直传）
+     * @param size      每页大小
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 框架信封等，不做映射）
+     */
+    public PageResponse<AiplatformRunRecordWireResponse> listRunRecords(long projectId, int page, int size) {
+        String url = baseUrl + "/api/backoffice/run-records/projects/" + encode(String.valueOf(projectId))
+                + "?page=" + page + "&size=" + size;
+        log.debug("AiplatformClient.listRunRecords: {}", url);
+        try {
+            ApiResponse<PageResponse<AiplatformRunRecordWireResponse>> resp =
+                    openApiClient.get(url, RUN_RECORD_PAGE_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 按日汇总（透传 aiplatform，生成过程统计域读口）——窗口内全部项目的终态记录按服务器
+     * 本地日期分组（#677）：场数/各结束方式场数/总用时/总费用（币种分桶直读不折算）。
+     * 无场次的日期不出现（用量驱动，不伪装 0）。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/run-records/daily}：返回
+     * {@code ApiResponse<BackofficeRunDailySummaryResponse>}。from/to 为 yyyy-MM-dd 闭区间、
+     * 均可缺省（缺省解析归 provider：to 缺省＝今天、from 缺省＝to 往前 6 天——null 肢不出站）；
+     * runType（generate 首建含「接着做」续场／fix 迭代）与 version（平台版本戳精确匹配）
+     * 可选——筛选键取自 stats，不携该键的场只在未筛选时进汇总（provider 裁决）。只读不写表。</p>
+     *
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 框架信封等，不做映射）
+     */
+    public AiplatformRunDailySummaryWireResponse getRunDailySummary(
+            LocalDate from, LocalDate to, String runType, String version) {
+        StringBuilder url = new StringBuilder(baseUrl).append("/api/backoffice/run-records/daily");
+        appendParam(url, "from", from);
+        appendParam(url, "to", to);
+        appendParam(url, "runType", runType);
+        appendParam(url, "version", version);
+        log.debug("AiplatformClient.getRunDailySummary: {}", url);
+        try {
+            ApiResponse<AiplatformRunDailySummaryWireResponse> resp =
+                    openApiClient.get(url.toString(), RUN_DAILY_SUMMARY_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 错误类别聚合（透传 aiplatform，生成过程统计域读口）——窗口内跨项目按错误类别归总
+     * （#682 第一期——错误在记录时已归成稳定类别码随每场 stats 落库，本面只归总不分类）：
+     * 行＝类别码（总次数降序），每行总次数/涉及项目数/恢复次数/白烧时间近似/按项目分布；
+     * 另携未归类排前原始文案（前 10）。老档（无 stats 或无类别键）不进本面（如实跳过）。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/run-records/errors}：返回
+     * {@code ApiResponse<BackofficeErrorSummaryResponse>}。from/to 为 yyyy-MM-dd 闭区间、均可
+     * 缺省（缺省解析归 provider）；projectId 可选（弱引用——无记录＝空 rows 200）；runKind
+     * 可选（记录种类编码：5=工作总结 8=失败留账——与逐场列表行内 kind 同值）；runType/version
+     * 可选（#683——筛选键取自 stats）。null 肢不出站。只读不写表。</p>
+     *
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 框架信封等，不做映射）
+     */
+    public AiplatformErrorSummaryWireResponse getRunErrorSummary(
+            LocalDate from, LocalDate to, Long projectId, Integer runKind,
+            String runType, String version) {
+        StringBuilder url = new StringBuilder(baseUrl).append("/api/backoffice/run-records/errors");
+        appendParam(url, "from", from);
+        appendParam(url, "to", to);
+        appendParam(url, "projectId", projectId);
+        appendParam(url, "runKind", runKind);
+        appendParam(url, "runType", runType);
+        appendParam(url, "version", version);
+        log.debug("AiplatformClient.getRunErrorSummary: {}", url);
+        try {
+            ApiResponse<AiplatformErrorSummaryWireResponse> resp =
+                    openApiClient.get(url.toString(), RUN_ERROR_SUMMARY_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 耗时结构聚合（透传 aiplatform，生成过程统计域读口）——窗口内各场 stats.time 的四桶合计
+     * 与占比＋命令按动作类型分布＋完成检查交回次数合计（#682 第一期）。老档（无 stats）不进
+     * 聚合（不报错不伪装）。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/run-records/time-breakdown}：返回
+     * {@code ApiResponse<BackofficeTimeBreakdownResponse>}。from/to 为 yyyy-MM-dd 闭区间、均可
+     * 缺省（缺省解析归 provider）；runType/version 可选（#683——筛选键取自 stats）。null 肢
+     * 不出站。只读不写表。</p>
+     *
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 框架信封等，不做映射）
+     */
+    public AiplatformTimeBreakdownWireResponse getRunTimeBreakdown(
+            LocalDate from, LocalDate to, String runType, String version) {
+        StringBuilder url = new StringBuilder(baseUrl).append("/api/backoffice/run-records/time-breakdown");
+        appendParam(url, "from", from);
+        appendParam(url, "to", to);
+        appendParam(url, "runType", runType);
+        appendParam(url, "version", version);
+        log.debug("AiplatformClient.getRunTimeBreakdown: {}", url);
+        try {
+            ApiResponse<AiplatformTimeBreakdownWireResponse> resp =
+                    openApiClient.get(url.toString(), RUN_TIME_BREAKDOWN_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 时长与费用分位数（透传 aiplatform，生成过程统计域读口）——窗口内各场 stats.durationMs
+     * 与 stats.cost 的中位数＋90 分位（#683 第二期，最近秩法——升序取第 ceil(p×n) 个、1 基；
+     * 不取平均：同类活波动大、均值会骗人）；费用按币种各算（原值直读不折算）。无 stats 老档
+     * 不进窗口（不报错不伪装）。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/run-records/distributions}：返回
+     * {@code ApiResponse<BackofficeDistributionResponse>}。from/to 为 yyyy-MM-dd 闭区间、均可
+     * 缺省（缺省解析归 provider）；runType/version 可选（#683——筛选键取自 stats，不携该键
+     * 的场只在未筛选时进窗口）。null 肢不出站。只读不写表。</p>
+     *
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 框架信封等，不做映射）
+     */
+    public AiplatformDistributionWireResponse getRunDistributions(
+            LocalDate from, LocalDate to, String runType, String version) {
+        StringBuilder url = new StringBuilder(baseUrl).append("/api/backoffice/run-records/distributions");
+        appendParam(url, "from", from);
+        appendParam(url, "to", to);
+        appendParam(url, "runType", runType);
+        appendParam(url, "version", version);
+        log.debug("AiplatformClient.getRunDistributions: {}", url);
+        try {
+            ApiResponse<AiplatformDistributionWireResponse> resp =
+                    openApiClient.get(url.toString(), RUN_DISTRIBUTION_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 失控苗头触发率（透传 aiplatform，生成过程统计域读口）——窗口内三个苗头信号各携
+     * triggered/runs/rate（#683 第二期：repeatReminders 重复提醒＞0／errorStreak 最长连错
+     * ＞3／todoStuck 清单单项进行中超 30 分钟；分母 0＝rate null 不伪装 0）——失控防护
+     * 松紧调节的依据。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/run-records/signals}：返回
+     * {@code ApiResponse<BackofficeSignalsResponse>}。from/to 为 yyyy-MM-dd 闭区间、均可缺省
+     * （缺省解析归 provider）；runType/version 可选（#683——筛选键取自 stats）。null 肢
+     * 不出站。只读不写表。</p>
+     *
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 框架信封等，不做映射）
+     */
+    public AiplatformSignalsWireResponse getRunSignals(
+            LocalDate from, LocalDate to, String runType, String version) {
+        StringBuilder url = new StringBuilder(baseUrl).append("/api/backoffice/run-records/signals");
+        appendParam(url, "from", from);
+        appendParam(url, "to", to);
+        appendParam(url, "runType", runType);
+        appendParam(url, "version", version);
+        log.debug("AiplatformClient.getRunSignals: {}", url);
+        try {
+            ApiResponse<AiplatformSignalsWireResponse> resp =
+                    openApiClient.get(url.toString(), RUN_SIGNALS_TYPEREF);
             return resp.data();
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);
