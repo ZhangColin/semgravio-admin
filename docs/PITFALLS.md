@@ -1189,3 +1189,18 @@ Optional<User> findByUsername(@Param("username") String username);
 - 治本（待办）：测试配置给 Druid 设 `max-wait`，让缺容器响亮失败而非挂死
 
 **相关 Feature**：#117（打包/发布期全量检查时踩中）
+
+### PIT-007 (2026-12-09)：LocalDate 查询参数的斜杠形会被宽融解析，负例断言别拿它当非法值
+
+**问题**：给 `@RequestParam LocalDate`（无 `@DateTimeFormat`）传 `2026/12/03`，直觉上
+非 ISO 格式应在绑定层 404——实际被 Spring Boot `WebConversionService` 宽融解析成
+`LocalDate.of(2026,12,3)` 照常 200。而非法字符串（`banana`）、不可能日期
+（`2026-13-99`）、点形（`2026.12.03`）、纯数字（`20261203`）都正常 404。#147 首次
+在本仓用 LocalDate 查询参数（此前全是 Instant），RBAC 集成测试首版拿斜杠形断言 404
+红灯，排查走了远路（框架源码反编译＋探针实证才定位）。
+
+**解决方案**：
+- 负例断言用「非法字符串／不可能日期」，不要用斜杠形当非法样本
+- 斜杠形宽融是 admin 与 provider（同栈）共享行为——BFF 忠实镜像不额外收紧；
+  测试注释里写明口径防回潮（AiplatformRbacEnforcementIntegrationTest 生成过程统计段）
+- 排查捷径：`ctx.getBean("mvcConversionService")` 直接喂值试转换，不用起服务发请求
