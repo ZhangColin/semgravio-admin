@@ -36,6 +36,7 @@ import com.semgravio.admin.aiplatform.application.AiplatformCostAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformFlywheelAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformKnowledgeAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformRunRecordAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformSafetyRecordAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformMaterialAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformProviderAccountAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformModelConfigAppService;
@@ -99,6 +100,7 @@ import com.semgravio.admin.aiplatform.application.dto.response.AiplatformDistrib
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformErrorSummaryResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformRunDailySummaryResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformRunRecordResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformSafetyRecordWeeklyCountResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformSignalsResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformTimeBreakdownResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformMaterialDetailResponse;
@@ -138,6 +140,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRe
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformRunDailySummaryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformRunRecordWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSafetyRecordWeeklyCountWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformDistributionWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformErrorSummaryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSignalsWireResponse;
@@ -312,6 +315,9 @@ class AiplatformBffIntegrationTest {
 
     @Autowired
     private AiplatformRunRecordAppService runRecordAppService;
+
+    @Autowired
+    private AiplatformSafetyRecordAppService safetyRecordAppService;
 
     @MockBean
     private AiplatformClient aiplatformClient;
@@ -4097,6 +4103,100 @@ class AiplatformBffIntegrationTest {
                     assertThat(upstream.envelopeCode()).isEqualTo(4035);
                     assertThat(upstream.getMessage())
                             .isEqualTo("工具不存在（工具面按注册名寻址，清单读面即全集）");
+                });
+    }
+
+    // ========== 审核记录计数（#157，父 spec #149 阶段 8——镜像 aiplatform #715）· 映射 + 查询参数透传 + 空数组 + 错误透传 ==========
+
+    private static AiplatformSafetyRecordWeeklyCountWireResponse safetyWeeklyCountWire(
+            int type, String weekStart, long count) {
+        return new AiplatformSafetyRecordWeeklyCountWireResponse(
+                type, LocalDate.parse(weekStart), BigInteger.valueOf(count));
+    }
+
+    @Test
+    void given_safetyWeeklyCountWires_when_weeklyCounts_then_rowsMappedInProviderOrder() {
+        when(aiplatformClient.getSafetyRecordWeeklyCounts(null, null, null)).thenReturn(List.of(
+                safetyWeeklyCountWire(1, "2026-12-07", 42L),
+                safetyWeeklyCountWire(3, "2026-12-07", 7L),
+                safetyWeeklyCountWire(2, "2026-11-30", 5000000000L)));
+
+        List<AiplatformSafetyRecordWeeklyCountResponse> rows = safetyRecordAppService.weeklyCounts(null, null, null);
+
+        // wire → 北向逐字段：type/weekStart/count 三件直通，行序保持 provider 序（周倒序、同周类型升序），BFF 零重排
+        assertThat(rows).hasSize(3);
+        assertThat(rows.get(0).type()).isEqualTo(1);
+        assertThat(rows.get(0).weekStart()).isEqualTo(LocalDate.parse("2026-12-07"));
+        assertThat(rows.get(0).count()).isEqualTo(BigInteger.valueOf(42));
+        assertThat(rows.get(1).type()).isEqualTo(3);
+        assertThat(rows.get(1).weekStart()).isEqualTo(LocalDate.parse("2026-12-07"));
+        assertThat(rows.get(1).count()).isEqualTo(BigInteger.valueOf(7));
+        assertThat(rows.get(2).type()).isEqualTo(2);
+        assertThat(rows.get(2).weekStart()).isEqualTo(LocalDate.parse("2026-11-30"));
+        assertThat(rows.get(2).count()).isEqualTo(BigInteger.valueOf(5000000000L));
+    }
+
+    @Test
+    void given_emptySafetyWeeklyCountWires_when_weeklyCounts_then_emptyListBound() {
+        when(aiplatformClient.getSafetyRecordWeeklyCounts(1, null, null)).thenReturn(List.of());
+
+        var rows = safetyRecordAppService.weeklyCounts(1, null, null);
+
+        assertThat(rows).isEmpty();
+    }
+
+    @Test
+    void given_allFilters_when_weeklyCounts_thenTypeAndWindowPassedThroughInOrder() {
+        Instant from = Instant.parse("2026-11-01T00:00:00Z");
+        Instant to = Instant.parse("2026-12-01T00:00:00Z");
+        when(aiplatformClient.getSafetyRecordWeeklyCounts(2, from, to))
+                .thenReturn(List.of(safetyWeeklyCountWire(2, "2026-11-30", 3L)));
+
+        var rows = safetyRecordAppService.weeklyCounts(2, from, to);
+
+        verify(aiplatformClient).getSafetyRecordWeeklyCounts(2, from, to);
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).count()).isEqualTo(BigInteger.valueOf(3));
+    }
+
+    @Test
+    void given_noFilters_when_weeklyCounts_thenNullsPassedThroughWithoutTightening() {
+        when(aiplatformClient.getSafetyRecordWeeklyCounts(null, null, null)).thenReturn(List.of());
+
+        safetyRecordAppService.weeklyCounts(null, null, null);
+
+        verify(aiplatformClient).getSafetyRecordWeeklyCounts(null, null, null);
+    }
+
+    @Test
+    void given_badRequestFromDownstream_when_weeklyCounts_then_errorEnvelopePropagatedWithoutMapping() {
+        when(aiplatformClient.getSafetyRecordWeeklyCounts(any(), any(), any()))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
+                        "{\"code\":400,\"message\":\"Parameter validation failed\",\"data\":null}")));
+
+        assertThatThrownBy(() -> safetyRecordAppService.weeklyCounts(9, null, null))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(400);
+                    assertThat(upstream.envelopeCode()).isEqualTo(400);
+                    assertThat(upstream.getMessage()).isEqualTo("Parameter validation failed");
+                });
+    }
+
+    @Test
+    void given_notFoundFromDownstream_when_weeklyCounts_then_errorEnvelopePropagatedWithoutMapping() {
+        when(aiplatformClient.getSafetyRecordWeeklyCounts(any(), any(), any()))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(404,
+                        "{\"code\":404,\"message\":\"Resource not found\",\"data\":null}")));
+
+        assertThatThrownBy(() -> safetyRecordAppService.weeklyCounts(null, null, null))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(404);
+                    assertThat(upstream.envelopeCode()).isEqualTo(404);
+                    assertThat(upstream.getMessage()).isEqualTo("Resource not found");
                 });
     }
 }

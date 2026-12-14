@@ -59,6 +59,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCostWindowW
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformFlywheelStatsWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformRunDailySummaryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformRunRecordWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSafetyRecordWeeklyCountWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformDistributionWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformErrorSummaryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSignalsWireResponse;
@@ -673,6 +674,12 @@ class AiplatformRbacEnforcementIntegrationTest {
     // #677/#682/#683）
     private static final String RUN_RECORDS_READ_PERMISSION = "admin:aiplatform:run-records:read";
     private static final String RUN_RECORDS_BASE_ENDPOINT = "/api/admin/aiplatform/run-records";
+    // 审核记录计数（issue #157——父 spec #149 阶段 8，镜像 aiplatform #715：single read
+    // safety-records/weekly-counts；safety-record:read 一读码）
+    private static final String SAFETY_RECORD_READ_PERMISSION = "admin:aiplatform:safety-record:read";
+    private static final String SAFETY_RECORDS_ENDPOINT = "/api/admin/aiplatform/safety-records";
+    private static final String SAFETY_RECORD_WEEKLY_COUNTS_ENDPOINT =
+            SAFETY_RECORDS_ENDPOINT + "/weekly-counts";
 
     private final AdminUserManagementAppService userAppService;
     private final RoleManagementAppService roleAppService;
@@ -726,6 +733,7 @@ class AiplatformRbacEnforcementIntegrationTest {
     private String usernameWithFlywheelOnly;
     private String usernameWithKnowledgeOnly;
     private String usernameWithRunRecordsOnly;
+    private String usernameWithSafetyRecordOnly;
 
     // 在 mocked client 调用瞬间抓取 RequestContext——证明 operator 身份抵达出站调用点
     // （供 OpenApiClient 带 X-User-Id/X-User-Name 出站头，issue #66/#69/#70 断言必带）
@@ -850,6 +858,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         usernameWithFlywheelOnly = "aiplaflyo" + suffix;
         usernameWithKnowledgeOnly = "aiplakno" + suffix;
         usernameWithRunRecordsOnly = "aiplarro" + suffix;
+        usernameWithSafetyRecordOnly = "aiplasro" + suffix;
 
         Long readRoleId = roleAppService.create(
                 new CreateRoleCommand("AI平台读权限_" + suffix, "AIPLAREAD_" + suffix,
@@ -866,7 +875,8 @@ class AiplatformRbacEnforcementIntegrationTest {
                         TIME_BAND_RULE_READ_PERMISSION,
                         FLYWHEEL_READ_PERMISSION, KNOWLEDGE_READ_PERMISSION,
                         RUN_RECORDS_READ_PERMISSION,
-                        CAPABILITY_CONFIG_READ_PERMISSION)));
+                        CAPABILITY_CONFIG_READ_PERMISSION,
+                        SAFETY_RECORD_READ_PERMISSION)));
 
         Long userWithReadId = userAppService.create(
                 new CreateAdminUserCommand(usernameWithReadPermission, PASSWORD, "只读运营_" + suffix, null, null, null));
@@ -1415,6 +1425,19 @@ class AiplatformRbacEnforcementIntegrationTest {
         userAppService.assignRoles(runRecordsOnlyUserId,
                 new AssignRolesCommand(List.of(runRecordsOnlyRoleId)));
 
+        // 仅 safety-record:read 单读码——钉死 weekly-counts 一读口一码且不与 run-records/能力配置等
+        // 读码互串（#157：观测面分域授受）
+        Long safetyRecordOnlyRoleId = roleAppService.create(
+                new CreateRoleCommand("AI平台审核计数仅读_" + suffix, "AIPLASRO_" + suffix,
+                        "AI 平台审核记录计数仅读权限", 131, null));
+        roleAppService.assignPermissions(safetyRecordOnlyRoleId,
+                new AssignPermissionsCommand(List.of(SAFETY_RECORD_READ_PERMISSION)));
+        Long safetyRecordOnlyUserId = userAppService.create(
+                new CreateAdminUserCommand(usernameWithSafetyRecordOnly, PASSWORD,
+                        "审核计数观测员_" + suffix, null, null, null));
+        userAppService.assignRoles(safetyRecordOnlyUserId,
+                new AssignRolesCommand(List.of(safetyRecordOnlyRoleId)));
+
         // 200 用例：aiplatform 下游 mock，证明通路接通（不依赖真实 aiplatform 服务）
         when(aiplatformClient.getAccountProfile(eq(EXTERNAL_ID))).thenReturn(
                 new AiplatformAccountProfileWireResponse(
@@ -1828,6 +1851,15 @@ class AiplatformRbacEnforcementIntegrationTest {
                         null, null, null, 2, "bocha", true),
                 capabilityTraceWire("3930000001111111",
                         2, "bocha", false, null, null, null)));
+        // 审核记录计数 mock（#157，镜像 aiplatform #715）：weekly-counts 三行（周倒序、同周类型升序；
+        // count 为 int64 JSON number，大计数超 int32）
+        when(aiplatformClient.getSafetyRecordWeeklyCounts(any(), any(), any())).thenReturn(List.of(
+                new AiplatformSafetyRecordWeeklyCountWireResponse(
+                        1, LocalDate.parse("2026-12-07"), BigInteger.valueOf(42)),
+                new AiplatformSafetyRecordWeeklyCountWireResponse(
+                        3, LocalDate.parse("2026-12-07"), BigInteger.valueOf(7)),
+                new AiplatformSafetyRecordWeeklyCountWireResponse(
+                        2, LocalDate.parse("2026-11-30"), BigInteger.valueOf(5000000000L))));
         // 账户运营 mock（#144）：五写口回执（赠送/手动充值/余额调整三金额类动作回执六件、扣减源调整
         // 不动账后三件 null、参数调整 void）+ 抓取 RequestContext（provider 落 append-only
         // bil_operator_actions 操作者留痕——缺头落空 NULL 不拦，账户运营面无操作者守卫）
@@ -8660,6 +8692,154 @@ class AiplatformRbacEnforcementIntegrationTest {
                 .getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/signals", token)
                 .getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    // ========== 审核记录计数（#157——父 spec #149 阶段 8，镜像 aiplatform #715：weekly-counts 单读口）
+    // · 权限三态 + 查询参数映射 + 绑定层裁决 + 北向出口形状 + 错误透传 ==========
+
+    @Test
+    @DisplayName("非超管且拥有 admin:aiplatform:safety-record:read → weekly-counts 200，三行 type/weekStart/count 镜像 provider（count 为 JSON number，按周倒序同周类型升序）")
+    void given_nonSuperAdminWithSafetyRecordRead_when_weeklyCounts_then_200AndShapeMirrorsProvider()
+            throws Exception {
+        String token = login(usernameWithReadPermission);
+
+        ResponseEntity<String> response = getWithToken(SAFETY_RECORD_WEEKLY_COUNTS_ENDPOINT
+                + "?type=2&from=2026-11-01T00:00:00Z&to=2026-12-01T00:00:00Z", token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode rows = objectMapper.readTree(response.getBody()).path("data");
+        assertThat(rows.isArray()).isTrue();
+        assertThat(rows).hasSize(3);
+
+        // 行序provider 序（周倒序、同周类型升序）原样透传
+        JsonNode first = rows.get(0);
+        assertThat(first.path("type").asInt()).isEqualTo(1);
+        assertThat(first.path("weekStart").asText()).isEqualTo("2026-12-07");
+        assertThat(first.path("count").isNumber()).as("count 应为 JSON number（非字符串）").isTrue();
+        assertThat(first.path("count").asLong()).isEqualTo(42L);
+
+        JsonNode second = rows.get(1);
+        assertThat(second.path("type").asInt()).isEqualTo(3);
+        assertThat(second.path("weekStart").asText()).isEqualTo("2026-12-07");
+        assertThat(second.path("count").asLong()).isEqualTo(7L);
+
+        // int64 大计数（超 int32）为 JSON number 且不失真
+        JsonNode third = rows.get(2);
+        assertThat(third.path("type").asInt()).isEqualTo(2);
+        assertThat(third.path("weekStart").asText()).isEqualTo("2026-11-30");
+        assertThat(third.path("count").isNumber()).isTrue();
+        assertThat(third.path("count").asLong()).isEqualTo(5000000000L);
+
+        // 查询参数逐字段出站映射（type/from/to）
+        verify(aiplatformClient).getSafetyRecordWeeklyCounts(
+                eq(2), eq(Instant.parse("2026-11-01T00:00:00Z")), eq(Instant.parse("2026-12-01T00:00:00Z")));
+    }
+
+    @Test
+    @DisplayName("查询参数全缺省 → 200（null 肢不出站、进 client 三参皆 null）；空数组态原样透传为 []")
+    void given_noQueryParams_when_weeklyCounts_then_nullsPassedThroughAndEmptyArrayShape() throws Exception {
+        String token = login(usernameWithReadPermission);
+
+        ResponseEntity<String> response = getWithToken(SAFETY_RECORD_WEEKLY_COUNTS_ENDPOINT, token);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(objectMapper.readTree(response.getBody()).path("data").isArray()).isTrue();
+        verify(aiplatformClient).getSafetyRecordWeeklyCounts(null, null, null);
+
+        // 无数据＝空数组（不是错误，不伪装 null）
+        when(aiplatformClient.getSafetyRecordWeeklyCounts(eq(4), isNull(), isNull())).thenReturn(List.of());
+        ResponseEntity<String> empty = getWithToken(SAFETY_RECORD_WEEKLY_COUNTS_ENDPOINT + "?type=4", token);
+        assertThat(empty.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode emptyData = objectMapper.readTree(empty.getBody()).path("data");
+        assertThat(emptyData.isArray()).isTrue();
+        assertThat(emptyData).isEmpty();
+        verify(aiplatformClient).getSafetyRecordWeeklyCounts(eq(4), isNull(), isNull());
+    }
+
+    @Test
+    @DisplayName("type=5 整数不合法由 provider 裁决（admin 不额外收紧——照常出站）；非整数 type / 非 ISO-8601 Instant → 404 绑定层")
+    void given_bindingEdgeCases_when_weeklyCounts_then_noExtraTighteningAndTypeMismatch404() {
+        String token = login(usernameWithReadPermission);
+
+        // type=5 整数值透传给 provider（是否合法归 provider 400 BAD_REQUEST；admin 不前置拦截）
+        ResponseEntity<String> outOfRange = getWithToken(SAFETY_RECORD_WEEKLY_COUNTS_ENDPOINT + "?type=5", token);
+        assertThat(outOfRange.getStatusCode()).isEqualTo(HttpStatus.OK);
+        verify(aiplatformClient).getSafetyRecordWeeklyCounts(eq(5), isNull(), isNull());
+
+        // 非整数 type → 404（框架 handleTypeMismatch → NOT_FOUND 既定口径，不到 provider）
+        assertThat(getWithToken(SAFETY_RECORD_WEEKLY_COUNTS_ENDPOINT + "?type=abc", token)
+                .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        // 非 ISO-8601 Instant（banana / 无时区态 / 不可能日期）→ 404（绑定层）
+        assertThat(getWithToken(SAFETY_RECORD_WEEKLY_COUNTS_ENDPOINT + "?from=banana", token)
+                .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(getWithToken(SAFETY_RECORD_WEEKLY_COUNTS_ENDPOINT + "?from=2026-11-01", token)
+                .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(getWithToken(SAFETY_RECORD_WEEKLY_COUNTS_ENDPOINT + "?to=2026-13-99T00:00:00Z", token)
+                .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("非超管且缺少权限 → weekly-counts 403（独立权限码 safety-record:read）")
+    void given_nonSuperAdminWithoutPermission_when_weeklyCounts_then_403() {
+        String token = login(usernameWithoutPermission);
+        assertThat(getWithToken(SAFETY_RECORD_WEEKLY_COUNTS_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("未登录访问 weekly-counts 返回 401")
+    void given_unauthenticated_when_weeklyCounts_then_401() {
+        assertThat(getWithToken(SAFETY_RECORD_WEEKLY_COUNTS_ENDPOINT, null).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    @DisplayName("仅 safety-record:read → weekly-counts 200、run-records/flywheel 403；仅 run-records:read → weekly-counts 403（读码互不串）")
+    void given_singleDomainReadCodes_when_safetyRecordCrossDomainAccess_then_noCodeBleed() {
+        String safetyToken = login(usernameWithSafetyRecordOnly);
+        assertThat(getWithToken(SAFETY_RECORD_WEEKLY_COUNTS_ENDPOINT, safetyToken).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/daily", safetyToken).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(FLYWHEEL_STATS_ENDPOINT, safetyToken).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+
+        String runRecordsToken = login(usernameWithRunRecordsOnly);
+        assertThat(getWithToken(SAFETY_RECORD_WEEKLY_COUNTS_ENDPOINT, runRecordsToken).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("超管（SUPER_ADMIN 角色、未授予 safety-record:read）→ weekly-counts 200（框架 bypass 放行）")
+    void given_superAdminWithoutSafetyRecordCode_when_weeklyCounts_then_200ByBypass() {
+        String token = loginFreshSuperAdmin("aiplasrasa");
+        assertThat(getWithToken(SAFETY_RECORD_WEEKLY_COUNTS_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    @DisplayName("下游 400 BAD_REQUEST / 404 NOT_FOUND 信封 → 北向同位 HTTP + 信封 code/message 原文（不映射）")
+    void given_upstreamBindingFailureEnvelopes_when_weeklyCounts_then_passedThrough() throws Exception {
+        String token = login(usernameWithReadPermission);
+
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
+                "{\"code\":400,\"message\":\"Parameter validation failed\",\"data\":null,"
+                        + "\"errors\":[{\"field\":\"type\",\"message\":\"Failed to convert value\","
+                        + "\"errorCode\":\"typeMismatch\"}]}")))
+                .when(aiplatformClient).getSafetyRecordWeeklyCounts(eq(9), isNull(), isNull());
+        ResponseEntity<String> badRequest = getWithToken(SAFETY_RECORD_WEEKLY_COUNTS_ENDPOINT + "?type=9", token);
+        assertThat(badRequest.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        JsonNode badRoot = objectMapper.readTree(badRequest.getBody());
+        assertThat(badRoot.path("code").asInt()).isEqualTo(400);
+        assertThat(badRoot.path("message").asText()).isEqualTo("Parameter validation failed");
+
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(404,
+                "{\"code\":404,\"message\":\"Resource not found\",\"data\":null}")))
+                .when(aiplatformClient).getSafetyRecordWeeklyCounts(eq(7), isNull(), isNull());
+        ResponseEntity<String> notFound = getWithToken(SAFETY_RECORD_WEEKLY_COUNTS_ENDPOINT + "?type=7", token);
+        assertThat(notFound.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        JsonNode notFoundRoot = objectMapper.readTree(notFound.getBody());
+        assertThat(notFoundRoot.path("code").asInt()).isEqualTo(404);
+        assertThat(notFoundRoot.path("message").asText()).isEqualTo("Resource not found");
     }
 
     // ========== 错误信封透传（忠实透传，不做映射） ==========

@@ -10,6 +10,7 @@ import com.semgravio.admin.aiplatform.application.AiplatformCostAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformFlywheelAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformKnowledgeAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformRunRecordAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformSafetyRecordAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformMaterialAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformProviderAccountAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformModelConfigAppService;
@@ -1812,6 +1813,44 @@ final class AiplatformWireTestSupport {
             }
         };
         return new AiplatformRunRecordAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
+    }
+
+    /**
+     * 审核记录计数域版（issue #157，父 spec #149 阶段 8——镜像 provider #715）
+     * {@link #accountAppServiceWithStubTransport}——单读口 {@code weekly-counts} 走 {@code get}，
+     * 按真实 {@link TypeReference} 反序列化（type Integer/from/to Instant 查询参数出站）。
+     */
+    static AiplatformSafetyRecordAppService safetyRecordAppServiceWithStubTransport(
+            String envelopeBody, String[] wireUrlSink) {
+        ObjectMapper mapper = bootDefaultMapper();
+        OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, mapper) {
+            @Override
+            public <T> T get(String url, TypeReference<T> typeReference) {
+                wireUrlSink[0] = url;
+                try {
+                    return mapper.readValue(envelopeBody, typeReference);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        };
+        return new AiplatformSafetyRecordAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
+    }
+
+    /**
+     * 审核记录计数域版 {@link #accountAppServiceWithErrorTransport}——{@code get} 始终抛
+     * {@link OpenApiClientException}（框架对 ≥400 的行为复刻：400/404 框架信封）。
+     */
+    static AiplatformSafetyRecordAppService safetyRecordAppServiceWithErrorTransport(
+            int statusCode, String errorBody, String[] wireUrlSink) {
+        OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, bootDefaultMapper()) {
+            @Override
+            public <T> T get(String url, TypeReference<T> typeReference) {
+                wireUrlSink[0] = url;
+                throw new OpenApiClientException(statusCode, errorBody);
+            }
+        };
+        return new AiplatformSafetyRecordAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
     }
 
     /**

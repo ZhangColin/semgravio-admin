@@ -1,5 +1,6 @@
 package com.semgravio.admin.aiplatform.infrastructure;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -41,6 +42,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCapabilityC
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCapabilityCandidateUpdateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCapabilityCandidateWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCapabilityConfigWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSafetyRecordWeeklyCountWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCreateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigUpdateWireRequest;
@@ -443,6 +445,12 @@ public class AiplatformClient {
             new TypeReference<>() {};
 
     private static final TypeReference<ApiResponse<List<AiplatformCapabilityCandidateTraceWireResponse>>> CAPABILITY_CANDIDATE_TRACE_LIST_TYPEREF =
+            new TypeReference<>() {};
+
+    // 审核记录计数域（#715，issue #157——父 spec #149 阶段 8，safety-records/weekly-counts 单读口）：
+    // 四类审核记录按 UTC 周与类型计数，data 为裸 List（按周倒序、同周按类型升序；无数据空数组；
+    // count 为 int64 JSON number 用 BigInteger 承接）
+    private static final TypeReference<ApiResponse<List<AiplatformSafetyRecordWeeklyCountWireResponse>>> SAFETY_RECORD_WEEKLY_COUNT_LIST_TYPEREF =
             new TypeReference<>() {};
 
     // 账户运营域（#535，issue #144——父 spec #137 阶段 7）：赠送/手动充值录入/余额调整/扣减源调整
@@ -3830,6 +3838,41 @@ public class AiplatformClient {
         try {
             ApiResponse<List<AiplatformCapabilityCandidateWireResponse>> resp =
                     openApiClient.delete(url, CAPABILITY_CANDIDATE_LIST_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    // ---------- 审核记录计数域（issue #157，父 spec #149 阶段 8——provider aiplatform #715）----------
+
+    /**
+     * 审核记录按类型与周聚合计数（透传 aiplatform，审核记录计数域读口）——四类审核记录
+     * （1=用户的话被挡下、2=回答或图片被拦、3=超限后不带审核重发、4=供应商不支持所以没审核）
+     * 按周一起始的 UTC 周与类型计数，按周倒序、同周按类型升序；无数据返回空数组。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/safety-records/weekly-counts}（#715）：
+     * 返回 {@code ApiResponse<List<BackofficeSafetyRecordWeeklyCountResponse>>}——data 为裸
+     * List（按周倒序、同周按类型升序）。查询参数均可缺省、null 肢不出站（经统一
+     * {@link #appendParam}：Instant 取 {@code Instant.toString()} ISO-8601 UTC 带 Z）；参数名
+     * type/from/to 逐字镜像平台；绑定失败 400 BAD_REQUEST／404 NOT_FOUND 信封原样透传。只读。</p>
+     *
+     * @param type 审核记录类型 code（数字 1–4；null＝全部类型，admin 不预检）
+     * @param from 半开时间窗起点（含，ISO-8601 Instant，UTC 带 Z；null＝不限）
+     * @param to   半开时间窗终点（不含，ISO-8601 Instant，UTC 带 Z；null＝不限）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 BAD_REQUEST／404 NOT_FOUND 等，不做映射）
+     */
+    public List<AiplatformSafetyRecordWeeklyCountWireResponse> getSafetyRecordWeeklyCounts(
+            Integer type, Instant from, Instant to) {
+        StringBuilder url = new StringBuilder(baseUrl)
+                .append("/api/backoffice/safety-records/weekly-counts");
+        appendParam(url, "type", type);
+        appendParam(url, "from", from);
+        appendParam(url, "to", to);
+        log.debug("AiplatformClient.getSafetyRecordWeeklyCounts: {}", url);
+        try {
+            ApiResponse<List<AiplatformSafetyRecordWeeklyCountWireResponse>> resp =
+                    openApiClient.get(url.toString(), SAFETY_RECORD_WEEKLY_COUNT_LIST_TYPEREF);
             return resp.data();
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);

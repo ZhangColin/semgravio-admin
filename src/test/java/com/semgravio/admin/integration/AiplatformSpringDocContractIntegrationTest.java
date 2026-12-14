@@ -3720,6 +3720,77 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("不进分母");
     }
 
+    @Test
+    @DisplayName("swagger 契约：审核记录计数单端点（#157）描述自描述（四类码/UTC 周一起始/周倒序类型升序/半开窗可缺省/空数组/不含原文/绑定失败信封）＋ type/from/to 查询参数与 schema 字段名声明序类型逐字对齐 provider")
+    void given_safetyRecordWeeklyCountsEndpoint_when_readOperationsAndSchemas_then_descriptionsAndSchemasMirrorProvider()
+            throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+        String path = "/api/admin/aiplatform/safety-records/weekly-counts";
+
+        // 单端点 GET-only
+        assertThat(paths.path(path).fieldNames()).toIterable()
+                .as("审核记录计数路径的 HTTP 方法").containsExactly("get");
+        JsonNode op = paths.path(path).path("get");
+        assertThat(op.isMissingNode()).as("api-docs 应含审核记录计数端点").isFalse();
+        assertThat(op.path("summary").asText(""))
+                .contains("审核记录按类型与周聚合计数").contains("透传 aiplatform");
+        assertThat(op.path("description").asText(""))
+                .contains("1=用户的话被挡下")
+                .contains("2=回答或图片被拦")
+                .contains("3=超限后不带审核重发")
+                .contains("4=供应商不支持所以没审核")
+                .contains("按周倒序、同周按类型升序")
+                .contains("无数据返回空数组")
+                .contains("type 可缺省")
+                .contains("半开时间窗 [from, to)")
+                .contains("ISO-8601 Instant")
+                .contains("UTC 带 Z")
+                .contains("均可缺省")
+                .contains("参数名/缺省/绑定行为逐字镜像平台")
+                .contains("不额外收紧校验")
+                .contains("不含原文")
+                .contains("int64 JSON number")
+                .contains("400 BAD_REQUEST")
+                .contains("404 NOT_FOUND")
+                .contains("safety-record:read")
+                .contains("未登录 401");
+
+        // 查询参数三件：type/from/to 均 query 且可缺省；type integer、from/to string/date-time
+        Map<String, JsonNode> params = new java.util.HashMap<>();
+        op.path("parameters").forEach(p -> params.put(p.path("name").asText(), p));
+        assertThat(params.keySet()).containsExactlyInAnyOrder("type", "from", "to");
+        assertThat(params.get("type").path("in").asText()).isEqualTo("query");
+        assertThat(params.get("type").path("required").asBoolean(false)).isFalse();
+        assertThat(params.get("type").path("schema").path("type").asText()).isEqualTo("integer");
+        assertThat(params.get("from").path("in").asText()).isEqualTo("query");
+        assertThat(params.get("from").path("required").asBoolean(false)).isFalse();
+        assertThat(params.get("from").path("schema").path("type").asText()).isEqualTo("string");
+        assertThat(params.get("from").path("schema").path("format").asText()).isEqualTo("date-time");
+        assertThat(params.get("to").path("in").asText()).isEqualTo("query");
+        assertThat(params.get("to").path("required").asBoolean(false)).isFalse();
+        assertThat(params.get("to").path("schema").path("type").asText()).isEqualTo("string");
+        assertThat(params.get("to").path("schema").path("format").asText()).isEqualTo("date-time");
+
+        // schema：字段名与声明序逐字对齐 provider swagger（type/weekStart/count）
+        assertPropertyOrder("AiplatformSafetyRecordWeeklyCountResponse", "type", "weekStart", "count");
+        // JSON 类型：type integer（admin Integer 出 int32；provider 枚举 swagger 省略 format——同为 JSON number）、
+        // weekStart string/date、count integer/int64（BigInteger JSON number，不落 ToStringSerializer）
+        assertPropertyType("AiplatformSafetyRecordWeeklyCountResponse", "type", "integer", "int32");
+        assertPropertyType("AiplatformSafetyRecordWeeklyCountResponse", "weekStart", "string", "date");
+        assertPropertyType("AiplatformSafetyRecordWeeklyCountResponse", "count", "integer", "int64");
+
+        // 字段自描述
+        assertThat(property("AiplatformSafetyRecordWeeklyCountResponse", "type")
+                .path("description").asText(""))
+                .contains("1=用户的话被挡下").contains("4=供应商不支持所以没审核");
+        assertThat(property("AiplatformSafetyRecordWeeklyCountResponse", "weekStart")
+                .path("description").asText(""))
+                .contains("UTC").contains("周一");
+        assertThat(property("AiplatformSafetyRecordWeeklyCountResponse", "count")
+                .path("description").asText(""))
+                .contains("int64 JSON number");
+    }
+
     // ---------- 装载 ----------
     private JsonNode apiDocs() throws Exception {
         ResponseEntity<String> response = restTemplate.getForEntity(
