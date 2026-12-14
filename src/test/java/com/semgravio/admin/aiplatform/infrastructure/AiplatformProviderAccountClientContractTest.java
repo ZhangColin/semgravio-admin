@@ -8,21 +8,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.semgravio.admin.aiplatform.application.AiplatformUpstreamException;
-import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelProviderCreateCommand;
-import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelProviderUpdateCommand;
-import com.semgravio.admin.aiplatform.application.dto.response.AiplatformModelProviderResponse;
-import com.semgravio.admin.aiplatform.application.dto.response.AiplatformModelProviderTraceResponse;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProviderAccountCreateCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProviderAccountUpdateCommand;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProviderAccountResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProviderAccountTraceResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformRemoteModelCatalogResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * aiplatform 模型供应商域（通道 CRUD＋远端清单拉取＋变更留痕）的 wire 契约测试
+ * aiplatform 供应商账号域（通道 CRUD＋远端清单拉取＋变更留痕）的 wire 契约测试
  * （对接 aiplatform #367/#368，spec #364 T3/T4，issue #110 B1——spec #101 B 批）。
  *
- * <p>契约事实（2026-11-03 对照 aiplatform 源码 {@code BackofficeModelProviderController} /
- * {@code BackofficeModelProviderResponse} / {@code BackofficeModelProviderTraceResponse} /
- * {@code BackofficeRemoteModelCatalogResponse} / {@code ModelProviderCreateCommand} /
- * {@code ModelProviderUpdateCommand} / {@code ModelProvider#maskApiKey} / V44 种子 /
+ * <p>契约事实（2026-11-03 对照 aiplatform 源码 {@code BackofficeProviderAccountController} /
+ * {@code BackofficeProviderAccountResponse} / {@code BackofficeProviderAccountTraceResponse} /
+ * {@code BackofficeRemoteModelCatalogResponse} / {@code ProviderAccountCreateCommand} /
+ * {@code ProviderAccountUpdateCommand} / {@code ProviderAccount#maskApiKey} / V44 种子 /
  * {@code BackofficeModelCatalogSeamTest} 实值核实）：</p>
  * <ul>
  *   <li>七端点均包 {@code ApiResponse<T>} 信封，按信封反序列化取 {@code .data()}：清单/
@@ -38,13 +38,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *       ——admin 忠实透传掩码值不二次处理不尝试解掩（spec #101）＋{@code enabled}
  *       （原生 boolean 恒在场）＋最近写者两肢（null＝种子/迁移写入）＋{@code updatedAt}。</li>
  *   <li>创建命令体（5 件）：{@code {providerKey, vendor, baseUrl, apiKey, enabled}}——逐字
- *       镜像 {@code ModelProviderCreateCommand}（声明序同 provider swagger）。vendor 可空肢
+ *       镜像 {@code ProviderAccountCreateCommand}（声明序同 provider swagger）。vendor 可空肢
  *       ——null 出站＝provider 缺省 providerKey 同值（BFF 不代填）；apiKey 收<strong>全量值
  *       </strong>（写面唯一明文入口；null/空白＝暂不配置）；enabled <strong>Boolean 装箱</strong>
  *       （provider 命令同型）——null 出站在场＝provider 缺省 true，若北向用原生 boolean
  *       缺省会落成 false（停用）语义反了。</li>
  *   <li>更新命令体（4 件）：{@code {vendor, baseUrl, apiKey, enabled}}——逐字镜像
- *       {@code ModelProviderUpdateCommand}（声明序同 provider swagger，vendor 居首）。baseUrl
+ *       {@code ProviderAccountUpdateCommand}（声明序同 provider swagger，vendor 居首）。baseUrl
  *       终态替换；vendor、apiKey 与 enabled <strong>缺省＝保持现值</strong>（三可空肢在 wire
  *       请求体上保真——null 出站在场＝保持现值，不臆造默认值；携现值掩码形同判保持＝
  *       round-trip 安全；换归一＝显式写新值）。判定全在 provider 侧，admin 零推导。</li>
@@ -75,13 +75,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *
  * @since 0.1.0
  */
-class AiplatformModelProviderClientContractTest {
+class AiplatformProviderAccountClientContractTest {
 
     /** 通道键（V44 种子两通道之一——V79 已清 volcengine 收敛为 deepseek 单通道，fixture 键名沿用历史种子）。 */
     private static final String PROVIDER_KEY = "volcengine";
 
     /**
-     * aiplatform GET /api/backoffice/model-providers 的真实成功响应形状（裸 List、按键序）：
+     * aiplatform GET /api/backoffice/provider-accounts 的真实成功响应形状（裸 List、按键序）：
      * deepseek 主通道（apiKeyMasked null＝未配置）＋volcengine（掩码尾 4 位）＋deepseek-2
      * 同供应商多账号行——vendor 与 providerKey 不同值（同供应商多账号行同填 deepseek），
      * 钉读面 vendor 原样透传、admin 不从 providerKey 推导。
@@ -128,7 +128,7 @@ class AiplatformModelProviderClientContractTest {
             """;
 
     /**
-     * aiplatform GET /api/backoffice/model-providers/{providerKey} 与 POST/PUT 回执的真实
+     * aiplatform GET /api/backoffice/provider-accounts/{providerKey} 与 POST/PUT 回执的真实
      * 成功响应形状（运维中代表面）：apiKey 掩码尾 4 位＋最近写者两肢俱全（区别于种子行
      * null——掩码形照 provider 实值，admin 不二次处理）。
      */
@@ -152,7 +152,7 @@ class AiplatformModelProviderClientContractTest {
             """;
 
     /**
-     * aiplatform GET /api/backoffice/model-providers/{providerKey}/traces 的真实成功响应
+     * aiplatform GET /api/backoffice/provider-accounts/{providerKey}/traces 的真实成功响应
      * 形状：裸 List、append-only 时间倒序（最近先）。五痕＝volcengine 键的完整时间线（id 随
      * 时刻递增、相邻痕新旧侧衔接）：首条＝换 key 更新痕（old/new apiKey 掩码两侧各一面
      * ——尾 4 足以比对哪次换了哪把 key；vendor 两侧同值）；次条＝换归一痕（old/new vendor
@@ -243,7 +243,7 @@ class AiplatformModelProviderClientContractTest {
             """;
 
     /**
-     * aiplatform POST /api/backoffice/model-providers/{providerKey}/remote-models 的真实
+     * aiplatform POST /api/backoffice/provider-accounts/{providerKey}/remote-models 的真实
      * 成功响应形状（种子实值＋BackofficeModelCatalogSeamTest 语义缩影）：远端五条
      * （modelId 序稳定）——已入库三条（trackedConfigKeys 非空：flash→
      * deepseek-v4-flash-ga-260731／pro→deepseek-v4-pro-ga-260813／doubao-flagship→
@@ -409,27 +409,27 @@ class AiplatformModelProviderClientContractTest {
             }
             """;
 
-    // ========== 清单读面（GET /model-providers：裸 List + apiKeyMasked 掩码形照实绑定）==========
+    // ========== 清单读面（GET /provider-accounts：裸 List + apiKeyMasked 掩码形照实绑定）==========
 
     @Test
     void given_providersRead_when_listProviders_then_wireUrlMirrorsProviderContract() {
         String[] wireUrl = new String[1];
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithStubTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
                 PROVIDERS_ENVELOPE, wireUrl, new String[1]);
 
         appService.listProviders();
 
-        // 出站 wire 形状逐字镜像 provider 契约：GET /api/backoffice/model-providers（裸顶层、
+        // 出站 wire 形状逐字镜像 provider 契约：GET /api/backoffice/provider-accounts（裸顶层、
         // 无查询参数——通道行有界不造分页）
-        assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/model-providers");
+        assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/provider-accounts");
     }
 
     @Test
     void given_providersEnvelope_when_listProviders_then_maskedKeyBoundAsIsOrNullForUnset() {
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithStubTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
                 PROVIDERS_ENVELOPE, new String[1], new String[1]);
 
-        List<AiplatformModelProviderResponse> providers = appService.listProviders();
+        List<AiplatformProviderAccountResponse> providers = appService.listProviders();
 
         // 信封正确拆开——证明 MODEL_PROVIDER_LIST_TYPEREF 按 ApiResponse<List<…>> 裸 List
         // 反序列化；三通道行按键序
@@ -464,12 +464,12 @@ class AiplatformModelProviderClientContractTest {
         assertThat(volcengine.enabled()).isTrue();
     }
 
-    // ========== 单行读面（GET /model-providers/{providerKey}：providerKey 路径参数透传）==========
+    // ========== 单行读面（GET /provider-accounts/{providerKey}：providerKey 路径参数透传）==========
 
     @Test
     void given_providerKey_when_getProvider_then_wireUrlMirrorsProviderContract() {
         String[] wireUrl = new String[1];
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithStubTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
                 PROVIDER_ENVELOPE, wireUrl, new String[1]);
 
         appService.getProvider(PROVIDER_KEY);
@@ -477,15 +477,15 @@ class AiplatformModelProviderClientContractTest {
         // providerKey 为字符串路径参数透传（键名即协议路由前缀），admin 不解析不预校验——
         // 未知键由 provider 判 404 PRJ_065（spec #101）
         assertThat(wireUrl[0]).isEqualTo(
-                "http://stub-aiplatform/api/backoffice/model-providers/" + PROVIDER_KEY);
+                "http://stub-aiplatform/api/backoffice/provider-accounts/" + PROVIDER_KEY);
     }
 
     @Test
     void given_providerEnvelope_when_getProvider_then_eightFacetsBoundWithMaskedKey() {
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithStubTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
                 PROVIDER_ENVELOPE, new String[1], new String[1]);
 
-        AiplatformModelProviderResponse provider = appService.getProvider(PROVIDER_KEY);
+        AiplatformProviderAccountResponse provider = appService.getProvider(PROVIDER_KEY);
 
         // 信封正确拆开——证明 MODEL_PROVIDER_TYPEREF 按 ApiResponse<…> 单对象反序列化；
         // 八件全绑定（运维中代表面：掩码＋最近写者俱全；vendor 紧随 providerKey）
@@ -499,24 +499,24 @@ class AiplatformModelProviderClientContractTest {
         assertThat(provider.updatedAt()).isEqualTo("2026-11-02T15:20:00");
     }
 
-    // ========== 创建（POST /model-providers：五件命令体——vendor 归一供应商、apiKey 收全量、enabled 装箱）==========
+    // ========== 创建（POST /provider-accounts：五件命令体——vendor 归一供应商、apiKey 收全量、enabled 装箱）==========
 
     @Test
     void given_createCommand_when_createProvider_then_wireUrlAndBodyMirrorProviderContract() throws Exception {
         String[] wireUrl = new String[1];
         String[] wireBody = new String[1];
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithStubTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
                 PROVIDER_ENVELOPE, wireUrl, wireBody);
 
-        appService.createProvider(new AiplatformModelProviderCreateCommand(
+        appService.createProvider(new AiplatformProviderAccountCreateCommand(
                 "deepseek-2", "deepseek", "https://api.deepseek.com", "sk-real-secret-key-9f2c", true));
 
-        // 出站 wire 形状逐字镜像 provider 契约：POST /api/backoffice/model-providers，
+        // 出站 wire 形状逐字镜像 provider 契约：POST /api/backoffice/provider-accounts，
         // 命令体 {providerKey, vendor, baseUrl, apiKey, enabled} 五字段——逐字镜像
-        // ModelProviderCreateCommand（声明序同 provider swagger），无增删；vendor 归一供应商
+        // ProviderAccountCreateCommand（声明序同 provider swagger），无增删；vendor 归一供应商
         // 原样出站（同供应商多账号行同填——BFF 不从 providerKey 推导）；apiKey 全量值原样
         // 出站（写面唯一明文入口）
-        assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/model-providers");
+        assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/provider-accounts");
         var body = new ObjectMapper().readTree(wireBody[0]);
         assertThat(body.fieldNames()).toIterable()
                 .containsExactly("providerKey", "vendor", "baseUrl", "apiKey", "enabled");
@@ -530,14 +530,14 @@ class AiplatformModelProviderClientContractTest {
     @Test
     void given_createCommandWithDefaults_when_createProvider_then_nullsSerializedPresentNotOmitted() throws Exception {
         String[] wireBody = new String[1];
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithStubTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
                 PROVIDER_ENVELOPE, new String[1], wireBody);
 
         // vendor 缺省＋暂不配置 key＋enabled 缺省：vendor/apiKey/enabled null 出站——null
         // 在场而非缺省（全局 Jackson 含 null）；enabled 装箱 Boolean 与 provider 命令同型
         // ——原生 boolean 会把缺省绑成 false 停用，语义反了；vendor「缺省＝providerKey 同值」
         // 归 provider 写用例裁决，BFF 不代填
-        appService.createProvider(new AiplatformModelProviderCreateCommand(
+        appService.createProvider(new AiplatformProviderAccountCreateCommand(
                 "moonshot", null, "https://api.moonshot.cn/v1", null, null));
 
         var body = new ObjectMapper().readTree(wireBody[0]);
@@ -550,11 +550,11 @@ class AiplatformModelProviderClientContractTest {
 
     @Test
     void given_createReceiptEnvelope_when_createProvider_then_receiptMasked() {
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithStubTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
                 PROVIDER_ENVELOPE, new String[1], new String[1]);
 
-        AiplatformModelProviderResponse receipt = appService.createProvider(
-                new AiplatformModelProviderCreateCommand(
+        AiplatformProviderAccountResponse receipt = appService.createProvider(
+                new AiplatformProviderAccountCreateCommand(
                         "volcengine", null, "https://ark.cn-beijing.volces.com/api/v3",
                         "sk-real-secret-key-cd12", null));
 
@@ -564,24 +564,24 @@ class AiplatformModelProviderClientContractTest {
         assertThat(receipt.updatedAt()).isEqualTo("2026-11-02T15:20:00");
     }
 
-    // ========== 更新（PUT /model-providers/{providerKey}：vendor 居首四件命令体，缺省肢＝保持现值，wire 保真）==========
+    // ========== 更新（PUT /provider-accounts/{providerKey}：vendor 居首四件命令体，缺省肢＝保持现值，wire 保真）==========
 
     @Test
     void given_updateCommandWithExplicitLimbs_when_updateProvider_then_wireUrlAndBodyMirrorProviderContract() throws Exception {
         String[] wireUrl = new String[1];
         String[] wireBody = new String[1];
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithStubTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
                 PROVIDER_ENVELOPE, wireUrl, wireBody);
 
-        appService.updateProvider(PROVIDER_KEY, new AiplatformModelProviderUpdateCommand(
+        appService.updateProvider(PROVIDER_KEY, new AiplatformProviderAccountUpdateCommand(
                 "doubao", "https://ark.cn-beijing.volces.com/api/v3", "sk-new-secret-key-77e1", false));
 
-        // 出站 wire 形状逐字镜像 provider 契约：PUT /api/backoffice/model-providers/{providerKey}，
-        // 命令体 {vendor, baseUrl, apiKey, enabled} 四字段——逐字镜像 ModelProviderUpdateCommand
+        // 出站 wire 形状逐字镜像 provider 契约：PUT /api/backoffice/provider-accounts/{providerKey}，
+        // 命令体 {vendor, baseUrl, apiKey, enabled} 四字段——逐字镜像 ProviderAccountUpdateCommand
         // （声明序同 provider swagger，vendor 居首）；显式写 vendor＝换归一原样出站、换 key 携
         // 全量新值（写面唯一明文入口）、显式 false＝有意停用
         assertThat(wireUrl[0]).isEqualTo(
-                "http://stub-aiplatform/api/backoffice/model-providers/" + PROVIDER_KEY);
+                "http://stub-aiplatform/api/backoffice/provider-accounts/" + PROVIDER_KEY);
         var body = new ObjectMapper().readTree(wireBody[0]);
         assertThat(body.fieldNames()).toIterable()
                 .containsExactly("vendor", "baseUrl", "apiKey", "enabled");
@@ -594,7 +594,7 @@ class AiplatformModelProviderClientContractTest {
     @Test
     void given_updateCommandWithDefaultedLimbs_when_updateProvider_then_nullsKeepCurrentOnWire() throws Exception {
         String[] wireBody = new String[1];
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithStubTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
                 PROVIDER_ENVELOPE, new String[1], wireBody);
 
         // 只换 baseUrl（换地址）：vendor/apiKey/enabled 缺省＝保持现值——三可空肢 null 出站在场
@@ -602,7 +602,7 @@ class AiplatformModelProviderClientContractTest {
         // 掩码、缺省清空＝读一次即丢 key；enabled 缺省翻转会把停用通道意外复启；vendor 缺省
         // 翻转会误切计量/单价匹配维度）
         appService.updateProvider(PROVIDER_KEY,
-                new AiplatformModelProviderUpdateCommand(null, "https://ark.cn-beijing.volces.com/api/v4", null, null));
+                new AiplatformProviderAccountUpdateCommand(null, "https://ark.cn-beijing.volces.com/api/v4", null, null));
 
         var body = new ObjectMapper().readTree(wireBody[0]);
         assertThat(body.fieldNames()).toIterable()
@@ -615,11 +615,11 @@ class AiplatformModelProviderClientContractTest {
 
     @Test
     void given_updateReceiptEnvelope_when_updateProvider_then_receiptSameShapeAsGet() {
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithStubTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
                 PROVIDER_ENVELOPE, new String[1], new String[1]);
 
-        AiplatformModelProviderResponse receipt = appService.updateProvider(PROVIDER_KEY,
-                new AiplatformModelProviderUpdateCommand(null,
+        AiplatformProviderAccountResponse receipt = appService.updateProvider(PROVIDER_KEY,
+                new AiplatformProviderAccountUpdateCommand(null,
                         "https://ark.cn-beijing.volces.com/api/v3", null, null));
 
         // 回执＝写入后读面（与 GET 同形——provider 落库后重读同一视图）：vendor 随行、八件全绑定
@@ -628,13 +628,13 @@ class AiplatformModelProviderClientContractTest {
         assertThat(receipt.operatorId()).isEqualTo("700210");
     }
 
-    // ========== 删除（DELETE /model-providers/{providerKey}：DELETE 动词＋无请求体）==========
+    // ========== 删除（DELETE /provider-accounts/{providerKey}：DELETE 动词＋无请求体）==========
 
     @Test
     void given_providerKey_when_deleteProvider_then_wireUrlMirrorsProviderContractWithNoBody() {
         String[] wireUrl = new String[1];
         String[] wireBody = new String[1];
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithStubTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
                 VOID_ENVELOPE, wireUrl, wireBody);
 
         appService.deleteProvider(PROVIDER_KEY);
@@ -642,17 +642,17 @@ class AiplatformModelProviderClientContractTest {
         // DELETE 动词唯一出口（openApiClient.delete 无 body 参数）、无请求体（wireBody 记 null
         // ——stub delete 分支钉死）；回执 ApiResponse<Void> data null 信封即回执
         assertThat(wireUrl[0]).isEqualTo(
-                "http://stub-aiplatform/api/backoffice/model-providers/" + PROVIDER_KEY);
+                "http://stub-aiplatform/api/backoffice/provider-accounts/" + PROVIDER_KEY);
         assertThat(wireBody[0]).isNull();
     }
 
-    // ========== 远端清单拉取（POST /model-providers/{providerKey}/remote-models：无请求体＋对照结构）==========
+    // ========== 远端清单拉取（POST /provider-accounts/{providerKey}/remote-models：无请求体＋对照结构）==========
 
     @Test
     void given_providerKey_when_pullRemoteModels_then_wireUrlMirrorsProviderContractWithNoBody() {
         String[] wireUrl = new String[1];
         String[] wireBody = new String[1];
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithStubTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
                 REMOTE_CATALOG_ENVELOPE, wireUrl, wireBody);
 
         appService.pullRemoteModels(PROVIDER_KEY);
@@ -660,13 +660,13 @@ class AiplatformModelProviderClientContractTest {
         // 拉取动作非资源创建——provider 路由原形 POST，但无请求体（null body 发空 body，
         // 同重试归档先例）；只读探测不动库（纯读动作零留痕）
         assertThat(wireUrl[0]).isEqualTo(
-                "http://stub-aiplatform/api/backoffice/model-providers/" + PROVIDER_KEY + "/remote-models");
+                "http://stub-aiplatform/api/backoffice/provider-accounts/" + PROVIDER_KEY + "/remote-models");
         assertThat(wireBody[0]).isNull();
     }
 
     @Test
     void given_remoteCatalogEnvelope_when_pullRemoteModels_then_comparisonStructureBound() {
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithStubTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
                 REMOTE_CATALOG_ENVELOPE, new String[1], new String[1]);
 
         AiplatformRemoteModelCatalogResponse catalog = appService.pullRemoteModels(PROVIDER_KEY);
@@ -712,27 +712,27 @@ class AiplatformModelProviderClientContractTest {
         assertThat(stale.enabled()).isFalse();
     }
 
-    // ========== 留痕读面（GET /model-providers/{providerKey}/traces：掩码快照＋创建/删除痕 null 形）==========
+    // ========== 留痕读面（GET /provider-accounts/{providerKey}/traces：掩码快照＋创建/删除痕 null 形）==========
 
     @Test
     void given_providerKey_when_listTraces_then_wireUrlMirrorsProviderContract() {
         String[] wireUrl = new String[1];
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithStubTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
                 TRACES_ENVELOPE, wireUrl, new String[1]);
 
         appService.listTraces(PROVIDER_KEY);
 
         // 寻址同 GET 单行读面（providerKey 透传不预校验），留痕子路径 /traces 直挂
         assertThat(wireUrl[0]).isEqualTo(
-                "http://stub-aiplatform/api/backoffice/model-providers/" + PROVIDER_KEY + "/traces");
+                "http://stub-aiplatform/api/backoffice/provider-accounts/" + PROVIDER_KEY + "/traces");
     }
 
     @Test
     void given_tracesEnvelope_when_listTraces_then_maskedSnapshotsBoundWithCreateDeleteNullShapes() {
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithStubTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
                 TRACES_ENVELOPE, new String[1], new String[1]);
 
-        List<AiplatformModelProviderTraceResponse> traces = appService.listTraces(PROVIDER_KEY);
+        List<AiplatformProviderAccountTraceResponse> traces = appService.listTraces(PROVIDER_KEY);
 
         // 信封正确拆开——data 为裸 List（append-only 时间倒序，最近先）；五痕覆盖五形
         assertThat(traces).hasSize(5);
@@ -816,7 +816,7 @@ class AiplatformModelProviderClientContractTest {
 
     @Test
     void given_prj072ErrorEnvelope_when_deleteProvider_then_passThroughWithoutMapping() {
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithErrorTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithErrorTransport(
                 409, PRJ_072_ERROR_ENVELOPE, new String[1]);
 
         // 悬空引用拦截（先删改这些配置行，候选随档删）：HTTP 409 + 数字业务码 4072
@@ -834,7 +834,7 @@ class AiplatformModelProviderClientContractTest {
 
     @Test
     void given_prj077ErrorEnvelope_when_pullRemoteModels_then_passThroughWithoutMapping() {
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithErrorTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithErrorTransport(
                 502, PRJ_077_ERROR_ENVELOPE, new String[1]);
 
         // 上游不可用明确报错不静默（带理由）：HTTP 502 + 数字业务码 4077
@@ -852,7 +852,7 @@ class AiplatformModelProviderClientContractTest {
 
     @Test
     void given_prj076ErrorEnvelope_when_pullRemoteModels_then_passThroughWithoutMapping() {
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithErrorTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithErrorTransport(
                 400, PRJ_076_ERROR_ENVELOPE, new String[1]);
 
         // 拉取前置（通道 key 空——无凭证不打上游）：HTTP 400 + 数字业务码 4076（PRJ_076）
@@ -879,13 +879,13 @@ class AiplatformModelProviderClientContractTest {
 
     /** 断言 PRJ_065 经指定端点族透传：HTTP 404＋数字业务码 4065＋message 原样。 */
     private static void assertPrj065Passthrough(String endpoint) {
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithErrorTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithErrorTransport(
                 404, PRJ_065_ERROR_ENVELOPE, new String[1]);
 
         var invocation = switch (endpoint) {
             case "detail" -> (Runnable) () -> appService.getProvider("moonshot");
             case "update" -> (Runnable) () -> appService.updateProvider("moonshot",
-                    new AiplatformModelProviderUpdateCommand(null, "https://api.moonshot.cn/v1", null, null));
+                    new AiplatformProviderAccountUpdateCommand(null, "https://api.moonshot.cn/v1", null, null));
             case "delete" -> (Runnable) () -> appService.deleteProvider("moonshot");
             case "pullRemoteModels" -> (Runnable) () -> appService.pullRemoteModels("moonshot");
             case "traces" -> (Runnable) () -> appService.listTraces("moonshot");
@@ -905,11 +905,11 @@ class AiplatformModelProviderClientContractTest {
 
     @Test
     void given_prj067ErrorEnvelope_when_createProvider_then_passThroughWithoutMapping() {
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithErrorTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithErrorTransport(
                 409, PRJ_067_ERROR_ENVELOPE, new String[1]);
 
         // 键名已存在（键名唯一——改既有行走 PUT）：HTTP 409 + 数字业务码 4067（PRJ_067）
-        assertThatThrownBy(() -> appService.createProvider(new AiplatformModelProviderCreateCommand(
+        assertThatThrownBy(() -> appService.createProvider(new AiplatformProviderAccountCreateCommand(
                 "volcengine", null, "https://ark.cn-beijing.volces.com/api/v3", null, null)))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
@@ -930,14 +930,14 @@ class AiplatformModelProviderClientContractTest {
 
     /** 断言 PRJ_069 经创建/更新透传：HTTP 400＋数字业务码 4069＋message 原样。 */
     private static void assertPrj069Passthrough(String endpoint) {
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithErrorTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithErrorTransport(
                 400, PRJ_069_ERROR_ENVELOPE, new String[1]);
 
         var invocation = switch (endpoint) {
             case "create" -> (Runnable) () -> appService.createProvider(
-                    new AiplatformModelProviderCreateCommand("moonshot", null, null, null, null));
+                    new AiplatformProviderAccountCreateCommand("moonshot", null, null, null, null));
             case "update" -> (Runnable) () -> appService.updateProvider("volcengine",
-                    new AiplatformModelProviderUpdateCommand(null, null, null, null));
+                    new AiplatformProviderAccountUpdateCommand(null, null, null, null));
             default -> throw new IllegalArgumentException("未知端点族: " + endpoint);
         };
 
@@ -963,15 +963,15 @@ class AiplatformModelProviderClientContractTest {
 
     /** 断言 PRJ_034 经三写口透传：HTTP 400＋数字业务码 4034＋message 原样。 */
     private static void assertPrj034Passthrough(String endpoint) {
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithErrorTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithErrorTransport(
                 400, PRJ_034_ERROR_ENVELOPE, new String[1]);
 
         var invocation = switch (endpoint) {
             case "create" -> (Runnable) () -> appService.createProvider(
-                    new AiplatformModelProviderCreateCommand(
+                    new AiplatformProviderAccountCreateCommand(
                             "moonshot", null, "https://api.moonshot.cn/v1", null, null));
             case "update" -> (Runnable) () -> appService.updateProvider("volcengine",
-                    new AiplatformModelProviderUpdateCommand(null, "https://api.moonshot.cn/v1", null, null));
+                    new AiplatformProviderAccountUpdateCommand(null, "https://api.moonshot.cn/v1", null, null));
             case "delete" -> (Runnable) () -> appService.deleteProvider("volcengine");
             default -> throw new IllegalArgumentException("未知端点族: " + endpoint);
         };
@@ -997,15 +997,15 @@ class AiplatformModelProviderClientContractTest {
 
     /** 断言 PRJ_087 经创建/更新透传：HTTP 400＋数字业务码 4087＋message 原样。 */
     private static void assertPrj087Passthrough(String endpoint) {
-        var appService = AiplatformWireTestSupport.modelProviderAppServiceWithErrorTransport(
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithErrorTransport(
                 400, PRJ_087_ERROR_ENVELOPE, new String[1]);
 
         var invocation = switch (endpoint) {
             case "create" -> (Runnable) () -> appService.createProvider(
-                    new AiplatformModelProviderCreateCommand("deepseek-2", "DeepSeek",
+                    new AiplatformProviderAccountCreateCommand("deepseek-2", "DeepSeek",
                             "https://api.deepseek.com", null, null));
             case "update" -> (Runnable) () -> appService.updateProvider("volcengine",
-                    new AiplatformModelProviderUpdateCommand("DeepSeek",
+                    new AiplatformProviderAccountUpdateCommand("DeepSeek",
                             "https://ark.cn-beijing.volces.com/api/v3", null, null));
             default -> throw new IllegalArgumentException("未知端点族: " + endpoint);
         };

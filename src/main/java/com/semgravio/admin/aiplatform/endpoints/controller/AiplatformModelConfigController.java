@@ -106,7 +106,7 @@ public class AiplatformModelConfigController {
             description = "新建配置：语义键随体（已存在 409 <strong>PRJ_068</strong>＝"
                     + "数字业务码 4068——语义键唯一，改既有档走 PUT）；所属通道必须已有行"
                     + "（400 <strong>PRJ_071</strong>＝4071——<strong>先建通道再挂配置</strong>，"
-                    + "通道面 POST /model-providers）；实际模型名必填（400 <strong>PRJ_070"
+                    + "账号面 POST /provider-accounts）；实际模型名必填（400 <strong>PRJ_070"
                     + "</strong>＝4070）；显示名可空（＝回落语义键）；enabled 缺省 true、"
                     + "thinkingEnabled 缺省 false（显式关——两肢 Boolean 装箱，null 出站在场＝"
                     + "provider 缺省）。创建即落痕（old 全 null）。<strong>「勾选入库」复用本写口"

@@ -2,25 +2,25 @@ package com.semgravio.admin.aiplatform.application;
 
 import java.util.List;
 
-import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelProviderCreateCommand;
-import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelProviderUpdateCommand;
-import com.semgravio.admin.aiplatform.application.dto.response.AiplatformModelProviderResponse;
-import com.semgravio.admin.aiplatform.application.dto.response.AiplatformModelProviderTraceResponse;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProviderAccountCreateCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProviderAccountUpdateCommand;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProviderAccountResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProviderAccountTraceResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformRemoteModelCatalogResponse;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderCreateWireRequest;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderTraceWireResponse;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderUpdateWireRequest;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountCreateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountTraceWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountUpdateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformRemoteModelCatalogWireResponse;
 import com.semgravio.admin.aiplatform.infrastructure.AiplatformClient;
 import org.springframework.stereotype.Service;
 
 /**
- * aiplatform 模型供应商域 BFF 应用服务——通道全生命周期管理（issue #110 B1，spec
- * #101 B 批，镜像 aiplatform #367 通道 CRUD＋留痕 / #368 远端清单拉取）：模型供应商
- * （通道）行的清单/单行/创建/更新/删除/远端模型清单手动拉取/变更留痕读面。通道配置归
- * aiplatform business.project 上下文——admin 不持业务逻辑、不持通道数据（与模型配置域
- * 独立 controller 面，通道/配置分权）。
+ * aiplatform 供应商账号域 BFF 应用服务——账号全生命周期管理（issue #110 B1，spec
+ * #101 B 批，镜像 aiplatform #367 账号 CRUD＋留痕 / #368 远端清单拉取）：供应商账号
+ * （账号）行的清单/单行/创建/更新/删除/远端模型清单手动拉取/变更留痕读面。账号配置归
+ * aiplatform business.project 上下文——admin 不持业务逻辑、不持账号数据（与模型配置域
+ * 独立 controller 面，账号/配置分权）。
  *
  * <p>admin 作为 BFF 忠实透传（spec #101）：寻址键 {@code providerKey} 为字符串路径
  * 参数——透传不解析不预校验，未知键由 provider 判 404 PRJ_065（数字业务码 4065）。
@@ -37,84 +37,84 @@ import org.springframework.stereotype.Service;
  * @since 0.1.0
  */
 @Service
-public class AiplatformModelProviderAppService {
+public class AiplatformProviderAccountAppService {
 
     private final AiplatformClient aiplatformClient;
 
-    public AiplatformModelProviderAppService(AiplatformClient aiplatformClient) {
+    public AiplatformProviderAccountAppService(AiplatformClient aiplatformClient) {
         this.aiplatformClient = aiplatformClient;
     }
 
     /**
-     * 通道清单读面（透传 aiplatform）——全部通道行按键序；apiKey 只出掩码形（尾 4 位，
-     * null＝未配置），admin 忠实透传掩码值不二次处理。种子单通道：deepseek 官方
+     * 账号清单读面（透传 aiplatform）——全部账号行按键序；apiKey 只出掩码形（尾 4 位，
+     * null＝未配置），admin 忠实透传掩码值不二次处理。种子单账号：deepseek 官方
      * （provider V79 收敛后净效果——volcengine 行已清）。
      */
-    public List<AiplatformModelProviderResponse> listProviders() {
-        return aiplatformClient.listModelProviders().stream()
-                .map(AiplatformModelProviderAppService::toProvider)
+    public List<AiplatformProviderAccountResponse> listProviders() {
+        return aiplatformClient.listProviderAccounts().stream()
+                .map(AiplatformProviderAccountAppService::toProvider)
                 .toList();
     }
 
     /**
-     * 通道单行读面（透传 aiplatform）——掩码形同清单。{@code providerKey} 字符串路径
+     * 账号单行读面（透传 aiplatform）——掩码形同清单。{@code providerKey} 字符串路径
      * 参数原样出站（键名即协议路由前缀——volcengine/deepseek 等，不解析不预校验），
      * 未知键由 provider 判 404 PRJ_065（数字业务码 4065）。
      */
-    public AiplatformModelProviderResponse getProvider(String providerKey) {
-        return toProvider(aiplatformClient.getModelProvider(providerKey));
+    public AiplatformProviderAccountResponse getProvider(String providerKey) {
+        return toProvider(aiplatformClient.getProviderAccount(providerKey));
     }
 
     /**
-     * 通道创建（透传 aiplatform）——新建接入通道：键名（＝协议路由前缀，OpenAI 兼容
+     * 账号创建（透传 aiplatform）——新建接入账号：键名（＝协议路由前缀，OpenAI 兼容
      * 统一接、SDK 内置前缀走原生 provider）随体、已存在 409 PRJ_067；baseUrl 必填
      * （PRJ_069）；vendor 归一供应商缺省＝providerKey 同值（显式值受控值校验 PRJ_087
      * ——均归 provider，admin 不代填）；apiKey 收全量值（null/空白＝暂不配置——装配按
      * PRJ_063 明确报错）；enabled 缺省 true。回执 apiKey 已掩码（尾 4 位忠实透传）。
-     * 创建即落痕（old 全 null）。新通道接入＝建通道行＋配置行两步（配置面 POST
+     * 创建即落痕（old 全 null）。新账号接入＝建账号行＋配置行两步（配置面 POST
      * /model-configs），不动结构。
      */
-    public AiplatformModelProviderResponse createProvider(AiplatformModelProviderCreateCommand command) {
-        return toProvider(aiplatformClient.createModelProvider(
-                new AiplatformModelProviderCreateWireRequest(
+    public AiplatformProviderAccountResponse createProvider(AiplatformProviderAccountCreateCommand command) {
+        return toProvider(aiplatformClient.createProviderAccount(
+                new AiplatformProviderAccountCreateWireRequest(
                         command.providerKey(), command.vendor(), command.baseUrl(),
                         command.apiKey(), command.enabled())));
     }
 
     /**
-     * 通道更新（透传 aiplatform）——PUT 全量语义：baseUrl 终态替换；vendor、apiKey 与
+     * 账号更新（透传 aiplatform）——PUT 全量语义：baseUrl 终态替换；vendor、apiKey 与
      * enabled 缺省＝保持现值（vendor 是计量与单价匹配的维度腿；apiKey 读面只出掩码、缺省
-     * 清空＝读一次即丢 key；enabled 缺省翻转会把停用通道在换 key 时意外复启——三肢皆
+     * 清空＝读一次即丢 key；enabled 缺省翻转会把停用账号在换 key 时意外复启——三肢皆
      * 显式写才动）。缺省肢在 wire 请求体上保真（可空肢 null 在场＝保持现值）。换归一携
      * 显式新值（受控值校验 PRJ_087 归 provider）；换 key 携全量新值（写面唯一明文入口）；
-     * 清除 key 无写面（下线通道走 enabled=false）。值面无动＝幂等回执不落痕；回滚＝
+     * 清除 key 无写面（下线账号走 enabled=false）。值面无动＝幂等回执不落痕；回滚＝
      * 留痕旧值快照写回（换 key 回滚＝操作者重输旧 key 全量值——留痕只出掩码，不作密钥
-     * 找回面）。换 key/换地址下一轮命令构建即生效（模型实例缓存键含通道指纹——进行中
+     * 找回面）。换 key/换地址下一轮命令构建即生效（模型实例缓存键含账号指纹——进行中
      * run 不定格）。
      */
-    public AiplatformModelProviderResponse updateProvider(
-            String providerKey, AiplatformModelProviderUpdateCommand command) {
-        return toProvider(aiplatformClient.updateModelProvider(providerKey,
-                new AiplatformModelProviderUpdateWireRequest(
+    public AiplatformProviderAccountResponse updateProvider(
+            String providerKey, AiplatformProviderAccountUpdateCommand command) {
+        return toProvider(aiplatformClient.updateProviderAccount(providerKey,
+                new AiplatformProviderAccountUpdateWireRequest(
                         command.vendor(), command.baseUrl(), command.apiKey(), command.enabled())));
     }
 
     /**
-     * 通道删除（透传 aiplatform）——删除通道行；仍被模型配置或候选行引用即 409 PRJ_072
+     * 账号删除（透传 aiplatform）——删除账号行；仍被模型配置或候选行引用即 409 PRJ_072
      * （先删改这些配置行——候选随档删，悬空引用不留静默坑）。删成落痕（new 全 null，留痕跨行存活）。
      * 操作者经框架透传头落痕（缺头由 provider 域面守卫 PRJ_034 拦，admin 不拦）。
      */
     public void deleteProvider(String providerKey) {
-        aiplatformClient.deleteModelProvider(providerKey);
+        aiplatformClient.deleteProviderAccount(providerKey);
     }
 
     /**
-     * 远端模型清单手动拉取（透传 aiplatform）——按通道行真拉远端模型清单（OpenAI 兼容
+     * 远端模型清单手动拉取（透传 aiplatform）——按账号行真拉远端模型清单（OpenAI 兼容
      * GET {baseUrl}/models）并与库内配置对照：条目 trackedConfigKeys 空＝远端有库里无
      * （建议入库）；staleConfigs＝库内指向远端已无（提示过时）。每次全量真拉无缓存（手动
      * 同步——自动定时同步备案未来增强）。条目 status 如实转述上游（方舟：无 status＝活跃、
      * Shutdown/Retiring＝下架/退场中）。上游不可用明确报错不静默（502 PRJ_077 带理由）；
-     * 通道 key 空 400 PRJ_076；停用通道可拉（巡检语义）。纯读动作零留痕——「勾选入库」
+     * 账号 key 空 400 PRJ_076；停用账号可拉（巡检语义）。纯读动作零留痕——「勾选入库」
      * 不经此响应回写，复用配置创建写口。
      */
     public AiplatformRemoteModelCatalogResponse pullRemoteModels(String providerKey) {
@@ -122,28 +122,28 @@ public class AiplatformModelProviderAppService {
     }
 
     /**
-     * 通道变更留痕读面（透传 aiplatform）——该通道全部变更留痕按时间倒序（最近先）。
+     * 账号变更留痕读面（透传 aiplatform）——该账号全部变更留痕按时间倒序（最近先）。
      * 每痕＝一次实际变更（幂等重写不落痕）：前后全量值快照（apiKey 快照读面一律掩码
      * ——尾 4 位足以比对哪次换了哪把 key，不作密钥找回面）＋操作者＋时刻。创建痕 old
      * 全 null、删除痕 new 全 null；append-only 跨行存活——行删除后留痕仍可读（空清单
      * ＝从未有行，行读面负责 404 判别）。
      */
-    public List<AiplatformModelProviderTraceResponse> listTraces(String providerKey) {
-        return aiplatformClient.listModelProviderTraces(providerKey).stream()
-                .map(AiplatformModelProviderAppService::toTrace)
+    public List<AiplatformProviderAccountTraceResponse> listTraces(String providerKey) {
+        return aiplatformClient.listProviderAccountTraces(providerKey).stream()
+                .map(AiplatformProviderAccountAppService::toTrace)
                 .toList();
     }
 
     /** wire 行 → 北向行（掩码值与 vendor 忠实透传——admin 不二次处理不尝试解掩、不推导）。 */
-    private static AiplatformModelProviderResponse toProvider(AiplatformModelProviderWireResponse wire) {
-        return new AiplatformModelProviderResponse(
+    private static AiplatformProviderAccountResponse toProvider(AiplatformProviderAccountWireResponse wire) {
+        return new AiplatformProviderAccountResponse(
                 wire.providerKey(), wire.vendor(), wire.baseUrl(), wire.apiKeyMasked(), wire.enabled(),
                 wire.operatorId(), wire.operatorName(), wire.updatedAt());
     }
 
     /** wire 留痕行 → 北向留痕行（apiKey 快照掩码值与 vendor 新旧值忠实透传）。 */
-    private static AiplatformModelProviderTraceResponse toTrace(AiplatformModelProviderTraceWireResponse wire) {
-        return new AiplatformModelProviderTraceResponse(
+    private static AiplatformProviderAccountTraceResponse toTrace(AiplatformProviderAccountTraceWireResponse wire) {
+        return new AiplatformProviderAccountTraceResponse(
                 wire.id(),
                 wire.oldVendor(), wire.oldBaseUrl(), wire.oldApiKeyMasked(), wire.oldEnabled(),
                 wire.newVendor(), wire.newBaseUrl(), wire.newApiKeyMasked(), wire.newEnabled(),

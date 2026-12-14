@@ -10,7 +10,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * 唯一——改既有档走 PUT）；所属通道必须已有行（400 PRJ_071＝4071——先建通道行再挂配置）；
  * 实际模型名必填（400 PRJ_070＝4070）——均由 provider 聚合守卫裁决，错误信封原样透传。
  *
- * <p><strong>刻意不带 bean 校验注解</strong>（照 {@code AiplatformModelProviderCreateCommand}
+ * <p><strong>刻意不带 bean 校验注解</strong>（照 {@code AiplatformProviderAccountCreateCommand}
  * 先例）：字段合法性由 provider 写用例裁决，BFF 不加戏不重复校验。语义键即引用腿
  * ——建行后即可被绑定（绑定改配置写口的即时校验放行值＝清单 enabled=true 键集）；
  * 「勾选入库」（远端清单建议入库条）复用本写口：modelName 填所选条目 modelId、语义键

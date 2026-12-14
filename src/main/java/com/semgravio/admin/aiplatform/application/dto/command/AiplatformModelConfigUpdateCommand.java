@@ -13,7 +13,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * （终态字段不因缺省翻转——停用档换模型名/换通道不被意外复启、开思考的档换模型名不被
  * 意外关，显式 true/false 才翻转）。
  *
- * <p><strong>刻意不带 bean 校验注解</strong>（照 {@code AiplatformModelProviderUpdateCommand}
+ * <p><strong>刻意不带 bean 校验注解</strong>（照 {@code AiplatformProviderAccountUpdateCommand}
  * 先例）：providerKey/modelName 必填（缺省 400 PRJ_070）、所属通道必须已有行（400
  * PRJ_071）、配置不存在（404 PRJ_066）全由 provider 聚合守卫裁决，BFF 零推导零校验。
  * {@code enabled}/{@code thinkingEnabled} 为 <strong>Boolean 装箱</strong>（与 provider 命令

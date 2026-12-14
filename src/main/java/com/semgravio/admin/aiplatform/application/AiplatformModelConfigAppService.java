@@ -19,7 +19,7 @@ import org.springframework.stereotype.Service;
  * 删除/变更留痕读面。整体替换 #111 B2 的 {@code AiplatformModelTierAppService}——旧路径
  * {@code /model-tiers} 平台已拆、旧名「模型档位」已停用，路径段与载荷字段 {@code tierKey→
  * configKey}，并随 #370 深度思考开关扩 {@code thinkingEnabled} 一族。配置归 aiplatform
- * business.project 上下文——admin 不持业务逻辑、不持配置数据（与模型供应商域独立
+ * business.project 上下文——admin 不持业务逻辑、不持配置数据（与供应商账号域独立
  * controller 面，通道/配置分权）。
  *
  * <p>admin 作为 BFF 忠实透传：寻址键 {@code configKey} 为字符串路径参数——透传不解析不

@@ -5,8 +5,8 @@ import java.time.LocalDateTime;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * AI 平台模型供应商通道变更留痕读面行——北向出口，逐字镜像 aiplatform
- * {@code BackofficeModelProviderTraceResponse}（#367 通道留痕，issue #110 B1，spec
+ * AI 平台供应商账号变更留痕读面行——北向出口，逐字镜像 aiplatform
+ * {@code BackofficeProviderAccountTraceResponse}（#367 账号留痕，issue #110 B1，spec
  * #101 B 批；vendor 新旧值随 issue #142 对接 aiplatform #559）：一次实际变更的前后
  * 全量值快照＋操作者＋时刻，按时间倒序（最近先）。
  *
@@ -21,7 +21,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  *
  * @since 0.1.0
  */
-public record AiplatformModelProviderTraceResponse(
+public record AiplatformProviderAccountTraceResponse(
 
         /** 留痕标识（TSID 十进制串） */
         @Schema(description = "留痕标识（TSID 十进制串）")

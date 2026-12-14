@@ -148,7 +148,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *       PRJ_001/055/056/057/058/059 数字码须在 api-docs 在场；北向 schema 的两态
  *       status、留痕行 action（1=创建 2=推进 3=信息更新）与命令体（更新五字段/依据/
  *       required 布尔）同步自描述。</li>
- *   <li>模型供应商域七端点 @Operation 描述镜像（issue #110，spec #101 B 批 B1——镜像
+ *   <li>供应商账号域七端点 @Operation 描述镜像（issue #110，spec #101 B 批 B1——镜像
  *       aiplatform #367/#368 通道维护＋清单拉取；issue #142 对接 aiplatform #660 第 2 节⑨
  *       ——通道行 vendor 归一供应商、留痕新旧值、对照结构配置键字段名）：清单/单行
  *       （<strong>apiKey 一律掩码</strong>尾 4 位——provider 单点掩码、admin 忠实透传
@@ -1937,28 +1937,28 @@ class AiplatformSpringDocContractIntegrationTest {
     }
 
     @Test
-    @DisplayName("swagger 契约：模型供应商域七端点 @Operation 描述镜像 provider（#110／#142，通道语义/vendor 归一供应商/掩码口径/缺省肢语义/换 key 不重启 + PRJ_065~077/087 数字码在场；对照结构配置键字段名）")
-    void given_modelProviderEndpoints_when_readOperations_then_descriptionsMirrorProvider() throws Exception {
+    @DisplayName("swagger 契约：供应商账号域七端点 @Operation 描述镜像 provider（#110／#142／#150，账号语义/vendor 归一供应商/掩码口径/缺省肢语义/换 key 不重启 + PRJ_065~077/087 数字码在场；对照结构配置键字段名；旧 /model-providers 路径不在场）")
+    void given_providerAccountEndpoints_when_readOperations_then_descriptionsMirrorProvider() throws Exception {
         JsonNode paths = apiDocs().path("paths");
 
         // 清单：apiKey 一律掩码＋admin 忠实透传不二次处理＋换 key/换 baseUrl 不重启口径
-        JsonNode list = paths.path("/api/admin/aiplatform/model-providers").path("get");
-        assertThat(list.isMissingNode()).as("api-docs 应含模型供应商清单端点").isFalse();
+        JsonNode list = paths.path("/api/admin/aiplatform/provider-accounts").path("get");
+        assertThat(list.isMissingNode()).as("api-docs 应含供应商账号清单端点").isFalse();
         assertThat(list.path("summary").asText(""))
-                .contains("通道清单读面").contains("apiKey 一律掩码");
+                .contains("账号清单读面").contains("apiKey 一律掩码");
         assertThat(list.path("description").asText(""))
                 .contains("尾 4 位")
                 .contains("忠实透传不二次处理不尝试解掩")
                 .contains("零明文 key")
                 .contains("不发版不重启")
                 .contains("下一轮命令构建即生效")
-                .contains("通道指纹");
+                .contains("账号指纹");
 
         // 单行：掩码形同清单＋寻址键即协议路由前缀＋PRJ_065
-        JsonNode detail = paths.path("/api/admin/aiplatform/model-providers/{providerKey}").path("get");
-        assertThat(detail.isMissingNode()).as("api-docs 应含模型供应商单行端点").isFalse();
+        JsonNode detail = paths.path("/api/admin/aiplatform/provider-accounts/{providerKey}").path("get");
+        assertThat(detail.isMissingNode()).as("api-docs 应含供应商账号单行端点").isFalse();
         assertThat(detail.path("summary").asText(""))
-                .contains("通道单行读面").contains("掩码形");
+                .contains("账号单行读面").contains("掩码形");
         assertThat(detail.path("description").asText(""))
                 .contains("掩码形同清单")
                 .contains("协议路由前缀")
@@ -1967,10 +1967,10 @@ class AiplatformSpringDocContractIntegrationTest {
 
         // 创建：apiKey 收全量值（写面唯一明文入口）＋创建即留痕＋键名即协议路由前缀＋vendor
         // 归一供应商（缺省＝providerKey 同值由 provider 落定；受控值非法 PRJ_087）
-        JsonNode create = paths.path("/api/admin/aiplatform/model-providers").path("post");
-        assertThat(create.isMissingNode()).as("api-docs 应含模型供应商创建端点").isFalse();
+        JsonNode create = paths.path("/api/admin/aiplatform/provider-accounts").path("post");
+        assertThat(create.isMissingNode()).as("api-docs 应含供应商账号创建端点").isFalse();
         assertThat(create.path("summary").asText(""))
-                .contains("通道创建").contains("创建即留痕");
+                .contains("账号创建").contains("创建即留痕");
         assertThat(create.path("description").asText(""))
                 .contains("apiKey 收").contains("全量值")
                 .contains("唯一明文入口")
@@ -1987,10 +1987,10 @@ class AiplatformSpringDocContractIntegrationTest {
 
         // 更新：baseUrl 终态替换＋缺省肢＝保持现值（wire 保真不臆造默认值；vendor 居其列）＋
         // 换 key 不重启＋round-trip＋换归一＝显式写新值
-        JsonNode update = paths.path("/api/admin/aiplatform/model-providers/{providerKey}").path("put");
-        assertThat(update.isMissingNode()).as("api-docs 应含模型供应商更新端点").isFalse();
+        JsonNode update = paths.path("/api/admin/aiplatform/provider-accounts/{providerKey}").path("put");
+        assertThat(update.isMissingNode()).as("api-docs 应含供应商账号更新端点").isFalse();
         assertThat(update.path("summary").asText(""))
-                .contains("通道更新").contains("换 key").contains("停启用");
+                .contains("账号更新").contains("换 key").contains("停启用");
         assertThat(update.path("description").asText(""))
                 .contains("baseUrl 终态替换")
                 .contains("缺省＝保持现值")
@@ -2011,10 +2011,10 @@ class AiplatformSpringDocContractIntegrationTest {
 
         // 删除：被模型配置或候选行引用即拒（悬空引用不留静默坑）＋删成落痕跨行存活
         // （PRJ_072 文案 #146 终检追平上游——旧称「档位行」不回潮）
-        JsonNode delete = paths.path("/api/admin/aiplatform/model-providers/{providerKey}").path("delete");
-        assertThat(delete.isMissingNode()).as("api-docs 应含模型供应商删除端点").isFalse();
+        JsonNode delete = paths.path("/api/admin/aiplatform/provider-accounts/{providerKey}").path("delete");
+        assertThat(delete.isMissingNode()).as("api-docs 应含供应商账号删除端点").isFalse();
         assertThat(delete.path("summary").asText(""))
-                .contains("通道删除").contains("被配置或候选行引用即拒");
+                .contains("账号删除").contains("被配置或候选行引用即拒");
         assertThat(delete.path("description").asText(""))
                 .contains("PRJ_072").contains("4072")
                 .contains("先删改这些配置行")
@@ -2026,7 +2026,7 @@ class AiplatformSpringDocContractIntegrationTest {
         // 远端清单拉取：对照结构（trackedConfigKeys/staleConfigs——配置键字段名随模型配置域改名，
         // 旧名 trackedTierKeys/staleTiers 不得回潮）＋只读探测不动库＋勾选入库复用配置创建写口
         JsonNode pull = paths
-                .path("/api/admin/aiplatform/model-providers/{providerKey}/remote-models").path("post");
+                .path("/api/admin/aiplatform/provider-accounts/{providerKey}/remote-models").path("post");
         assertThat(pull.isMissingNode()).as("api-docs 应含远端模型清单拉取端点").isFalse();
         assertThat(pull.path("summary").asText(""))
                 .contains("远端模型清单手动拉取").contains("对照库内配置");
@@ -2049,15 +2049,15 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("上游不可用明确报错不静默")
                 .contains("PRJ_077").contains("4077")
                 .contains("PRJ_076").contains("4076")
-                .contains("停用通道可拉")
+                .contains("停用账号可拉")
                 .contains("纯读动作零留痕");
 
         // 留痕：key 快照掩码＋append-only 跨行存活＋创建痕/删除痕 null 形
         JsonNode traces =
-                paths.path("/api/admin/aiplatform/model-providers/{providerKey}/traces").path("get");
-        assertThat(traces.isMissingNode()).as("api-docs 应含通道变更留痕端点").isFalse();
+                paths.path("/api/admin/aiplatform/provider-accounts/{providerKey}/traces").path("get");
+        assertThat(traces.isMissingNode()).as("api-docs 应含供应商账号变更留痕端点").isFalse();
         assertThat(traces.path("summary").asText(""))
-                .contains("通道变更留痕读面").contains("key 快照掩码");
+                .contains("账号变更留痕读面").contains("key 快照掩码");
         assertThat(traces.path("description").asText(""))
                 .contains("时间倒序")
                 .contains("幂等重写不落痕")
@@ -2070,28 +2070,28 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("PRJ_065").contains("4065");
 
         // 读面 schema 自描述：掩码口径（provider 已掩码、admin 忠实透传不二次处理不尝试解掩）
-        assertThat(property("AiplatformModelProviderResponse", "apiKeyMasked")
+        assertThat(property("AiplatformProviderAccountResponse", "apiKeyMasked")
                 .path("description").asText(""))
                 .contains("尾 4 位")
                 .contains("未配置")
                 .contains("不二次处理不尝试解掩");
         // 留痕行 schema 自描述：掩码快照两肢（创建痕/删除痕对应侧 null）
-        assertThat(property("AiplatformModelProviderTraceResponse", "oldApiKeyMasked")
+        assertThat(property("AiplatformProviderAccountTraceResponse", "oldApiKeyMasked")
                 .path("description").asText(""))
                 .contains("尾 4 位")
                 .contains("此前未配置或创建痕");
         // 命令体 schema 自描述：缺省肢语义（apiKey round-trip 安全/enabled 保持现值/创建缺省 true 装箱）
-        assertThat(property("AiplatformModelProviderUpdateCommand", "apiKey")
+        assertThat(property("AiplatformProviderAccountUpdateCommand", "apiKey")
                 .path("description").asText(""))
                 .contains("全量新值＝换 key")
                 .contains("null/空白/等于现值掩码形＝保持现值")
                 .contains("round-trip")
                 .contains("清除 key 无写面");
-        assertThat(property("AiplatformModelProviderUpdateCommand", "enabled")
+        assertThat(property("AiplatformProviderAccountUpdateCommand", "enabled")
                 .path("description").asText(""))
                 .contains("缺省＝保持现值")
                 .contains("意外复启");
-        assertThat(property("AiplatformModelProviderCreateCommand", "enabled")
+        assertThat(property("AiplatformProviderAccountCreateCommand", "enabled")
                 .path("description").asText(""))
                 .contains("缺省 true")
                 .contains("不静默换道");
@@ -2109,47 +2109,47 @@ class AiplatformSpringDocContractIntegrationTest {
                 .path("description").asText(""))
                 .contains("不在远端清单——过时判据");
 
-        // 读面 schema：字段名与声明序＝provider swagger 的 BackofficeModelProviderResponse 8 件
+        // 读面 schema：字段名与声明序＝provider swagger 的 BackofficeProviderAccountResponse 8 件
         // 精确相等（vendor 紧随 providerKey）；vendor 归一供应商自描述（同供应商多账号行同填）
-        assertThat(schemas().path("AiplatformModelProviderResponse").path("properties").fieldNames()).toIterable()
+        assertThat(schemas().path("AiplatformProviderAccountResponse").path("properties").fieldNames()).toIterable()
                 .containsExactly("providerKey", "vendor", "baseUrl", "apiKeyMasked", "enabled",
                         "operatorId", "operatorName", "updatedAt");
-        assertThat(property("AiplatformModelProviderResponse", "vendor")
+        assertThat(property("AiplatformProviderAccountResponse", "vendor")
                 .path("description").asText(""))
                 .contains("归一供应商")
                 .contains("同供应商多账号行同填");
         // 创建命令 schema：5 件精确相等（providerKey→vendor→baseUrl→apiKey→enabled）；vendor
         // 可空肢自描述（缺省＝providerKey 同值、受控值 PRJ_087）
-        assertThat(schemas().path("AiplatformModelProviderCreateCommand").path("properties").fieldNames())
+        assertThat(schemas().path("AiplatformProviderAccountCreateCommand").path("properties").fieldNames())
                 .toIterable()
                 .containsExactly("providerKey", "vendor", "baseUrl", "apiKey", "enabled");
-        assertThat(property("AiplatformModelProviderCreateCommand", "vendor")
+        assertThat(property("AiplatformProviderAccountCreateCommand", "vendor")
                 .path("description").asText(""))
                 .contains("受控值")
                 .contains("缺省＝providerKey 同值")
                 .contains("PRJ_087").contains("4087");
         // 更新命令 schema：4 件精确相等（vendor 居首）；vendor 缺省＝保持现值、换归一须显式写
-        assertThat(schemas().path("AiplatformModelProviderUpdateCommand").path("properties").fieldNames())
+        assertThat(schemas().path("AiplatformProviderAccountUpdateCommand").path("properties").fieldNames())
                 .toIterable()
                 .containsExactly("vendor", "baseUrl", "apiKey", "enabled");
-        assertThat(property("AiplatformModelProviderUpdateCommand", "vendor")
+        assertThat(property("AiplatformProviderAccountUpdateCommand", "vendor")
                 .path("description").asText(""))
                 .contains("缺省＝保持现值")
                 .contains("换归一")
                 .contains("PRJ_087").contains("4087");
         // 留痕行 schema：12 件精确相等（oldVendor 紧随 id、newVendor 紧随 oldEnabled）；
         // vendor 新旧值两肢可空自描述（创建痕/V80 前历史痕、删除痕）
-        assertThat(schemas().path("AiplatformModelProviderTraceResponse").path("properties").fieldNames())
+        assertThat(schemas().path("AiplatformProviderAccountTraceResponse").path("properties").fieldNames())
                 .toIterable()
                 .containsExactly("id", "oldVendor", "oldBaseUrl", "oldApiKeyMasked", "oldEnabled",
                         "newVendor", "newBaseUrl", "newApiKeyMasked", "newEnabled",
                         "operatorId", "operatorName", "operatedAt");
-        assertThat(property("AiplatformModelProviderTraceResponse", "oldVendor")
+        assertThat(property("AiplatformProviderAccountTraceResponse", "oldVendor")
                 .path("description").asText(""))
                 .contains("变更前归一供应商")
                 .contains("创建痕")
                 .contains("V80 前历史痕");
-        assertThat(property("AiplatformModelProviderTraceResponse", "newVendor")
+        assertThat(property("AiplatformProviderAccountTraceResponse", "newVendor")
                 .path("description").asText(""))
                 .contains("变更后归一供应商")
                 .contains("删除痕");
@@ -2163,6 +2163,12 @@ class AiplatformSpringDocContractIntegrationTest {
         assertThat(schemas().path("StaleConfig").path("properties").fieldNames()).toIterable()
                 .containsExactly("configKey", "modelName", "displayName", "enabled");
         assertThat(schemas().has("StaleTier")).isFalse();
+
+        // 旧路径整体拆除（无兼容期）：/model-providers 七端点不得残留
+        assertThat(paths.has("/api/admin/aiplatform/model-providers")).isFalse();
+        assertThat(paths.has("/api/admin/aiplatform/model-providers/{providerKey}")).isFalse();
+        assertThat(paths.has("/api/admin/aiplatform/model-providers/{providerKey}/remote-models")).isFalse();
+        assertThat(paths.has("/api/admin/aiplatform/model-providers/{providerKey}/traces")).isFalse();
     }
 
     @Test

@@ -34,7 +34,7 @@ import com.semgravio.admin.aiplatform.application.AiplatformFlywheelAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformKnowledgeAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformRunRecordAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformMaterialAppService;
-import com.semgravio.admin.aiplatform.application.AiplatformModelProviderAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformProviderAccountAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformModelConfigAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformModelConfigCandidateAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformOrderAppService;
@@ -52,8 +52,8 @@ import com.semgravio.admin.aiplatform.application.dto.command.AiplatformBillingM
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformBillingReselectSourceCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformContractActionCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformEdgeModelUpdateCommand;
-import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelProviderCreateCommand;
-import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelProviderUpdateCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProviderAccountCreateCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProviderAccountUpdateCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelConfigCreateCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelConfigUpdateCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelConfigCandidateCreateCommand;
@@ -133,10 +133,10 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformTimeBreakdo
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialListWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialSummaryWireResponse;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderCreateWireRequest;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderTraceWireResponse;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderUpdateWireRequest;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountCreateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountTraceWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountUpdateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformRemoteModelCatalogWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCreateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigTraceWireResponse;
@@ -206,7 +206,7 @@ import com.cartisan.web.response.PageResponse;
  * 文件树/文件内容/文件包 + #104 合同域清单/详情/创建重建 + #105 合同域六态推进写口
  * advance/fail/withdraw/void/sign/record + #106 付款核验域计划详情/节点录入/核验/打回/
  * 凭证二进制 + #107 生产承接域详情/整组更新/推进/需用户补充 + #144 账户运营五写口（命令/回执映射＋
- * 缺头不拦＋错误信封透传）+ #110 模型供应商域通道
+ * 缺头不拦＋错误信封透传）+ #110 供应商账号域通道
  * CRUD/远端清单拉取/留痕 + 智能体配置域——读面 13 件/全量写 4 件/变更留痕 12 件
  * wire→北向逐字段映射＋边缘调用点读/写/留痕 + #145 飞轮三个数/命中留痕/向量健康三读口）——mock {@link AiplatformClient}，
  * 验证 AppService 在 Spring 上下文
@@ -262,7 +262,7 @@ class AiplatformBffIntegrationTest {
     private AiplatformProductionAppService productionAppService;
 
     @Autowired
-    private AiplatformModelProviderAppService modelProviderAppService;
+    private AiplatformProviderAccountAppService providerAccountAppService;
 
     @Autowired
     private AiplatformModelConfigAppService modelConfigAppService;
@@ -1168,26 +1168,26 @@ class AiplatformBffIntegrationTest {
                 });
     }
 
-    // ========== 模型供应商域（#110 B1）· 命令映射 + 掩码/对照结构/留痕映射 + 错误信封透传 ==========
+    // ========== 供应商账号域（#110 B1）· 命令映射 + 掩码/对照结构/留痕映射 + 错误信封透传 ==========
 
-    /** 模型供应商 wire 工厂：读面/回执共形——掩码两面（null＝未配置/尾 4 位＝已配置）按参数出。 */
-    private static AiplatformModelProviderWireResponse modelProviderWire(String apiKeyMasked) {
-        return new AiplatformModelProviderWireResponse(
+    /** 供应商账号 wire 工厂：读面/回执共形——掩码两面（null＝未配置/尾 4 位＝已配置）按参数出。 */
+    private static AiplatformProviderAccountWireResponse providerAccountWire(String apiKeyMasked) {
+        return new AiplatformProviderAccountWireResponse(
                 "volcengine", "volcengine", "https://ark.cn-beijing.volces.com/api/v3", apiKeyMasked, true,
                 "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 2, 15, 20, 0));
     }
 
     @Test
     void given_providerWires_when_listAndDetail_then_maskedKeyMirroredAsIs() {
-        when(aiplatformClient.listModelProviders()).thenReturn(List.of(
-                new AiplatformModelProviderWireResponse(
+        when(aiplatformClient.listProviderAccounts()).thenReturn(List.of(
+                new AiplatformProviderAccountWireResponse(
                         "deepseek-2", "deepseek", "https://api.deepseek.com", null, true,
                         null, null, LocalDateTime.of(2026, 10, 20, 10, 0, 0)),
-                modelProviderWire("****cd12")));
-        when(aiplatformClient.getModelProvider("volcengine")).thenReturn(modelProviderWire("****cd12"));
+                providerAccountWire("****cd12")));
+        when(aiplatformClient.getProviderAccount("volcengine")).thenReturn(providerAccountWire("****cd12"));
 
-        var providers = modelProviderAppService.listProviders();
-        var detail = modelProviderAppService.getProvider("volcengine");
+        var providers = providerAccountAppService.listProviders();
+        var detail = providerAccountAppService.getProvider("volcengine");
 
         // wire → 北向逐字段：掩码值忠实透传（不二次处理不尝试解掩）——null＝未配置如实在场；
         // vendor 归一供应商原样透传（同供应商多账号行 deepseek-2 与 providerKey 不同值——
@@ -1208,18 +1208,18 @@ class AiplatformBffIntegrationTest {
 
     @Test
     void given_createCommand_when_createProvider_then_wireCommandMappedAndMaskedReceipt() {
-        when(aiplatformClient.createModelProvider(any(AiplatformModelProviderCreateWireRequest.class)))
-                .thenReturn(modelProviderWire("****9f2c"));
+        when(aiplatformClient.createProviderAccount(any(AiplatformProviderAccountCreateWireRequest.class)))
+                .thenReturn(providerAccountWire("****9f2c"));
 
-        var receipt = modelProviderAppService.createProvider(new AiplatformModelProviderCreateCommand(
+        var receipt = providerAccountAppService.createProvider(new AiplatformProviderAccountCreateCommand(
                 "deepseek-2", "deepseek", "https://api.deepseek.com", "sk-real-secret-key-9f2c", null));
 
         // 北向五字段 → wire 五字段逐字段映射（vendor 归一供应商原样透传不从 providerKey
         // 推导；enabled 装箱 null 透传＝provider 缺省 true）
-        ArgumentCaptor<AiplatformModelProviderCreateWireRequest> createCaptor =
-                ArgumentCaptor.forClass(AiplatformModelProviderCreateWireRequest.class);
-        verify(aiplatformClient).createModelProvider(createCaptor.capture());
-        assertThat(createCaptor.getValue()).isEqualTo(new AiplatformModelProviderCreateWireRequest(
+        ArgumentCaptor<AiplatformProviderAccountCreateWireRequest> createCaptor =
+                ArgumentCaptor.forClass(AiplatformProviderAccountCreateWireRequest.class);
+        verify(aiplatformClient).createProviderAccount(createCaptor.capture());
+        assertThat(createCaptor.getValue()).isEqualTo(new AiplatformProviderAccountCreateWireRequest(
                 "deepseek-2", "deepseek", "https://api.deepseek.com", "sk-real-secret-key-9f2c", null));
 
         // 创建回执映射：apiKey 已掩码（provider 单点掩码——admin 全链零明文 key 回显）
@@ -1228,19 +1228,19 @@ class AiplatformBffIntegrationTest {
 
     @Test
     void given_updateCommandWithDefaultedLimbs_when_updateProvider_then_nullLimbsPreservedOnWire() {
-        when(aiplatformClient.updateModelProvider(eq("volcengine"),
-                any(AiplatformModelProviderUpdateWireRequest.class)))
-                .thenReturn(modelProviderWire("****cd12"));
+        when(aiplatformClient.updateProviderAccount(eq("volcengine"),
+                any(AiplatformProviderAccountUpdateWireRequest.class)))
+                .thenReturn(providerAccountWire("****cd12"));
 
-        var receipt = modelProviderAppService.updateProvider("volcengine",
-                new AiplatformModelProviderUpdateCommand(null, "https://ark.cn-beijing.volces.com/api/v4", null, null));
+        var receipt = providerAccountAppService.updateProvider("volcengine",
+                new AiplatformProviderAccountUpdateCommand(null, "https://ark.cn-beijing.volces.com/api/v4", null, null));
 
         // 缺省肢保真：北向 null → wire null（vendor/apiKey/enabled＝保持现值——不臆造默认值，
         // 判定全在 provider 侧）
-        ArgumentCaptor<AiplatformModelProviderUpdateWireRequest> updateCaptor =
-                ArgumentCaptor.forClass(AiplatformModelProviderUpdateWireRequest.class);
-        verify(aiplatformClient).updateModelProvider(eq("volcengine"), updateCaptor.capture());
-        assertThat(updateCaptor.getValue()).isEqualTo(new AiplatformModelProviderUpdateWireRequest(
+        ArgumentCaptor<AiplatformProviderAccountUpdateWireRequest> updateCaptor =
+                ArgumentCaptor.forClass(AiplatformProviderAccountUpdateWireRequest.class);
+        verify(aiplatformClient).updateProviderAccount(eq("volcengine"), updateCaptor.capture());
+        assertThat(updateCaptor.getValue()).isEqualTo(new AiplatformProviderAccountUpdateWireRequest(
                 null, "https://ark.cn-beijing.volces.com/api/v4", null, null));
 
         // 更新回执映射（更新后现值——掩码照实）
@@ -1249,10 +1249,10 @@ class AiplatformBffIntegrationTest {
 
     @Test
     void given_providerKey_when_deleteProvider_then_delegatedToClient() {
-        modelProviderAppService.deleteProvider("volcengine");
+        providerAccountAppService.deleteProvider("volcengine");
 
         // 删除纯委托（无命令体无回执面——信封即回执）；引用拦截 PRJ_072 归 provider 裁决
-        verify(aiplatformClient).deleteModelProvider("volcengine");
+        verify(aiplatformClient).deleteProviderAccount("volcengine");
     }
 
     @Test
@@ -1273,7 +1273,7 @@ class AiplatformBffIntegrationTest {
                         List.of(new AiplatformRemoteModelCatalogWireResponse.StaleConfigWireResponse(
                                 "deepseek-v3", "deepseek-v3-0324", "DeepSeek V3（退场版）", false))));
 
-        var catalog = modelProviderAppService.pullRemoteModels("volcengine");
+        var catalog = providerAccountAppService.pullRemoteModels("volcengine");
 
         // 对照结构逐字镜像：trackedConfigKeys 空/非空两态＋status 如实转述＋staleConfigs 过时行
         // （实际模型名不在远端清单——对照语义的定义判据）
@@ -1291,24 +1291,24 @@ class AiplatformBffIntegrationTest {
 
     @Test
     void given_traceWires_when_listTraces_then_maskedSnapshotsAndCreateDeleteNullShapesMapped() {
-        when(aiplatformClient.listModelProviderTraces("volcengine")).thenReturn(List.of(
-                new AiplatformModelProviderTraceWireResponse(
+        when(aiplatformClient.listProviderAccountTraces("volcengine")).thenReturn(List.of(
+                new AiplatformProviderAccountTraceWireResponse(
                         "3900000003333333",
                         "volcengine", "https://ark.cn-beijing.volces.com/api/v3", "****ab12", true,
                         "doubao", "https://ark.cn-beijing.volces.com/api/v3", "****cd12", true,
                         "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 2, 15, 20, 0)),
-                new AiplatformModelProviderTraceWireResponse(
+                new AiplatformProviderAccountTraceWireResponse(
                         "3900000002222222",
                         null, null, null, null,
                         "volcengine", "https://ark.cn-beijing.volces.com/api/v3", "****ab12", true,
                         "700100", "运营·平台管理员", LocalDateTime.of(2026, 10, 20, 10, 0, 0)),
-                new AiplatformModelProviderTraceWireResponse(
+                new AiplatformProviderAccountTraceWireResponse(
                         "3900000004444444",
                         "deepseek", "https://api.deepseek.com", null, true,
                         null, null, null, null,
                         "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 1, 9, 30, 0))));
 
-        var traces = modelProviderAppService.listTraces("volcengine");
+        var traces = providerAccountAppService.listTraces("volcengine");
 
         // 留痕三形映射：换归一痕（vendor 两侧各一值——volcengine→doubao，掩码同值）/
         // 创建痕（old 四件 null）/删除痕（new 四件 null）
@@ -1332,12 +1332,12 @@ class AiplatformBffIntegrationTest {
 
     @Test
     void given_prj034FromDownstream_when_createProvider_then_operatorGuardPropagatedWithoutMapping() {
-        when(aiplatformClient.createModelProvider(any(AiplatformModelProviderCreateWireRequest.class)))
+        when(aiplatformClient.createProviderAccount(any(AiplatformProviderAccountCreateWireRequest.class)))
                 .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
                         "{\"code\":4034,\"message\":\"操作者不能为空\",\"data\":null}")));
 
-        assertThatThrownBy(() -> modelProviderAppService.createProvider(
-                new AiplatformModelProviderCreateCommand(
+        assertThatThrownBy(() -> providerAccountAppService.createProvider(
+                new AiplatformProviderAccountCreateCommand(
                         "moonshot", null, "https://api.moonshot.cn/v1", null, null)))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {

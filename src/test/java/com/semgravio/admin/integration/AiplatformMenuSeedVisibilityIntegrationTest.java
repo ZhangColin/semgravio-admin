@@ -62,7 +62,7 @@ import cn.dev33.satoken.config.SaTokenConfig;
  * {@code aiplatform_seed_flyway} 全量跑 Flyway 链（V1–V29）+ {@code ddl-auto=none}，
  * 复刻生产 schema 后以 HTTP 外部行为断言消费面事实。与「不写种子快照测试」口径
  * （V12 教训）不冲突：不比对种子行快照，断言的是<b>运营登录即可见</b>的行为——
- * {@code /menus/my} 下发 AI 平台目录与十八叶子菜单（六域 + 技能管理 + 指派配置 + 智能体配置 + 合同管理 + 模型供应商 + 模型配置 + 数据标注 + 资源面 + 时段规则 + 飞轮三个数 + 知识观测 + 生成过程统计，Soybean 元数据齐备；草稿审核叶 250 随 #140 退役不在树），
+ * {@code /menus/my} 下发 AI 平台目录与十八叶子菜单（六域 + 技能管理 + 指派配置 + 智能体配置 + 合同管理 + 供应商账号 + 模型配置 + 数据标注 + 资源面 + 时段规则 + 飞轮三个数 + 知识观测 + 生成过程统计，Soybean 元数据齐备；草稿审核叶 250 随 #140 退役不在树），
  * 位于支付管理之后账号管理之前（sort_order=3 与 payment 同序、id 82&gt;80 兜底排其后——spec #62 字面值）；
  * 账号读口不种页面（children 恰十八叶——嵌订单/项目详情抽屉用；工具面并入智能体配置页区块、不单独种页——
  * spec #79）；非超管经角色分配（只配
@@ -93,7 +93,7 @@ class AiplatformMenuSeedVisibilityIntegrationTest {
     /** V2 种子 SUPER_ADMIN 角色 id（code 唯一约束——超管用例挂种子角色而非新建）。 */
     private static final long SEEDED_SUPER_ADMIN_ROLE_ID = 1L;
 
-    /** V15+V17+V18+V19+V22+V23+V24+V25+V26+V29+V30 种子确定性 ID：十八叶（订单/项目/沙箱/成本/单价表/知识素材 + 技能管理 + 指派配置 + 智能体配置 + 合同管理 + 模型供应商 + 模型配置〔id 280，V27 由模型档位改名〕 + 数据标注 + 资源面 + 时段规则 + 飞轮三个数 + 知识观测 + 生成过程统计，sort 1-9/11-19〔10 随叶 250 退役空缺〕；目录 82 由祖先补全；草稿审核叶 250 V28 DELETE——#140）。 */
+    /** V15+V17+V18+V19+V22+V23+V24+V25+V26+V29+V30 种子确定性 ID：十八叶（订单/项目/沙箱/成本/单价表/知识素材 + 技能管理 + 指派配置 + 智能体配置 + 合同管理 + 供应商账号 + 模型配置〔id 280，V27 由模型档位改名〕 + 数据标注 + 资源面 + 时段规则 + 飞轮三个数 + 知识观测 + 生成过程统计，sort 1-9/11-19〔10 随叶 250 退役空缺〕；目录 82 由祖先补全；草稿审核叶 250 V28 DELETE——#140）。 */
     private static final List<Long> AIPLATFORM_LEAF_IDS = List.of(160L, 170L, 180L, 190L, 200L, 210L, 220L, 230L, 240L, 260L, 270L, 280L, 290L, 300L, 310L, 320L, 330L, 340L);
 
     private static final String AIPLATFORM_ROUTE = "aiplatform";
@@ -102,7 +102,7 @@ class AiplatformMenuSeedVisibilityIntegrationTest {
             "aiplatform_order", "aiplatform_project", "aiplatform_workspace",
             "aiplatform_cost", "aiplatform_price_entry", "aiplatform_material", "aiplatform_skill",
             "aiplatform_skill_assignment", "aiplatform_agent_config",
-            "aiplatform_contract", "aiplatform_model_provider", "aiplatform_model_config",
+            "aiplatform_contract", "aiplatform_provider_account", "aiplatform_model_config",
             "aiplatform_sediment_draft", "aiplatform_resource", "aiplatform_time_band_rule",
             "aiplatform_flywheel", "aiplatform_knowledge", "aiplatform_run_records");
 
@@ -155,10 +155,10 @@ class AiplatformMenuSeedVisibilityIntegrationTest {
             "admin:aiplatform:production:update",
             "admin:aiplatform:production:advance",
             "admin:aiplatform:production:supplement",
-            "admin:aiplatform:model-provider:read",
-            "admin:aiplatform:model-provider:create",
-            "admin:aiplatform:model-provider:update",
-            "admin:aiplatform:model-provider:delete",
+            "admin:aiplatform:provider-account:read",
+            "admin:aiplatform:provider-account:create",
+            "admin:aiplatform:provider-account:update",
+            "admin:aiplatform:provider-account:delete",
             "admin:aiplatform:model-config:read",
             "admin:aiplatform:model-config:create",
             "admin:aiplatform:model-config:update",
@@ -267,6 +267,23 @@ class AiplatformMenuSeedVisibilityIntegrationTest {
             assertThat(leaf.path("sortOrder").asInt()).isBetween(1, 19);
         }
 
+        // #150 / V31：叶 270 由「模型供应商」改名为「供应商账号」——id 不变、五列新元数据到位、
+        // icon 沿用 carbon:gateway、sort 12 不变（V23 种、V31 UPDATE in place）
+        JsonNode accountLeaf = null;
+        for (JsonNode leaf : children) {
+            if ("aiplatform_provider_account".equals(leaf.path("routeName").asText())) {
+                accountLeaf = leaf;
+            }
+        }
+        assertThat(accountLeaf).as("V31 后供应商账号叶 270 应按新路由名下发").isNotNull();
+        assertThat(accountLeaf.path("id").asLong()).isEqualTo(270L);
+        assertThat(accountLeaf.path("menuName").asText()).isEqualTo("供应商账号");
+        assertThat(accountLeaf.path("routePath").asText()).isEqualTo("/aiplatform/provider/account");
+        assertThat(accountLeaf.path("component").asText()).isEqualTo("view.aiplatform_provider_account");
+        assertThat(accountLeaf.path("i18nKey").asText()).isEqualTo("route.aiplatform_provider_account");
+        assertThat(accountLeaf.path("icon").asText()).isEqualTo("carbon:gateway");
+        assertThat(accountLeaf.path("sortOrder").asInt()).isEqualTo(12);
+
         // 侧边栏位置：应用管理之后、系统管理之前（spec #62 字面 sort_order=3——与 payment 同序，
         // id 82>80 兜底排支付管理之后；账号管理 sort=4 在其后锚定「系统管理之前」）
         List<String> rootOrder = stringList(menus, "routeName");
@@ -308,7 +325,7 @@ class AiplatformMenuSeedVisibilityIntegrationTest {
         // 权限汇总：/auth/current permissions = 78 码全集（account:read 配抽屉用、agent-tool:read
         // 配智能体配置页区块用——均有码无独立页面；contract 两码配合同
         // 管理页；payment 四码嵌订单详情付款核验区、production 四码嵌项目详情承接区〔V22 已一次记账零
-        // 迁移零新菜单〕；model-provider 四码配模型供应商页〔remote-models/traces 复用 read〕、
+        // 迁移零新菜单〕；provider-account 四码配供应商账号页〔remote-models/traces 复用 read〕、
         // model-config 四码配模型配置页〔traces 复用 read〕——V23 已一次记账 B 批 8 码，
         // #110 落通道四码＋#111 落档位四码均生效，#138 V27 把 model-tier 四码改名（存量绑定
         // 码值 UPDATE、旧码退场，叶 280 同步改名）；candidate 三写码配模型配置页候选队列抽屉

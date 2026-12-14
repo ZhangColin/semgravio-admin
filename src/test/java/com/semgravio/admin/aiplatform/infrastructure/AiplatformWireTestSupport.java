@@ -10,7 +10,7 @@ import com.semgravio.admin.aiplatform.application.AiplatformFlywheelAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformKnowledgeAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformRunRecordAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformMaterialAppService;
-import com.semgravio.admin.aiplatform.application.AiplatformModelProviderAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformProviderAccountAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformModelConfigAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformModelConfigCandidateAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformOrderAppService;
@@ -52,7 +52,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
  * {@code AiplatformContractClientContractTest}（#104 合同域）/
  * {@code AiplatformPaymentClientContractTest}（#106 付款核验域）/
  * {@code AiplatformProductionClientContractTest}（#107 生产承接域）/
- * {@code AiplatformModelProviderClientContractTest}（#110 模型供应商域——spec #101 B 批）/
+ * {@code AiplatformProviderAccountClientContractTest}（#110 供应商账号域——spec #101 B 批）/
  * {@code AiplatformModelConfigClientContractTest}（#138 模型配置域——#137 阶段 1，整体替换
  * #111 B2 模型档位域 {@code /model-tiers} 旧路径六端点）/
  * {@code AiplatformResourceClientContractTest}（issue #128「资源面」——aiplatform #489
@@ -1363,7 +1363,7 @@ final class AiplatformWireTestSupport {
     }
 
     /**
-     * 模型供应商域版（issue #110 B1，spec #101 B 批）——四动词全形制：清单/单行/留痕读面走
+     * 供应商账号域版（issue #110 B1，spec #101 B 批）——四动词全形制：清单/单行/留痕读面走
      * {@code get}、创建走 {@code post}（带命令体）、远端清单拉取走 {@code post}
      * （<strong>无请求体</strong>——null body 原样记 null，钉死只读探测动作无请求体契约，
      * 同重试归档先例）、更新走 {@code put}（带命令体——{@code OpenApiClient.put} 与
@@ -1373,7 +1373,7 @@ final class AiplatformWireTestSupport {
      * BigDecimal 特殊口径，boot 默认 mapper 即生产口径；缺省肢 null 出站在场＝保持现值
      * 语义的全局 Jackson 含 null 证据）。
      */
-    static AiplatformModelProviderAppService modelProviderAppServiceWithStubTransport(
+    static AiplatformProviderAccountAppService providerAccountAppServiceWithStubTransport(
             String envelopeBody, String[] wireUrlSink, String[] wireBodySink) {
         ObjectMapper mapper = bootDefaultMapper();
         OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, mapper) {
@@ -1420,16 +1420,16 @@ final class AiplatformWireTestSupport {
                 }
             }
         };
-        return new AiplatformModelProviderAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
+        return new AiplatformProviderAccountAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
     }
 
     /**
-     * 模型供应商域版 {@link #accountAppServiceWithErrorTransport}——{@code get}/{@code post}/
+     * 供应商账号域版 {@link #accountAppServiceWithErrorTransport}——{@code get}/{@code post}/
      * {@code put}/{@code delete} 都始终抛 {@link OpenApiClientException}（框架对 ≥400 的
      * 行为复刻：404 PRJ_065、409 PRJ_067/072、400 PRJ_069/034/076、502 PRJ_077 与读口
      * 错误信封同形）。
      */
-    static AiplatformModelProviderAppService modelProviderAppServiceWithErrorTransport(
+    static AiplatformProviderAccountAppService providerAccountAppServiceWithErrorTransport(
             int statusCode, String errorBody, String[] wireUrlSink) {
         OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, bootDefaultMapper()) {
             @Override
@@ -1456,7 +1456,7 @@ final class AiplatformWireTestSupport {
                 throw new OpenApiClientException(statusCode, errorBody);
             }
         };
-        return new AiplatformModelProviderAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
+        return new AiplatformProviderAccountAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
     }
 
     /**

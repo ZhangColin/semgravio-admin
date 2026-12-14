@@ -1,6 +1,7 @@
 package com.semgravio.admin.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -86,10 +87,10 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractWir
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialSummaryWireResponse;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderCreateWireRequest;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderTraceWireResponse;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderUpdateWireRequest;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelProviderWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountCreateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountTraceWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountUpdateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCreateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigUpdateWireRequest;
@@ -155,6 +156,7 @@ import com.semgravio.admin.application.dto.query.AdminRoleQuery;
 import com.semgravio.admin.application.dto.response.RoleResponse;
 import com.semgravio.admin.domain.aggregate.AdminRole;
 import com.cartisan.core.context.RequestContext;
+import com.cartisan.core.exception.DomainException;
 import com.cartisan.openapi.client.BinaryResponse;
 import com.cartisan.openapi.client.OpenApiClientException;
 import com.cartisan.web.request.Pagination;
@@ -185,7 +187,7 @@ import cn.dev33.satoken.config.SaTokenConfig;
  * 系统建档行北向形状；操作者透传断言＋PRJ_056 信封透传）+ #108 订单域 A5——范围录入
  * 独立写码（scope 三段现值回显＋双版本引用随回执在场；工作副本无留痕故无操作者断言）
  * ＋取消门收窄 ORD_047 信封透传＋既有写回执双版本/scope 字段北向断言）+ #110 模型
- * 供应商域 B1——通道 CRUD/远端清单拉取/留痕七端点（model-provider:read 四读端点共用
+ * 供应商域 B1——通道 CRUD/远端清单拉取/留痕七端点（provider-account:read 四读端点共用
  * 〔remote-models 只读探测不动库〕＋create/update/delete 三写码；apiKey 掩码照实透传＋
  * 对照结构＋留痕三形北向形状；三写口操作者透传断言＋PRJ_072 引用拦截信封透传）+ #138
  * 模型配置域（#137 阶段 1，替换 #111 B2 档位域）——配置 CRUD/留痕六端点（model-config:read
@@ -221,8 +223,8 @@ import cn.dev33.satoken.config.SaTokenConfig;
  * + 智能体配置独立写码
  * （{@code agent-config:update}——读面/留痕读面复用 read，高敏感独立授权面；#112 B3
  * 边缘调用点三端点复用两码零新码——edge 读面/留痕读面同 read、edge 写面同 update）+ 工具面两码
- * （{@code agent-tool:read|toggle}——清单读面与开关写面分权）+ 模型供应商域四码
- * （{@code model-provider:read|create|update|delete}——#110 B1：清单/单行/远端清单拉取/
+ * （{@code agent-tool:read|toggle}——清单读面与开关写面分权）+ 供应商账号域四码
+ * （{@code provider-account:read|create|update|delete}——#110 B1：清单/单行/远端清单拉取/
  * 留痕四读端点复用 read〔remote-models 只读探测不动库、traces 留痕读面〕、三写口各一码，
  * 读写不串、三写码互不串）+ 模型配置域四码
  * （{@code model-config:read|create|update|delete}——#138：清单/单行/留痕三读端点复用
@@ -481,20 +483,20 @@ class AiplatformRbacEnforcementIntegrationTest {
                     + "\"basis\":\"首次排期录入\"}";
     private static final String PRODUCTION_ADVANCE_BODY = "{\"basis\":\"排期落定，今日开工\"}";
     private static final String PRODUCTION_SUPPLEMENT_BODY = "{\"required\":true}";
-    // 模型供应商域（#110 B1——spec #101 B 批，通道 CRUD＋远端清单拉取＋留痕；remote-models/
+    // 供应商账号域（#110 B1——spec #101 B 批，通道 CRUD＋远端清单拉取＋留痕；remote-models/
     // traces 复用 read——只读探测不动库/留痕读面）
-    private static final String MODEL_PROVIDER_READ_PERMISSION = "admin:aiplatform:model-provider:read";
-    private static final String MODEL_PROVIDER_CREATE_PERMISSION = "admin:aiplatform:model-provider:create";
-    private static final String MODEL_PROVIDER_UPDATE_PERMISSION = "admin:aiplatform:model-provider:update";
-    private static final String MODEL_PROVIDER_DELETE_PERMISSION = "admin:aiplatform:model-provider:delete";
+    private static final String PROVIDER_ACCOUNT_READ_PERMISSION = "admin:aiplatform:provider-account:read";
+    private static final String PROVIDER_ACCOUNT_CREATE_PERMISSION = "admin:aiplatform:provider-account:create";
+    private static final String PROVIDER_ACCOUNT_UPDATE_PERMISSION = "admin:aiplatform:provider-account:update";
+    private static final String PROVIDER_ACCOUNT_DELETE_PERMISSION = "admin:aiplatform:provider-account:delete";
     /** 通道键（V44 种子主用通道——字符串路径参数透传不预校验，未知键 provider 判 404 PRJ_065）。 */
     private static final String PROVIDER_KEY = "volcengine";
-    private static final String MODEL_PROVIDERS_ENDPOINT = "/api/admin/aiplatform/model-providers";
-    private static final String MODEL_PROVIDER_DETAIL_ENDPOINT = MODEL_PROVIDERS_ENDPOINT + "/" + PROVIDER_KEY;
-    private static final String MODEL_PROVIDER_CREATE_BODY =
+    private static final String PROVIDER_ACCOUNTS_ENDPOINT = "/api/admin/aiplatform/provider-accounts";
+    private static final String PROVIDER_ACCOUNT_DETAIL_ENDPOINT = PROVIDER_ACCOUNTS_ENDPOINT + "/" + PROVIDER_KEY;
+    private static final String PROVIDER_ACCOUNT_CREATE_BODY =
             "{\"providerKey\":\"moonshot\",\"vendor\":\"moonshot\",\"baseUrl\":\"https://api.moonshot.cn/v1\","
                     + "\"apiKey\":\"sk-real-secret-key-9f2c\",\"enabled\":null}";
-    private static final String MODEL_PROVIDER_UPDATE_BODY =
+    private static final String PROVIDER_ACCOUNT_UPDATE_BODY =
             "{\"vendor\":null,\"baseUrl\":\"https://ark.cn-beijing.volces.com/api/v4\",\"apiKey\":null,\"enabled\":null}";
     // 模型配置域（#138——#137 阶段 1，替换 #111 B2 档位域：语义键配置 CRUD＋留痕；traces 复用 read——留痕读面）
     private static final String MODEL_CONFIG_READ_PERMISSION = "admin:aiplatform:model-config:read";
@@ -638,7 +640,7 @@ class AiplatformRbacEnforcementIntegrationTest {
     private String usernameWithVerifyOnly;
     private String usernameWithProductionWrite;
     private String usernameWithProductionAdvanceOnly;
-    private String usernameWithModelProviderWrite;
+    private String usernameWithProviderAccountWrite;
     private String usernameWithProviderDeleteOnly;
     private String usernameWithModelConfigWrite;
     private String usernameWithConfigDeleteOnly;
@@ -687,8 +689,8 @@ class AiplatformRbacEnforcementIntegrationTest {
     private String paymentWriteUserNickname;
     private Long productionWriteUserId;
     private String productionWriteUserNickname;
-    private Long modelProviderWriteUserId;
-    private String modelProviderWriteUserNickname;
+    private Long providerAccountWriteUserId;
+    private String providerAccountWriteUserNickname;
     private Long modelConfigWriteUserId;
     private String modelConfigWriteUserNickname;
     private Long candidateWriteUserId;
@@ -750,7 +752,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         usernameWithVerifyOnly = "aiplavfyo" + suffix;
         usernameWithProductionWrite = "aiplapdwr" + suffix;
         usernameWithProductionAdvanceOnly = "aiplapadv" + suffix;
-        usernameWithModelProviderWrite = "aiplampwr" + suffix;
+        usernameWithProviderAccountWrite = "aiplampwr" + suffix;
         usernameWithProviderDeleteOnly = "aiplapdel" + suffix;
         usernameWithModelConfigWrite = "aiplatwr" + suffix;
         usernameWithConfigDeleteOnly = "aiplatdel" + suffix;
@@ -776,7 +778,7 @@ class AiplatformRbacEnforcementIntegrationTest {
                         AGENT_CONFIG_READ_PERMISSION, AGENT_TOOL_READ_PERMISSION,
                         CONTRACT_READ_PERMISSION,
                         PAYMENT_READ_PERMISSION, PRODUCTION_READ_PERMISSION,
-                        MODEL_PROVIDER_READ_PERMISSION, MODEL_CONFIG_READ_PERMISSION,
+                        PROVIDER_ACCOUNT_READ_PERMISSION, MODEL_CONFIG_READ_PERMISSION,
                         SEDIMENT_DRAFT_READ_PERMISSION, RESOURCE_READ_PERMISSION,
                         TIME_BAND_RULE_READ_PERMISSION,
                         FLYWHEEL_READ_PERMISSION, KNOWLEDGE_READ_PERMISSION,
@@ -1059,28 +1061,28 @@ class AiplatformRbacEnforcementIntegrationTest {
         userAppService.assignRoles(productionAdvanceOnlyUserId,
                 new AssignRolesCommand(List.of(productionAdvanceOnlyRoleId)));
 
-        // 模型供应商三写码专用运营（create+update+delete，无读码——读写分权，#110 B1）
+        // 供应商账号三写码专用运营（create+update+delete，无读码——读写分权，#110 B1）
         // ——操作者透传断言用其 id/昵称（provider 写操作必留痕、缺头 PRJ_034 拒无名）
-        Long modelProviderWriteRoleId = roleAppService.create(
-                new CreateRoleCommand("AI平台模型供应商写操作_" + suffix, "AIPLAMPWR_" + suffix,
-                        "AI 平台模型供应商创建 + 维护 + 删除权限", 115, null));
-        roleAppService.assignPermissions(modelProviderWriteRoleId, new AssignPermissionsCommand(List.of(
-                MODEL_PROVIDER_CREATE_PERMISSION, MODEL_PROVIDER_UPDATE_PERMISSION,
-                MODEL_PROVIDER_DELETE_PERMISSION)));
-        modelProviderWriteUserNickname = "模型通道运营_" + suffix;
-        modelProviderWriteUserId = userAppService.create(
-                new CreateAdminUserCommand(usernameWithModelProviderWrite, PASSWORD,
-                        modelProviderWriteUserNickname, null, null, null));
-        userAppService.assignRoles(modelProviderWriteUserId,
-                new AssignRolesCommand(List.of(modelProviderWriteRoleId)));
+        Long providerAccountWriteRoleId = roleAppService.create(
+                new CreateRoleCommand("AI平台供应商账号写操作_" + suffix, "AIPLAMPWR_" + suffix,
+                        "AI 平台供应商账号创建 + 维护 + 删除权限", 115, null));
+        roleAppService.assignPermissions(providerAccountWriteRoleId, new AssignPermissionsCommand(List.of(
+                PROVIDER_ACCOUNT_CREATE_PERMISSION, PROVIDER_ACCOUNT_UPDATE_PERMISSION,
+                PROVIDER_ACCOUNT_DELETE_PERMISSION)));
+        providerAccountWriteUserNickname = "模型通道运营_" + suffix;
+        providerAccountWriteUserId = userAppService.create(
+                new CreateAdminUserCommand(usernameWithProviderAccountWrite, PASSWORD,
+                        providerAccountWriteUserNickname, null, null, null));
+        userAppService.assignRoles(providerAccountWriteUserId,
+                new AssignRolesCommand(List.of(providerAccountWriteRoleId)));
 
         // 仅 delete 单写码——钉死三写码彼此独立（spec #101 每写操作一码最小授权：可逆维护
         // 与不可逆删除分权）
         Long providerDeleteOnlyRoleId = roleAppService.create(
-                new CreateRoleCommand("AI平台模型供应商仅删除_" + suffix, "AIPLAPDEL_" + suffix,
-                        "AI 平台模型供应商仅删除权限", 116, null));
+                new CreateRoleCommand("AI平台供应商账号仅删除_" + suffix, "AIPLAPDEL_" + suffix,
+                        "AI 平台供应商账号仅删除权限", 116, null));
         roleAppService.assignPermissions(providerDeleteOnlyRoleId,
-                new AssignPermissionsCommand(List.of(MODEL_PROVIDER_DELETE_PERMISSION)));
+                new AssignPermissionsCommand(List.of(PROVIDER_ACCOUNT_DELETE_PERMISSION)));
         Long providerDeleteOnlyUserId = userAppService.create(
                 new CreateAdminUserCommand(usernameWithProviderDeleteOnly, PASSWORD,
                         "通道下线专员_" + suffix, null, null, null));
@@ -1490,39 +1492,39 @@ class AiplatformRbacEnforcementIntegrationTest {
             return null;
         }).when(aiplatformClient).setProductionNeedsUserSupplement(eq(PROJECT_ID),
                 any(AiplatformProductionSupplementWireRequest.class));
-        // 模型供应商域 mock（#110 B1）：清单/单行读口（掩码形照实——未配置 null/已配置尾 4 位
+        // 供应商账号域 mock（#110 B1）：清单/单行读口（掩码形照实——未配置 null/已配置尾 4 位
         // 两面；vendor 归一供应商随行）+ 创建/更新写口回执（掩码＋最近写者）+ 抓取 RequestContext
         //（写操作必留痕——provider PRJ_034 拒无名）；删除口 void；远端清单拉取（对照结构）
         // + 留痕读面（换 key/创建/删除三痕三形）
-        when(aiplatformClient.listModelProviders()).thenReturn(List.of(
-                modelProviderWire("deepseek", "deepseek", "https://api.deepseek.com", null, null, null),
-                modelProviderWire(PROVIDER_KEY, "volcengine", "https://ark.cn-beijing.volces.com/api/v3",
+        when(aiplatformClient.listProviderAccounts()).thenReturn(List.of(
+                providerAccountWire("deepseek", "deepseek", "https://api.deepseek.com", null, null, null),
+                providerAccountWire(PROVIDER_KEY, "volcengine", "https://ark.cn-beijing.volces.com/api/v3",
                         "****cd12", "700210", "运营·智能体管理员")));
-        when(aiplatformClient.getModelProvider(eq(PROVIDER_KEY))).thenReturn(
-                modelProviderWire(PROVIDER_KEY, "volcengine", "https://ark.cn-beijing.volces.com/api/v3",
+        when(aiplatformClient.getProviderAccount(eq(PROVIDER_KEY))).thenReturn(
+                providerAccountWire(PROVIDER_KEY, "volcengine", "https://ark.cn-beijing.volces.com/api/v3",
                         "****cd12", "700210", "运营·智能体管理员"));
         doAnswer(inv -> {
             capture.run();
-            return modelProviderWire("moonshot", "moonshot", "https://api.moonshot.cn/v1",
+            return providerAccountWire("moonshot", "moonshot", "https://api.moonshot.cn/v1",
                     "****9f2c", "700210", "运营·智能体管理员");
-        }).when(aiplatformClient).createModelProvider(any(AiplatformModelProviderCreateWireRequest.class));
+        }).when(aiplatformClient).createProviderAccount(any(AiplatformProviderAccountCreateWireRequest.class));
         doAnswer(inv -> {
             capture.run();
-            return modelProviderWire(PROVIDER_KEY, "volcengine", "https://ark.cn-beijing.volces.com/api/v4",
+            return providerAccountWire(PROVIDER_KEY, "volcengine", "https://ark.cn-beijing.volces.com/api/v4",
                     "****77e1", "700210", "运营·智能体管理员");
-        }).when(aiplatformClient).updateModelProvider(eq(PROVIDER_KEY),
-                any(AiplatformModelProviderUpdateWireRequest.class));
+        }).when(aiplatformClient).updateProviderAccount(eq(PROVIDER_KEY),
+                any(AiplatformProviderAccountUpdateWireRequest.class));
         doAnswer(inv -> {
             capture.run();
             return null;
-        }).when(aiplatformClient).deleteModelProvider(eq(PROVIDER_KEY));
+        }).when(aiplatformClient).deleteProviderAccount(eq(PROVIDER_KEY));
         when(aiplatformClient.pullRemoteModels(eq(PROVIDER_KEY))).thenReturn(remoteCatalogWire());
-        when(aiplatformClient.listModelProviderTraces(eq(PROVIDER_KEY))).thenReturn(List.of(
-                modelProviderTraceWire("3900000003333333", "volcengine", "https://ark.cn-beijing.volces.com/api/v3",
+        when(aiplatformClient.listProviderAccountTraces(eq(PROVIDER_KEY))).thenReturn(List.of(
+                providerAccountTraceWire("3900000003333333", "volcengine", "https://ark.cn-beijing.volces.com/api/v3",
                         "****ab12", true, "volcengine", "https://ark.cn-beijing.volces.com/api/v3", "****cd12", true),
-                modelProviderTraceWire("3900000002222222", null, null, null, null,
+                providerAccountTraceWire("3900000002222222", null, null, null, null,
                         "volcengine", "https://ark.cn-beijing.volces.com/api/v3", "****ab12", true),
-                modelProviderTraceWire("3900000004444444", "deepseek", "https://api.deepseek.com", null, true,
+                providerAccountTraceWire("3900000004444444", "deepseek", "https://api.deepseek.com", null, true,
                         null, null, null, null)));
         // 模型配置域 mock（#138）：清单/单行读口（配置行六要素——开发库种子实值）+
         // 创建/更新写口回执（升版后现值＋最近写者）+ 抓取 RequestContext（写操作必留痕——
@@ -2448,27 +2450,27 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     /**
-     * 模型供应商通道行的 wire 载荷工厂（#110 B1）：读面/创建/更新回执共形——按参数化出
+     * 供应商账号行的 wire 载荷工厂（#110 B1）：读面/创建/更新回执共形——按参数化出
      * 归一供应商 vendor（#142）＋掩码两面（apiKeyMasked null＝未配置〔种子 deepseek 形〕/
      * 尾 4 位〔已配置〕）＋最近写者两肢（null＝种子写入）；enabled 恒 true（原生 boolean 在场）。
      */
-    private static AiplatformModelProviderWireResponse modelProviderWire(
+    private static AiplatformProviderAccountWireResponse providerAccountWire(
             String providerKey, String vendor, String baseUrl, String apiKeyMasked,
             String operatorId, String operatorName) {
-        return new AiplatformModelProviderWireResponse(
+        return new AiplatformProviderAccountWireResponse(
                 providerKey, vendor, baseUrl, apiKeyMasked, true,
                 operatorId, operatorName, LocalDateTime.of(2026, 11, 2, 15, 20, 0));
     }
 
     /**
-     * 模型供应商留痕行的 wire 载荷工厂（#110 B1）：按 old/new 四件对参数化——换 key 痕
+     * 供应商账号留痕行的 wire 载荷工厂（#110 B1）：按 old/new 四件对参数化——换 key 痕
      * （两侧掩码各一面）/创建痕（old 四件 null）/删除痕（new 四件 null）三形；vendor
      * 新旧值两肢随参数出（#142）。
      */
-    private static AiplatformModelProviderTraceWireResponse modelProviderTraceWire(
+    private static AiplatformProviderAccountTraceWireResponse providerAccountTraceWire(
             String id, String oldVendor, String oldBaseUrl, String oldApiKeyMasked, Boolean oldEnabled,
             String newVendor, String newBaseUrl, String newApiKeyMasked, Boolean newEnabled) {
-        return new AiplatformModelProviderTraceWireResponse(
+        return new AiplatformProviderAccountTraceWireResponse(
                 id, oldVendor, oldBaseUrl, oldApiKeyMasked, oldEnabled,
                 newVendor, newBaseUrl, newApiKeyMasked, newEnabled,
                 "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 2, 15, 20, 0));
@@ -6217,77 +6219,77 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(root.path("data").isNull()).isTrue();
     }
 
-    // ========== 模型供应商域（#110 B1，四码：read 四读端点共用＋三写码）· 三态逐码 + 北向出口形状 + 操作者透传 ==========
+    // ========== 供应商账号域（#110 B1，四码：read 四读端点共用＋三写码）· 三态逐码 + 北向出口形状 + 操作者透传 ==========
 
     @Test
-    @DisplayName("非超管且缺少权限 → 模型供应商七端点 403（model-provider:read 四读端点共用＋三写口各一码——无码不串）")
-    void given_nonSuperAdminWithoutPermission_when_modelProviderEndpoints_then_403() {
+    @DisplayName("非超管且缺少权限 → 供应商账号七端点 403（provider-account:read 四读端点共用＋三写口各一码——无码不串）")
+    void given_nonSuperAdminWithoutPermission_when_providerAccountEndpoints_then_403() {
         String token = login(usernameWithoutPermission);
-        assertThat(getWithToken(MODEL_PROVIDERS_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(getWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT, token).getStatusCode())
+        assertThat(getWithToken(PROVIDER_ACCOUNTS_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(postWithToken(MODEL_PROVIDERS_ENDPOINT, MODEL_PROVIDER_CREATE_BODY, token).getStatusCode())
+        assertThat(postWithToken(PROVIDER_ACCOUNTS_ENDPOINT, PROVIDER_ACCOUNT_CREATE_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(putWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT, MODEL_PROVIDER_UPDATE_BODY, token).getStatusCode())
+        assertThat(putWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, PROVIDER_ACCOUNT_UPDATE_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(deleteWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT, token).getStatusCode())
+        assertThat(deleteWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(postWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT + "/remote-models", token).getStatusCode())
+        assertThat(postWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT + "/remote-models", token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(getWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT + "/traces", token).getStatusCode())
+        assertThat(getWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT + "/traces", token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test
-    @DisplayName("未登录访问模型供应商七端点返回 401")
-    void given_unauthenticated_when_modelProviderEndpoints_then_401() {
-        assertThat(getWithToken(MODEL_PROVIDERS_ENDPOINT, null).getStatusCode())
+    @DisplayName("未登录访问供应商账号七端点返回 401")
+    void given_unauthenticated_when_providerAccountEndpoints_then_401() {
+        assertThat(getWithToken(PROVIDER_ACCOUNTS_ENDPOINT, null).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(getWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT, null).getStatusCode())
+        assertThat(getWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, null).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(postWithToken(MODEL_PROVIDERS_ENDPOINT, MODEL_PROVIDER_CREATE_BODY, null).getStatusCode())
+        assertThat(postWithToken(PROVIDER_ACCOUNTS_ENDPOINT, PROVIDER_ACCOUNT_CREATE_BODY, null).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(putWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT, MODEL_PROVIDER_UPDATE_BODY, null).getStatusCode())
+        assertThat(putWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, PROVIDER_ACCOUNT_UPDATE_BODY, null).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(deleteWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT, null).getStatusCode())
+        assertThat(deleteWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, null).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(postWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT + "/remote-models", null).getStatusCode())
+        assertThat(postWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT + "/remote-models", null).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(getWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT + "/traces", null).getStatusCode())
+        assertThat(getWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT + "/traces", null).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
     @Test
-    @DisplayName("仅有 model-provider:read（无写码）→ 三写端点 403（read ≠ 三写码，读写不串——remote-models 只读探测复用 read 不越权写）")
-    void given_nonSuperAdminWithModelProviderReadOnly_when_writeEndpoints_then_403() {
+    @DisplayName("仅有 provider-account:read（无写码）→ 三写端点 403（read ≠ 三写码，读写不串——remote-models 只读探测复用 read 不越权写）")
+    void given_nonSuperAdminWithProviderAccountReadOnly_when_writeEndpoints_then_403() {
         String token = login(usernameWithReadPermission);
-        assertThat(postWithToken(MODEL_PROVIDERS_ENDPOINT, MODEL_PROVIDER_CREATE_BODY, token).getStatusCode())
+        assertThat(postWithToken(PROVIDER_ACCOUNTS_ENDPOINT, PROVIDER_ACCOUNT_CREATE_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(putWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT, MODEL_PROVIDER_UPDATE_BODY, token).getStatusCode())
+        assertThat(putWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, PROVIDER_ACCOUNT_UPDATE_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(deleteWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT, token).getStatusCode())
+        assertThat(deleteWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test
-    @DisplayName("仅 model-provider:delete 单码 → 创建/维护 403（三写码彼此独立——最小授权逐动作授受）")
+    @DisplayName("仅 provider-account:delete 单码 → 创建/维护 403（三写码彼此独立——最小授权逐动作授受）")
     void given_nonSuperAdminWithDeleteOnly_when_otherTwoWriteEndpoints_then_403() {
         String token = login(usernameWithProviderDeleteOnly);
-        assertThat(postWithToken(MODEL_PROVIDERS_ENDPOINT, MODEL_PROVIDER_CREATE_BODY, token).getStatusCode())
+        assertThat(postWithToken(PROVIDER_ACCOUNTS_ENDPOINT, PROVIDER_ACCOUNT_CREATE_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(putWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT, MODEL_PROVIDER_UPDATE_BODY, token).getStatusCode())
+        assertThat(putWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, PROVIDER_ACCOUNT_UPDATE_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test
-    @DisplayName("非超管且拥有 model-provider:read → 清单/单行/远端清单/留痕 200（vendor 随行＋apiKey 掩码照实透传＋对照结构＋留痕三形）")
-    void given_nonSuperAdminWithModelProviderRead_when_fourReadEndpoints_then_200AndMaskedMirrored()
+    @DisplayName("非超管且拥有 provider-account:read → 清单/单行/远端清单/留痕 200（vendor 随行＋apiKey 掩码照实透传＋对照结构＋留痕三形）")
+    void given_nonSuperAdminWithProviderAccountRead_when_fourReadEndpoints_then_200AndMaskedMirrored()
             throws Exception {
         String token = login(usernameWithReadPermission);
 
         // 清单：两通道行（deepseek 在前）；vendor 归一供应商随行；掩码两面如实透传：null＝未配置、
         // 尾 4 位＝已配置（provider 单点掩码，admin 不二次处理不尝试解掩）
-        ResponseEntity<String> listed = getWithToken(MODEL_PROVIDERS_ENDPOINT, token);
+        ResponseEntity<String> listed = getWithToken(PROVIDER_ACCOUNTS_ENDPOINT, token);
         assertThat(listed.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode providers = objectMapper.readTree(listed.getBody()).path("data");
         assertThat(providers).hasSize(2);
@@ -6300,7 +6302,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(providers.get(1).path("enabled").asBoolean()).isTrue();
 
         // 单行：八件全绑定（vendor 紧随 providerKey＋掩码＋最近写者）
-        ResponseEntity<String> detail = getWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT, token);
+        ResponseEntity<String> detail = getWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, token);
         assertThat(detail.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode provider = objectMapper.readTree(detail.getBody()).path("data");
         assertThat(provider.path("providerKey").asText()).isEqualTo(PROVIDER_KEY);
@@ -6314,7 +6316,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         // status=Shutdown 如实转述；staleConfigs 过时一行——实际模型名不在远端清单；旧字段名
         // trackedTierKeys/staleTiers 不在场）——只读探测不动库
         ResponseEntity<String> pulled =
-                postWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT + "/remote-models", token);
+                postWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT + "/remote-models", token);
         assertThat(pulled.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode catalog = objectMapper.readTree(pulled.getBody()).path("data");
         assertThat(catalog.path("providerKey").asText()).isEqualTo(PROVIDER_KEY);
@@ -6337,7 +6339,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         // 留痕：三痕三形（换 key 痕掩码两侧各一面/创建痕 old 全 null/删除痕 new 全 null）——
         // append-only 跨行存活；vendor 新旧值随形（创建痕 oldVendor null/删除痕 newVendor null）
         ResponseEntity<String> traces =
-                getWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT + "/traces", token);
+                getWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT + "/traces", token);
         assertThat(traces.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode traceList = objectMapper.readTree(traces.getBody()).path("data");
         assertThat(traceList).hasSize(3);
@@ -6357,27 +6359,27 @@ class AiplatformRbacEnforcementIntegrationTest {
 
     @Test
     @DisplayName("非超管且拥有三写码 → 创建/维护/删除 200（回执掩码＋删除 data null）且 RequestContext 透传登录 operator")
-    void given_nonSuperAdminWithModelProviderWriteCodes_when_threeActions_then_200_andRequestContextCarriesOperator()
+    void given_nonSuperAdminWithProviderAccountWriteCodes_when_threeActions_then_200_andRequestContextCarriesOperator()
             throws Exception {
-        String token = login(usernameWithModelProviderWrite);
+        String token = login(usernameWithProviderAccountWrite);
 
         // 创建：请求体 vendor 归一供应商原样抵达出站 wire（BFF 不从 providerKey 推导不代填）；
         // 回执 apiKey 已掩码（尾 4 位忠实透传——admin 全链零明文 key 回显）
         ResponseEntity<String> created =
-                postWithToken(MODEL_PROVIDERS_ENDPOINT, MODEL_PROVIDER_CREATE_BODY, token);
+                postWithToken(PROVIDER_ACCOUNTS_ENDPOINT, PROVIDER_ACCOUNT_CREATE_BODY, token);
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode createReceipt = objectMapper.readTree(created.getBody()).path("data");
         assertThat(createReceipt.path("providerKey").asText()).isEqualTo("moonshot");
         assertThat(createReceipt.path("vendor").asText()).isEqualTo("moonshot");
         assertThat(createReceipt.path("apiKeyMasked").asText()).isEqualTo("****9f2c");
-        var createCaptor = ArgumentCaptor.forClass(AiplatformModelProviderCreateWireRequest.class);
-        verify(aiplatformClient).createModelProvider(createCaptor.capture());
+        var createCaptor = ArgumentCaptor.forClass(AiplatformProviderAccountCreateWireRequest.class);
+        verify(aiplatformClient).createProviderAccount(createCaptor.capture());
         assertThat(createCaptor.getValue().vendor()).isEqualTo("moonshot");
 
         // 维护：回执＝更新后现值（baseUrl 终态替换＋缺省肢保真——vendor/apiKey/enabled null＝
         // 保持现值，换 key 后回执出新 key 掩码）
         ResponseEntity<String> updated =
-                putWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT, MODEL_PROVIDER_UPDATE_BODY, token);
+                putWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, PROVIDER_ACCOUNT_UPDATE_BODY, token);
         assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode updateReceipt = objectMapper.readTree(updated.getBody()).path("data");
         assertThat(updateReceipt.path("vendor").asText()).isEqualTo("volcengine");
@@ -6385,14 +6387,14 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(updateReceipt.path("apiKeyMasked").asText()).isEqualTo("****77e1");
 
         // 删除：data null（ApiResponse<Void>——信封即回执，无回读面）
-        ResponseEntity<String> deleted = deleteWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT, token);
+        ResponseEntity<String> deleted = deleteWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, token);
         assertThat(deleted.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(objectMapper.readTree(deleted.getBody()).path("data").isNull()).isTrue();
 
         // 操作者身份不经 body——经 RequestContext 抵达出站调用点（provider 写操作必留痕、缺头
         // PRJ_034 拒——前端无法伪造留痕）
-        assertThat(capturedOperatorId.get()).isEqualTo(modelProviderWriteUserId);
-        assertThat(capturedOperatorName.get()).isEqualTo(modelProviderWriteUserNickname);
+        assertThat(capturedOperatorId.get()).isEqualTo(providerAccountWriteUserId);
+        assertThat(capturedOperatorName.get()).isEqualTo(providerAccountWriteUserNickname);
     }
 
     @Test
@@ -6402,10 +6404,10 @@ class AiplatformRbacEnforcementIntegrationTest {
                 new OpenApiClientException(409,
                         "{\"code\":4072,\"message\":\"该通道仍被模型配置或候选行引用，先删改这些配置行（候选随档删）再删通道\","
                                 + "\"data\":null}")))
-                .when(aiplatformClient).deleteModelProvider(eq(PROVIDER_KEY));
+                .when(aiplatformClient).deleteProviderAccount(eq(PROVIDER_KEY));
 
-        String token = login(usernameWithModelProviderWrite);
-        ResponseEntity<String> response = deleteWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT, token);
+        String token = login(usernameWithProviderAccountWrite);
+        ResponseEntity<String> response = deleteWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, token);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         JsonNode root = objectMapper.readTree(response.getBody());
@@ -6421,22 +6423,65 @@ class AiplatformRbacEnforcementIntegrationTest {
     @DisplayName("更新请求体缺字段（不携 vendor/apiKey/enabled）→ 绑定层落 null 与显式 null 同态＝保持现值出站")
     void given_updateBodyWithMissingLimbs_when_updateProvider_then_boundAsNullSameAsExplicit()
             throws Exception {
-        String token = login(usernameWithModelProviderWrite);
+        String token = login(usernameWithProviderAccountWrite);
 
         // 缺字段态：请求体只携 baseUrl（vendor/apiKey/enabled 整体缺省——非显式 null）。北向 Jackson
         // 绑定缺字段＝null，与显式 null 同态：wire 请求体 null 在场＝保持现值（provider 侧
-        // 判定，BFF 不臆造默认值）；显式 null 态由三写码用例的 MODEL_PROVIDER_UPDATE_BODY 覆盖
-        ResponseEntity<String> response = putWithToken(MODEL_PROVIDER_DETAIL_ENDPOINT,
+        // 判定，BFF 不臆造默认值）；显式 null 态由三写码用例的 PROVIDER_ACCOUNT_UPDATE_BODY 覆盖
+        ResponseEntity<String> response = putWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT,
                 "{\"baseUrl\":\"https://ark.cn-beijing.volces.com/api/v5\"}", token);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         // 绑定等价证据：出站 wire 请求体 vendor/apiKey/enabled 三 null（缺字段 ≡ 显式 null）
-        var captor = ArgumentCaptor.forClass(AiplatformModelProviderUpdateWireRequest.class);
-        verify(aiplatformClient).updateModelProvider(eq(PROVIDER_KEY), captor.capture());
+        var captor = ArgumentCaptor.forClass(AiplatformProviderAccountUpdateWireRequest.class);
+        verify(aiplatformClient).updateProviderAccount(eq(PROVIDER_KEY), captor.capture());
         assertThat(captor.getValue().baseUrl()).isEqualTo("https://ark.cn-beijing.volces.com/api/v5");
         assertThat(captor.getValue().vendor()).isNull();
         assertThat(captor.getValue().apiKey()).isNull();
         assertThat(captor.getValue().enabled()).isNull();
+    }
+
+    @Test
+    @DisplayName("旧码 model-provider:* 四码均不再被 PermissionScanner 注册 → 角色授权拒绝（ADMIN_009 权限不存在，无别名兼容）")
+    void given_legacyModelProviderCodes_when_assignPermissions_then_rejectedAsUnregistered() {
+        String suffix = uuidSuffix();
+        Long legacyRoleId = roleAppService.create(
+                new CreateRoleCommand("旧模型供应商码角色_" + suffix, "AIPLAMPOLD_" + suffix,
+                        "仅持已停用旧码 admin:aiplatform:model-provider:*", 117, null));
+        for (String legacyCode : List.of(
+                "admin:aiplatform:model-provider:read",
+                "admin:aiplatform:model-provider:create",
+                "admin:aiplatform:model-provider:update",
+                "admin:aiplatform:model-provider:delete")) {
+            assertThatThrownBy(() -> roleAppService.assignPermissions(legacyRoleId,
+                    new AssignPermissionsCommand(List.of(legacyCode))))
+                    .as("旧码 %s 应因未注册而被拒绝", legacyCode)
+                    .isInstanceOf(DomainException.class)
+                    .matches(e -> "ADMIN_009".equals(((DomainException) e).getCodeMessage().code()));
+        }
+    }
+
+    @Test
+    @DisplayName("超管（SUPER_ADMIN 角色、未授予 provider-account 四码）→ 供应商账号七端点 200（框架 bypass 放行）")
+    void given_superAdminWithoutProviderAccountCodes_when_sevenEndpoints_then_200ByBypass() {
+        // 超管自包含种子（#144/#145/#147 同款）：不授予任何权限，完全依赖框架
+        // AuthorizationBypassResolver 放行——票面验收点名三态「无码 403/有码放行/超管 bypass」
+        String token = loginFreshSuperAdmin("aiplapsa");
+
+        assertThat(getWithToken(PROVIDER_ACCOUNTS_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(postWithToken(PROVIDER_ACCOUNTS_ENDPOINT, PROVIDER_ACCOUNT_CREATE_BODY, token)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(putWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, PROVIDER_ACCOUNT_UPDATE_BODY, token)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(deleteWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(postWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT + "/remote-models", token).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT + "/traces", token).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
     }
 
     // ========== 模型配置域（#138，四码：read 三读端点共用＋三写码）· 三态逐码 + 北向出口形状 + 操作者透传 ==========
@@ -6458,9 +6503,9 @@ class AiplatformRbacEnforcementIntegrationTest {
                 .isEqualTo(HttpStatus.FORBIDDEN);
 
         // 通道/配置分权（两域独立 controller 面的本意）：持有通道三写码
-        // （model-provider:create/update/delete）不含配置码——配置端点照 403（权限码精确
+        // （provider-account:create/update/delete）不含配置码——配置端点照 403（权限码精确
         // 匹配，通道码不越权配置写口）
-        String channelWriteToken = login(usernameWithModelProviderWrite);
+        String channelWriteToken = login(usernameWithProviderAccountWrite);
         assertThat(postWithToken(MODEL_CONFIGS_ENDPOINT, MODEL_CONFIG_CREATE_BODY, channelWriteToken)
                 .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(deleteWithToken(MODEL_CONFIG_DETAIL_ENDPOINT, channelWriteToken)

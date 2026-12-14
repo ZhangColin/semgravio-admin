@@ -9,7 +9,7 @@ package com.semgravio.admin.aiplatform.application.dto.wire;
  *
  * <p>字段合法性（语义键唯一、通道存在性、modelName 必填、操作者缺头 400 PRJ_034）由
  * provider 聚合守卫裁决，BFF 不代判不代填——同
- * {@link AiplatformModelProviderCreateWireRequest} 形制。{@code enabled}/
+ * {@link AiplatformProviderAccountCreateWireRequest} 形制。{@code enabled}/
  * {@code thinkingEnabled} 为 Boolean 装箱（与 provider 命令同型）——null 出站在场＝
  * provider 缺省。</p>
  *
