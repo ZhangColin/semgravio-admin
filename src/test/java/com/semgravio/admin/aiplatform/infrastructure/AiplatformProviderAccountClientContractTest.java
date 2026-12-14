@@ -59,7 +59,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *       无回填如实透传）＋操作者两肢＋{@code operatedAt}。append-only 跨行存活（行删除后
  *       留痕仍可读）。</li>
  *   <li>远端清单回执（4 件）：{@code providerKey}＋{@code pulledAt}＋
- *       {@code remoteModels[]}（modelId/name/status/domain/trackedConfigKeys——空＝远端
+ *       {@code remoteModels[]}（modelId/name/status/domain/inputModalities/trackedConfigKeys——空＝远端
  *       有库里无建议入库，非空＝已入库配置键清单；status 如实转述上游：无＝活跃、
  *       Shutdown/Retiring＝下架/退场中）＋{@code staleConfigs[]}（configKey/modelName/
  *       displayName/enabled——库内指向远端已无）。字段名随模型配置域改名（tierKey→
@@ -302,6 +302,7 @@ class AiplatformProviderAccountClientContractTest {
                     "name": "DeepSeek V4 Flash",
                     "status": null,
                     "domain": "LLM",
+                    "inputModalities": ["text", "image"],
                     "trackedConfigKeys": ["flash"]
                   },
                   {
@@ -309,6 +310,7 @@ class AiplatformProviderAccountClientContractTest {
                     "name": "DeepSeek V4 Pro",
                     "status": null,
                     "domain": "LLM",
+                    "inputModalities": ["text"],
                     "trackedConfigKeys": ["pro"]
                   },
                   {
@@ -316,6 +318,7 @@ class AiplatformProviderAccountClientContractTest {
                     "name": "Doubao Seed 2.1 Flash",
                     "status": null,
                     "domain": "LLM",
+                    "inputModalities": [],
                     "trackedConfigKeys": []
                   },
                   {
@@ -323,6 +326,7 @@ class AiplatformProviderAccountClientContractTest {
                     "name": "Doubao Seed 2.1 Pro",
                     "status": null,
                     "domain": "LLM",
+                    "inputModalities": ["text", "image"],
                     "trackedConfigKeys": ["doubao-flagship"]
                   },
                   {
@@ -330,6 +334,7 @@ class AiplatformProviderAccountClientContractTest {
                     "name": "Doubao Seed 1.6",
                     "status": "Shutdown",
                     "domain": "LLM",
+                    "inputModalities": [],
                     "trackedConfigKeys": []
                   }
                 ],
@@ -892,22 +897,29 @@ class AiplatformProviderAccountClientContractTest {
         assertThat(tracked.name()).isEqualTo("DeepSeek V4 Flash");
         assertThat(tracked.status()).isNull();
         assertThat(tracked.domain()).isEqualTo("LLM");
+        // #711 输入模态预填：供应商给了就原样预填（数组原序不归一）；未给为空数组
+        assertThat(tracked.inputModalities()).containsExactly("text", "image");
         assertThat(tracked.trackedConfigKeys()).containsExactly("flash");
         // 已入库第二条：pro → deepseek-v4-pro-ga-260813（配置键与实际模型名一一对应）
         assertThat(catalog.remoteModels().get(1).modelId()).isEqualTo("deepseek-v4-pro-ga-260813");
+        assertThat(catalog.remoteModels().get(1).inputModalities()).containsExactly("text");
         assertThat(catalog.remoteModels().get(1).trackedConfigKeys()).containsExactly("pro");
 
         var fresh = catalog.remoteModels().get(2);
         assertThat(fresh.modelId()).isEqualTo("doubao-seed-2-1-flash-250615");
+        // 供应商未给输入模态＝空数组（空＝未填＝当作不支持看图）——区别于 null 不伪装
+        assertThat(fresh.inputModalities()).isEmpty();
         // trackedConfigKeys 空＝远端有库里无（建议入库——勾选后走配置创建写口，modelName 填此 modelId）
         assertThat(fresh.trackedConfigKeys()).isEmpty();
 
         assertThat(catalog.remoteModels().get(3).modelId()).isEqualTo("doubao-seed-2-1-pro-260915");
+        assertThat(catalog.remoteModels().get(3).inputModalities()).containsExactly("text", "image");
         assertThat(catalog.remoteModels().get(3).trackedConfigKeys()).containsExactly("doubao-flagship");
 
         var shutdown = catalog.remoteModels().get(4);
         assertThat(shutdown.modelId()).isEqualTo("doubao-seed-1-6-250615");
         assertThat(shutdown.status()).isEqualTo("Shutdown");
+        assertThat(shutdown.inputModalities()).isEmpty();
         assertThat(shutdown.trackedConfigKeys()).isEmpty();
 
         // 库内过时一条：实际模型名 deepseek-v3-0324 不在远端清单（对照语义的定义判据——

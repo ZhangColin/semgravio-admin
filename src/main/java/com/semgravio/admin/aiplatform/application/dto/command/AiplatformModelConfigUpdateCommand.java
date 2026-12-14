@@ -1,5 +1,7 @@
 package com.semgravio.admin.aiplatform.application.dto.command;
 
+import java.util.List;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -11,7 +13,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * （displayName 可空＝清显示名回落语义键——null 即清空，区别于通道 apiKey 的「null＝保持
  * 现值」）；{@code enabled}/{@code thinkingEnabled} <strong>缺省＝保持现值</strong>
  * （终态字段不因缺省翻转——停用档换模型名/换通道不被意外复启、开思考的档换模型名不被
- * 意外关，显式 true/false 才翻转）。
+ * 意外关，显式 true/false 才翻转）；{@code inputModalities} <strong>null／缺省＝保持现值、
+ * 显式空数组＝清空为不支持</strong>（#711：两态在 wire 请求体上必须可区分——null 原样出站
+ * 在场、[] 原样出站，不归一不代填；用 List 承接，若归一成 null 或空串语义即反）。
  *
  * <p><strong>刻意不带 bean 校验注解</strong>（照 {@code AiplatformProviderAccountUpdateCommand}
  * 先例）：providerKey/modelName 必填（缺省 400 PRJ_070）、所属通道必须已有行（400
@@ -52,6 +56,12 @@ public record AiplatformModelConfigUpdateCommand(
         @Schema(description = "深度思考开关（缺省＝保持现值，显式 true/false 才翻转——开思考的档"
                 + "换模型名不被意外关；改完下一轮命令构建即生效——通道指纹含 thinking 腿，"
                 + "新值＝新模型实例，进行中 run 不定格）")
-        Boolean thinkingEnabled
+        Boolean thinkingEnabled,
+
+        /** 支持输入模态（#711：null／缺省＝保持现值，显式空数组＝清空为不支持） */
+        @Schema(description = "支持输入模态（#711：缺省＝保持现值，显式空数组＝清空为不支持"
+                + "——null 与 [] 语义不同，两者在 wire 请求体上原样出站不归一）",
+                example = "[\"text\",\"image\"]")
+        List<String> inputModalities
 ) {
 }

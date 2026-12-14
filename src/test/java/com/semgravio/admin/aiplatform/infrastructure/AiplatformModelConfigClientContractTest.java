@@ -32,31 +32,35 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *       留痕 data 为<strong>裸 List</strong>（配置行/留痕行有界，List 直出不造分页）；
  *       单行/创建/更新回执同形（单对象）；删除回执 {@code ApiResponse<Void>}（data null
  *       ——信封即回执，同通道删除口形制）。</li>
- *   <li>读面行（9 件）：{@code configKey}（语义键＝引用腿——绑定面〔两座智能体/边缘点〕
+ *   <li>读面行（10 件）：{@code configKey}（语义键＝引用腿——绑定面〔两座智能体/边缘点〕
  *       绑定的就是它）＋{@code providerKey}（所属通道键＝模型串前缀腿）＋{@code modelName}
  *       （实际模型名——版本升级改此处指向、全部引用自动跟上）＋{@code displayName}
  *       （运营显示名，null＝回落语义键展示）＋{@code enabled}（原生 boolean 恒在场——
  *       停用＝既有绑定装配报错 PRJ_061、新绑定被即时校验拒绝 PRJ_075）＋
  *       {@code thinkingEnabled}（原生 boolean——深度思考开关 #370，跟配置/模型走、缺省
- *       false＝显式关）＋最近写者两肢（null＝种子/迁移写入）＋{@code updatedAt}。</li>
- *   <li>创建命令体（6 件）：{@code {configKey, providerKey, modelName, displayName, enabled,
- *       thinkingEnabled}}——逐字镜像 {@code ModelConfigCreateCommand}。语义键随体（已存在
+ *       false＝显式关）＋{@code inputModalities}（#154/#711 支持输入模态 string[]，空数组＝
+ *       未填＝当作不支持看图）＋最近写者两肢（null＝种子/迁移写入）＋{@code updatedAt}。</li>
+ *   <li>创建命令体（7 件）：{@code {configKey, providerKey, modelName, displayName, enabled,
+ *       thinkingEnabled, inputModalities}}——逐字镜像 {@code ModelConfigCreateCommand}（#154
+ *       补 inputModalities）。语义键随体（已存在
  *       409 PRJ_068）；所属通道必须已有行（400 PRJ_071——先建通道再挂配置）；modelName
  *       必填（400 PRJ_070）；displayName 可空（＝回落语义键）；enabled/thinkingEnabled
  *       <strong>Boolean 装箱</strong>——null 出站在场＝provider 缺省（enabled 缺省 true、
  *       thinkingEnabled 缺省 false），若北向用原生 boolean 缺省会落成 false（enabled 语义
  *       反了）。创建即落痕（old 全 null）；建行即可被绑定。</li>
- *   <li>更新命令体（5 件）：{@code {providerKey, modelName, displayName, enabled,
- *       thinkingEnabled}}——逐字镜像 {@code ModelConfigUpdateCommand}。providerKey/
- *       modelName/displayName 终态全量替换（displayName null/空白＝清显示名回落语义键）；
- *       enabled/thinkingEnabled <strong>缺省＝保持现值</strong>（可空肢在 wire 请求体上保真
- *       ——null 出站在场＝保持现值，不臆造默认值；停用档换模型名/换通道不被意外复启、开
- *       思考的档换模型名不被意外关，显式 true/false 才翻转）。判定全在 provider 侧，admin
- *       零推导。</li>
- *   <li>留痕行（14 件）：{@code id}（TSID 十进制串）＋old&#42;/new&#42; 五件对（providerKey/
- *       modelName/displayName/enabled/thinkingEnabled——oldEnabled/oldThinkingEnabled/
- *       newEnabled/newThinkingEnabled 为 Boolean 装箱，创建痕 old 全 null、删除痕 new 全
- *       null；newDisplayName null＝本次清空回落语义键）＋操作者两肢＋{@code operatedAt}。
+ *   <li>更新命令体（6 件）：{@code {providerKey, modelName, displayName, enabled,
+ *       thinkingEnabled, inputModalities}}——逐字镜像 {@code ModelConfigUpdateCommand}（#154
+ *       补 inputModalities）。providerKey/modelName/displayName 终态全量替换（displayName
+ *       null/空白＝清显示名回落语义键）；enabled/thinkingEnabled <strong>缺省＝保持现值</strong>
+ *       （可空肢在 wire 请求体上保真——null 出站在场＝保持现值，不臆造默认值；停用档换模型名
+ *       /换通道不被意外复启、开思考的档换模型名不被意外关，显式 true/false 才翻转）；
+ *       inputModalities null／缺省＝保持现值、显式空数组＝清空为不支持（两态在 wire 上原样
+ *       区分，不归一不代填）。判定全在 provider 侧，admin 零推导。</li>
+ *   <li>留痕行（16 件）：{@code id}（TSID 十进制串）＋old&#42;/new&#42; 六件对（providerKey/
+ *       modelName/displayName/enabled/thinkingEnabled/inputModalities——oldEnabled/
+ *       oldThinkingEnabled/newEnabled/newThinkingEnabled 为 Boolean 装箱、inputModalities
+ *       为可空字符串数组，创建痕 old 全 null、删除痕 new 全 null；newDisplayName null＝本次
+ *       清空回落语义键）＋操作者两肢＋{@code operatedAt}。
  *       append-only 跨行存活（行删除后留痕仍可读）；<strong>留痕读面不要求行存在</strong>
  *       ——未知键空清单 200 非 404（空清单＝从未有行，行读面负责 404 判别）。</li>
  *   <li>错误透传（PRJ 域码 4×1000＋序号）：PRJ_066→4066（404 配置不存在——单行/更新/删除
@@ -97,6 +101,7 @@ class AiplatformModelConfigClientContractTest {
                   "displayName": "快模型档",
                   "enabled": true,
                   "thinkingEnabled": false,
+                  "inputModalities": ["text", "image"],
                   "operatorId": null,
                   "operatorName": null,
                   "updatedAt": "2026-11-20T13:37:22"
@@ -108,6 +113,7 @@ class AiplatformModelConfigClientContractTest {
                   "displayName": "强模型档",
                   "enabled": true,
                   "thinkingEnabled": false,
+                  "inputModalities": [],
                   "operatorId": null,
                   "operatorName": null,
                   "updatedAt": "2026-11-20T13:37:22"
@@ -133,6 +139,7 @@ class AiplatformModelConfigClientContractTest {
                 "displayName": "快模型档",
                 "enabled": true,
                 "thinkingEnabled": true,
+                "inputModalities": ["text", "image"],
                 "operatorId": "700210",
                 "operatorName": "运营·智能体管理员",
                 "updatedAt": "2026-11-02T15:20:00"
@@ -163,11 +170,13 @@ class AiplatformModelConfigClientContractTest {
                   "oldDisplayName": "快模型档",
                   "oldEnabled": true,
                   "oldThinkingEnabled": false,
+                  "oldInputModalities": ["text", "image"],
                   "newProviderKey": "deepseek",
                   "newModelName": "deepseek-v4-flash-ga-260731",
                   "newDisplayName": "快模型档",
                   "newEnabled": true,
                   "newThinkingEnabled": true,
+                  "newInputModalities": ["text", "image"],
                   "operatorId": "700210",
                   "operatorName": "运营·智能体管理员",
                   "operatedAt": "2026-11-02T15:20:00"
@@ -179,11 +188,13 @@ class AiplatformModelConfigClientContractTest {
                   "oldDisplayName": "快模型档",
                   "oldEnabled": true,
                   "oldThinkingEnabled": false,
+                  "oldInputModalities": ["text"],
                   "newProviderKey": "deepseek",
                   "newModelName": "deepseek-v4-flash-ga-260731",
                   "newDisplayName": "快模型档",
                   "newEnabled": true,
                   "newThinkingEnabled": false,
+                  "newInputModalities": ["text", "image"],
                   "operatorId": "700210",
                   "operatorName": "运营·智能体管理员",
                   "operatedAt": "2026-11-02T15:00:00"
@@ -195,11 +206,13 @@ class AiplatformModelConfigClientContractTest {
                   "oldDisplayName": null,
                   "oldEnabled": null,
                   "oldThinkingEnabled": null,
+                  "oldInputModalities": null,
                   "newProviderKey": "deepseek",
                   "newModelName": "deepseek-v4-flash-ga-260501",
                   "newDisplayName": "快模型档",
                   "newEnabled": true,
                   "newThinkingEnabled": false,
+                  "newInputModalities": ["text"],
                   "operatorId": "700100",
                   "operatorName": "运营·平台管理员",
                   "operatedAt": "2026-10-20T10:00:00"
@@ -211,11 +224,13 @@ class AiplatformModelConfigClientContractTest {
                   "oldDisplayName": "快模型档",
                   "oldEnabled": true,
                   "oldThinkingEnabled": true,
+                  "oldInputModalities": ["text", "image"],
                   "newProviderKey": null,
                   "newModelName": null,
                   "newDisplayName": null,
                   "newEnabled": null,
                   "newThinkingEnabled": null,
+                  "newInputModalities": null,
                   "operatorId": "700210",
                   "operatorName": "运营·智能体管理员",
                   "operatedAt": "2026-11-01T09:30:00"
@@ -338,6 +353,7 @@ class AiplatformModelConfigClientContractTest {
         assertThat(flash.displayName()).isEqualTo("快模型档");
         assertThat(flash.enabled()).isTrue();
         assertThat(flash.thinkingEnabled()).isFalse();
+        assertThat(flash.inputModalities()).containsExactly("text", "image");
         // 种子写入：最近写者两肢 null
         assertThat(flash.operatorId()).isNull();
         assertThat(flash.operatorName()).isNull();
@@ -350,6 +366,8 @@ class AiplatformModelConfigClientContractTest {
         assertThat(pro.displayName()).isEqualTo("强模型档");
         assertThat(pro.enabled()).isTrue();
         assertThat(pro.thinkingEnabled()).isFalse();
+        // 空数组＝未填＝当作不支持看图（#711 三态：有值/空数组）
+        assertThat(pro.inputModalities()).isEmpty();
     }
 
     // ========== 单行读面（GET /model-configs/{configKey}：configKey 路径参数透传）==========
@@ -383,6 +401,7 @@ class AiplatformModelConfigClientContractTest {
         assertThat(config.displayName()).isEqualTo("快模型档");
         assertThat(config.enabled()).isTrue();
         assertThat(config.thinkingEnabled()).isTrue();
+        assertThat(config.inputModalities()).containsExactly("text", "image");
         assertThat(config.operatorId()).isEqualTo("700210");
         assertThat(config.operatorName()).isEqualTo("运营·智能体管理员");
         assertThat(config.updatedAt()).isEqualTo("2026-11-02T15:20:00");
@@ -400,21 +419,26 @@ class AiplatformModelConfigClientContractTest {
         // 勾选入库复用配置创建写口（remote-models 口径）：modelName 填所选条目 modelId、
         // 语义键人工命名——远端清单建议入库条的落库正路
         appService.createConfig(new AiplatformModelConfigCreateCommand(
-                "doubao-lite", "deepseek", "doubao-seed-2-1-flash-250615", "豆包轻量", true, true));
+                "doubao-lite", "deepseek", "doubao-seed-2-1-flash-250615", "豆包轻量", true, true,
+                List.of("text", "image")));
 
         // 出站 wire 形状逐字镜像 provider 契约：POST /api/backoffice/model-configs，
-        // 命令体 {configKey, providerKey, modelName, displayName, enabled, thinkingEnabled}
-        // 六字段——逐字镜像 ModelConfigCreateCommand（字段序同 swagger），无增删
+        // 命令体 {configKey, providerKey, modelName, displayName, enabled, thinkingEnabled,
+        // inputModalities} 七字段——逐字镜像 ModelConfigCreateCommand（字段序同 swagger），无增删
         assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/model-configs");
         var body = new ObjectMapper().readTree(wireBody[0]);
         assertThat(body.fieldNames()).toIterable().containsExactly(
-                "configKey", "providerKey", "modelName", "displayName", "enabled", "thinkingEnabled");
+                "configKey", "providerKey", "modelName", "displayName", "enabled", "thinkingEnabled",
+                "inputModalities");
         assertThat(body.path("configKey").asText()).isEqualTo("doubao-lite");
         assertThat(body.path("providerKey").asText()).isEqualTo("deepseek");
         assertThat(body.path("modelName").asText()).isEqualTo("doubao-seed-2-1-flash-250615");
         assertThat(body.path("displayName").asText()).isEqualTo("豆包轻量");
         assertThat(body.path("enabled").asBoolean()).isTrue();
         assertThat(body.path("thinkingEnabled").asBoolean()).isTrue();
+        assertThat(body.path("inputModalities").size()).isEqualTo(2);
+        assertThat(body.path("inputModalities").get(0).asText()).isEqualTo("text");
+        assertThat(body.path("inputModalities").get(1).asText()).isEqualTo("image");
     }
 
     @Test
@@ -428,14 +452,16 @@ class AiplatformModelConfigClientContractTest {
         // 两开关装箱 Boolean 与 provider 命令同型——原生 boolean 会把 enabled 缺省绑成
         // false 停用，语义反了
         appService.createConfig(new AiplatformModelConfigCreateCommand(
-                "doubao-lite", "deepseek", "doubao-seed-2-1-flash-250615", null, null, null));
+                "doubao-lite", "deepseek", "doubao-seed-2-1-flash-250615", null, null, null, null));
 
         var body = new ObjectMapper().readTree(wireBody[0]);
         assertThat(body.fieldNames()).toIterable().containsExactly(
-                "configKey", "providerKey", "modelName", "displayName", "enabled", "thinkingEnabled");
+                "configKey", "providerKey", "modelName", "displayName", "enabled", "thinkingEnabled",
+                "inputModalities");
         assertThat(body.path("displayName").isNull()).isTrue();
         assertThat(body.path("enabled").isNull()).isTrue();
         assertThat(body.path("thinkingEnabled").isNull()).isTrue();
+        assertThat(body.path("inputModalities").isNull()).isTrue();
     }
 
     @Test
@@ -445,13 +471,15 @@ class AiplatformModelConfigClientContractTest {
 
         AiplatformModelConfigResponse receipt = appService.createConfig(
                 new AiplatformModelConfigCreateCommand(
-                        "flash", "deepseek", "deepseek-v4-flash-ga-261031", "快模型档", null, null));
+                        "flash", "deepseek", "deepseek-v4-flash-ga-261031", "快模型档", null, null,
+                        List.of("text", "image")));
 
-        // 回执与 GET 同形（provider 落库后重读同一视图）：九件全绑定
+        // 回执与 GET 同形（provider 落库后重读同一视图）：十件全绑定
         assertThat(receipt.configKey()).isEqualTo("flash");
         assertThat(receipt.modelName()).isEqualTo("deepseek-v4-flash-ga-261031");
         assertThat(receipt.enabled()).isTrue();
         assertThat(receipt.thinkingEnabled()).isTrue();
+        assertThat(receipt.inputModalities()).containsExactly("text", "image");
         assertThat(receipt.operatorId()).isEqualTo("700210");
     }
 
@@ -468,21 +496,26 @@ class AiplatformModelConfigClientContractTest {
         // 升模型版本（方舟名带日期后缀、季度级更新）＝改配置行指向，全部引用自动跟上；
         // 显式 false＝有意停用；显式 true＝有意开思考
         appService.updateConfig(CONFIG_KEY, new AiplatformModelConfigUpdateCommand(
-                "deepseek", "deepseek-v4-flash-ga-261031", "快模型档", false, true));
+                "deepseek", "deepseek-v4-flash-ga-261031", "快模型档", false, true,
+                List.of("text", "image")));
 
         // 出站 wire 形状逐字镜像 provider 契约：PUT /api/backoffice/model-configs/{configKey}，
-        // 命令体 {providerKey, modelName, displayName, enabled, thinkingEnabled} 五字段——
-        // 逐字镜像 ModelConfigUpdateCommand（字段序同 swagger）
+        // 命令体 {providerKey, modelName, displayName, enabled, thinkingEnabled, inputModalities}
+        // 六字段——逐字镜像 ModelConfigUpdateCommand（字段序同 swagger）
         assertThat(wireUrl[0]).isEqualTo(
                 "http://stub-aiplatform/api/backoffice/model-configs/" + CONFIG_KEY);
         var body = new ObjectMapper().readTree(wireBody[0]);
         assertThat(body.fieldNames()).toIterable().containsExactly(
-                "providerKey", "modelName", "displayName", "enabled", "thinkingEnabled");
+                "providerKey", "modelName", "displayName", "enabled", "thinkingEnabled",
+                "inputModalities");
         assertThat(body.path("providerKey").asText()).isEqualTo("deepseek");
         assertThat(body.path("modelName").asText()).isEqualTo("deepseek-v4-flash-ga-261031");
         assertThat(body.path("displayName").asText()).isEqualTo("快模型档");
         assertThat(body.path("enabled").asBoolean()).isFalse();
         assertThat(body.path("thinkingEnabled").asBoolean()).isTrue();
+        assertThat(body.path("inputModalities").size()).isEqualTo(2);
+        assertThat(body.path("inputModalities").get(0).asText()).isEqualTo("text");
+        assertThat(body.path("inputModalities").get(1).asText()).isEqualTo("image");
     }
 
     @Test
@@ -497,16 +530,41 @@ class AiplatformModelConfigClientContractTest {
         // ——null 出站在场（全局 Jackson 含 null），不臆造默认值；停用档升版不被意外复启、
         // 开思考的档升版不被意外关
         appService.updateConfig(CONFIG_KEY, new AiplatformModelConfigUpdateCommand(
-                "deepseek", "deepseek-v4-flash-ga-261031", null, null, null));
+                "deepseek", "deepseek-v4-flash-ga-261031", null, null, null, null));
 
         var body = new ObjectMapper().readTree(wireBody[0]);
         assertThat(body.fieldNames()).toIterable().containsExactly(
-                "providerKey", "modelName", "displayName", "enabled", "thinkingEnabled");
+                "providerKey", "modelName", "displayName", "enabled", "thinkingEnabled",
+                "inputModalities");
         assertThat(body.path("providerKey").asText()).isEqualTo("deepseek");
         assertThat(body.path("modelName").asText()).isEqualTo("deepseek-v4-flash-ga-261031");
         assertThat(body.path("displayName").isNull()).isTrue();
         assertThat(body.path("enabled").isNull()).isTrue();
         assertThat(body.path("thinkingEnabled").isNull()).isTrue();
+        assertThat(body.path("inputModalities").isNull()).isTrue();
+    }
+
+    @Test
+    void given_updateCommandWithNullVsEmptyInputModalities_when_updateConfig_then_wireDistinguishesNullKeepFromEmptyClear()
+            throws Exception {
+        String[] wireBody = new String[1];
+        var appService = AiplatformWireTestSupport.modelConfigAppServiceWithStubTransport(
+                CONFIG_ENVELOPE, new String[1], wireBody);
+
+        // null／缺省＝保持现值：原样出站 null 在场（不归一成 []）
+        appService.updateConfig(CONFIG_KEY, new AiplatformModelConfigUpdateCommand(
+                "deepseek", "deepseek-v4-flash-ga-261031", "快模型档", null, null, null));
+        var keepBody = new ObjectMapper().readTree(wireBody[0]);
+        assertThat(keepBody.has("inputModalities")).isTrue();
+        assertThat(keepBody.path("inputModalities").isNull()).isTrue();
+
+        // 显式空数组＝清空为不支持：原样出站 []（不归一成 null）
+        appService.updateConfig(CONFIG_KEY, new AiplatformModelConfigUpdateCommand(
+                "deepseek", "deepseek-v4-flash-ga-261031", "快模型档", null, null, List.of()));
+        var clearBody = new ObjectMapper().readTree(wireBody[0]);
+        assertThat(clearBody.path("inputModalities").isArray()).isTrue();
+        assertThat(clearBody.path("inputModalities")).isEmpty();
+        assertThat(clearBody.path("inputModalities").isNull()).isFalse();
     }
 
     @Test
@@ -516,11 +574,12 @@ class AiplatformModelConfigClientContractTest {
 
         AiplatformModelConfigResponse receipt = appService.updateConfig(CONFIG_KEY,
                 new AiplatformModelConfigUpdateCommand("deepseek",
-                        "deepseek-v4-flash-ga-261031", "快模型档", null, null));
+                        "deepseek-v4-flash-ga-261031", "快模型档", null, null, null));
 
-        // 回执＝写入后读面（与 GET 同形——provider 落库后重读同一视图）：九件全绑定
+        // 回执＝写入后读面（与 GET 同形——provider 落库后重读同一视图）：十件全绑定
         assertThat(receipt.modelName()).isEqualTo("deepseek-v4-flash-ga-261031");
         assertThat(receipt.thinkingEnabled()).isTrue();
+        assertThat(receipt.inputModalities()).containsExactly("text", "image");
         assertThat(receipt.operatorName()).isEqualTo("运营·智能体管理员");
     }
 
@@ -580,6 +639,8 @@ class AiplatformModelConfigClientContractTest {
         assertThat(thinkingOn.newDisplayName()).isEqualTo("快模型档");
         assertThat(thinkingOn.oldEnabled()).isTrue();
         assertThat(thinkingOn.newEnabled()).isTrue();
+        assertThat(thinkingOn.oldInputModalities()).containsExactly("text", "image");
+        assertThat(thinkingOn.newInputModalities()).containsExactly("text", "image");
         assertThat(thinkingOn.operatorId()).isEqualTo("700210");
         assertThat(thinkingOn.operatorName()).isEqualTo("运营·智能体管理员");
         assertThat(thinkingOn.operatedAt()).isEqualTo("2026-11-02T15:20:00");
@@ -597,6 +658,8 @@ class AiplatformModelConfigClientContractTest {
         assertThat(upgraded.newEnabled()).isTrue();
         assertThat(upgraded.oldThinkingEnabled()).isFalse();
         assertThat(upgraded.newThinkingEnabled()).isFalse();
+        assertThat(upgraded.oldInputModalities()).containsExactly("text");
+        assertThat(upgraded.newInputModalities()).containsExactly("text", "image");
 
         // 三条（创建痕）：old 五件全 null——行此前不存在（创建即落痕 old 全 null）；
         // 留痕链衔接：创建痕 new modelName＝升版痕 old modelName（append-only 时间线诚实可查）
@@ -607,11 +670,13 @@ class AiplatformModelConfigClientContractTest {
         assertThat(created.oldDisplayName()).isNull();
         assertThat(created.oldEnabled()).isNull();
         assertThat(created.oldThinkingEnabled()).isNull();
+        assertThat(created.oldInputModalities()).isNull();
         assertThat(created.newProviderKey()).isEqualTo("deepseek");
         assertThat(created.newModelName()).isEqualTo("deepseek-v4-flash-ga-260501");
         assertThat(created.newDisplayName()).isEqualTo("快模型档");
         assertThat(created.newEnabled()).isTrue();
         assertThat(created.newThinkingEnabled()).isFalse();
+        assertThat(created.newInputModalities()).containsExactly("text");
         assertThat(created.newModelName()).isEqualTo(upgraded.oldModelName());
         assertThat(created.operatorId()).isEqualTo("700100");
         assertThat(created.operatedAt()).isEqualTo("2026-10-20T10:00:00");
@@ -626,11 +691,13 @@ class AiplatformModelConfigClientContractTest {
         assertThat(deleted.oldEnabled()).isTrue();
         assertThat(deleted.oldThinkingEnabled()).isTrue();
         assertThat(deleted.oldThinkingEnabled()).isEqualTo(thinkingOn.newThinkingEnabled());
+        assertThat(deleted.oldInputModalities()).containsExactly("text", "image");
         assertThat(deleted.newProviderKey()).isNull();
         assertThat(deleted.newModelName()).isNull();
         assertThat(deleted.newDisplayName()).isNull();
         assertThat(deleted.newEnabled()).isNull();
         assertThat(deleted.newThinkingEnabled()).isNull();
+        assertThat(deleted.newInputModalities()).isNull();
         assertThat(deleted.operatedAt()).isEqualTo("2026-11-01T09:30:00");
     }
 
@@ -662,7 +729,7 @@ class AiplatformModelConfigClientContractTest {
 
         // 语义键已存在（语义键唯一——改既有档走 PUT）：HTTP 409 + 数字业务码 4068（PRJ_068）
         assertThatThrownBy(() -> appService.createConfig(new AiplatformModelConfigCreateCommand(
-                "flash", "deepseek", "deepseek-v4-flash-ga-261031", null, null, null)))
+                "flash", "deepseek", "deepseek-v4-flash-ga-261031", null, null, null, null)))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
                     var upstream = (AiplatformUpstreamException) e;
@@ -688,9 +755,9 @@ class AiplatformModelConfigClientContractTest {
 
         var invocation = switch (endpoint) {
             case "create" -> (Runnable) () -> appService.createConfig(
-                    new AiplatformModelConfigCreateCommand("kimi-lite", "kimi", "kimi-k2-261031", null, null, null));
+                    new AiplatformModelConfigCreateCommand("kimi-lite", "kimi", "kimi-k2-261031", null, null, null, null));
             case "update" -> (Runnable) () -> appService.updateConfig("flash",
-                    new AiplatformModelConfigUpdateCommand("kimi", "kimi-k2-261031", null, null, null));
+                    new AiplatformModelConfigUpdateCommand("kimi", "kimi-k2-261031", null, null, null, null));
             default -> throw new IllegalArgumentException("未知端点族: " + endpoint);
         };
 
@@ -721,9 +788,9 @@ class AiplatformModelConfigClientContractTest {
 
         var invocation = switch (endpoint) {
             case "create" -> (Runnable) () -> appService.createConfig(
-                    new AiplatformModelConfigCreateCommand("doubao-lite", "deepseek", null, null, null, null));
+                    new AiplatformModelConfigCreateCommand("doubao-lite", "deepseek", null, null, null, null, null));
             case "update" -> (Runnable) () -> appService.updateConfig("flash",
-                    new AiplatformModelConfigUpdateCommand(null, null, null, null, null));
+                    new AiplatformModelConfigUpdateCommand(null, null, null, null, null, null));
             default -> throw new IllegalArgumentException("未知端点族: " + endpoint);
         };
 
@@ -758,7 +825,7 @@ class AiplatformModelConfigClientContractTest {
             case "detail" -> (Runnable) () -> appService.getConfig("doubao-lite");
             case "update" -> (Runnable) () -> appService.updateConfig("doubao-lite",
                     new AiplatformModelConfigUpdateCommand("deepseek",
-                            "doubao-seed-2-1-flash-250615", null, null, null));
+                            "doubao-seed-2-1-flash-250615", null, null, null, null));
             case "delete" -> (Runnable) () -> appService.deleteConfig("doubao-lite");
             default -> throw new IllegalArgumentException("未知端点族: " + endpoint);
         };
@@ -791,10 +858,10 @@ class AiplatformModelConfigClientContractTest {
         var invocation = switch (endpoint) {
             case "create" -> (Runnable) () -> appService.createConfig(
                     new AiplatformModelConfigCreateCommand(
-                            "doubao-lite", "deepseek", "doubao-seed-2-1-flash-250615", null, null, null));
+                            "doubao-lite", "deepseek", "doubao-seed-2-1-flash-250615", null, null, null, null));
             case "update" -> (Runnable) () -> appService.updateConfig("flash",
                     new AiplatformModelConfigUpdateCommand("deepseek",
-                            "deepseek-v4-flash-ga-261031", null, null, null));
+                            "deepseek-v4-flash-ga-261031", null, null, null, null));
             case "delete" -> (Runnable) () -> appService.deleteConfig("flash");
             default -> throw new IllegalArgumentException("未知端点族: " + endpoint);
         };

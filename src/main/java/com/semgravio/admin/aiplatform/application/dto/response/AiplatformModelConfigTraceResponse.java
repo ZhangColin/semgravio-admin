@@ -1,6 +1,7 @@
 package com.semgravio.admin.aiplatform.application.dto.response;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -11,12 +12,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * 一次实际变更的前后全量值快照＋操作者＋时刻，按时间倒序（最近先）。
  *
  * <p>append-only——留痕不随任何动作删除（历史事实跨行存活：行删除后留痕仍可读，创建痕
- * old 五件全 null、删除痕 new 五件全 null；留痕读面不要求行存在——未知键空清单 200 非
- * 404，空清单＝从未有行，行读面负责 404 判别）。回滚＝把某痕旧值快照写回（行在＝PUT、
+ * old 六件全 null、删除痕 new 六件全 null；留痕读面不要求行存在——未知键空清单 200 非
+ * 404，空清单＝从未有行，行读面负责 404 判别）。#711 扩 {@code inputModalities} 新旧两肢。回滚＝把某痕旧值快照写回（行在＝PUT、
  * 行已删＝按旧值重建行，皆一次新变更留新痕，不做版本树）；同值幂等重写不落痕。
  * {@code newDisplayName} null＝本次清空回落语义键（终态替换语义）。{@code oldEnabled}/
  * {@code newEnabled}/{@code oldThinkingEnabled}/{@code newThinkingEnabled} 为 Boolean 装箱
- * （创建痕/删除痕对应侧 null），admin 同型镜像。</p>
+ * （创建痕/删除痕对应侧 null）；{@code oldInputModalities}/{@code newInputModalities} 为
+ * 可空字符串数组（创建痕 old null、删除痕 new null，空数组＝不支持），admin 同型镜像。</p>
  *
  * @since 0.1.0
  */
@@ -46,6 +48,10 @@ public record AiplatformModelConfigTraceResponse(
         @Schema(description = "变更前深度思考开关（null＝创建痕）")
         Boolean oldThinkingEnabled,
 
+        /** 变更前支持输入模态（null＝创建痕；空数组＝不支持） */
+        @Schema(description = "变更前支持输入模态（null＝创建痕；空数组＝未填＝当作不支持）")
+        List<String> oldInputModalities,
+
         /** 变更后所属通道键（null＝删除痕——行已不存在） */
         @Schema(description = "变更后所属通道键（null＝删除痕——行已不存在）", example = "deepseek")
         String newProviderKey,
@@ -65,6 +71,10 @@ public record AiplatformModelConfigTraceResponse(
         /** 变更后深度思考开关（null＝删除痕） */
         @Schema(description = "变更后深度思考开关（null＝删除痕）")
         Boolean newThinkingEnabled,
+
+        /** 变更后支持输入模态（null＝删除痕；空数组＝不支持） */
+        @Schema(description = "变更后支持输入模态（null＝删除痕；空数组＝未填＝当作不支持）")
+        List<String> newInputModalities,
 
         /** 变更操作者 id */
         @Schema(description = "变更操作者 id", example = "700210")

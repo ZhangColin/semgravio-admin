@@ -1,6 +1,7 @@
 package com.semgravio.admin.aiplatform.application.dto.response;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -15,7 +16,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * 实际模型名（{@code modelName} 通道侧 Model ID——语义键与模型版本解耦：方舟名带日期
  * 后缀、季度级更新，版本升级改配置行指向、全部引用自动跟上）/所属通道（{@code providerKey}
  * 模型串「前缀:实际模型名」的前缀腿）/显示名（{@code displayName} 可空＝回落语义键
- * 展示）/启用态/深度思考开关。{@code enabled}/{@code thinkingEnabled} 为原生 boolean
+ * 展示）/启用态/深度思考开关/支持输入模态（#711 {@code inputModalities}：string[]，空数组
+ * ＝未填＝当作不支持看图）。{@code enabled}/{@code thinkingEnabled} 为原生 boolean
  * （provider 恒在场），admin 同型镜像。</p>
  *
  * @since 0.1.0
@@ -52,6 +54,11 @@ public record AiplatformModelConfigResponse(
         @Schema(description = "深度思考开关（跟配置/模型走，缺省 false＝显式关；改完下一轮命令"
                 + "构建即生效——通道指纹含 thinking 腿，新值＝新模型实例，进行中 run 不定格）")
         boolean thinkingEnabled,
+
+        /** 支持输入模态（#711：如 ["text","image"]；空数组＝未填＝当作不支持看图） */
+        @Schema(description = "支持输入模态（#711：如 [\"text\",\"image\"]；空数组＝未填＝"
+                + "当作不支持看图）", example = "[\"text\",\"image\"]")
+        List<String> inputModalities,
 
         /** 最近写者 id（null＝种子/迁移写入） */
         @Schema(description = "最近写者 id（admin 侧 TSID 十进制串；null＝种子/迁移写入）",

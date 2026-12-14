@@ -2147,6 +2147,9 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("库内指向远端已无（提示过时）")
                 .doesNotContain("trackedTierKeys")
                 .doesNotContain("staleTiers")
+                .contains("remoteModels[] 每项带 inputModalities")
+                .contains("未给为空数组")
+                .contains("staleConfigs 结构不变")
                 .contains("每次全量真拉无缓存")
                 .contains("自动定时同步备案未来增强")
                 .doesNotContain("自动定时同步明确不做")
@@ -2211,6 +2214,13 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("空＝远端有库里无——建议入库")
                 .contains("配置键清单")
                 .contains("复用配置创建写口");
+        // #711 远端条目输入模态自描述：供应商给了就预填，未给为空数组
+        assertThat(property("RemoteModelEntry", "inputModalities")
+                .path("description").asText(""))
+                .contains("支持输入模态")
+                .contains("供应商给了就预填")
+                .contains("未给为空数组")
+                .contains("不支持");
         assertThat(property("StaleConfig", "configKey")
                 .path("description").asText(""))
                 .contains("配置语义键");
@@ -2270,7 +2280,11 @@ class AiplatformSpringDocContractIntegrationTest {
                 .toIterable()
                 .containsExactly("providerKey", "pulledAt", "remoteModels", "staleConfigs");
         assertThat(schemas().path("RemoteModelEntry").path("properties").fieldNames()).toIterable()
-                .containsExactly("modelId", "name", "status", "domain", "trackedConfigKeys");
+                .containsExactly("modelId", "name", "status", "domain", "inputModalities",
+                        "trackedConfigKeys");
+        assertPropertyType("RemoteModelEntry", "inputModalities", "array", "");
+        assertThat(property("RemoteModelEntry", "inputModalities")
+                .path("items").path("type").asText()).isEqualTo("string");
         assertThat(schemas().path("StaleConfig").path("properties").fieldNames()).toIterable()
                 .containsExactly("configKey", "modelName", "displayName", "enabled");
         assertThat(schemas().has("StaleTier")).isFalse();
@@ -2440,7 +2454,7 @@ class AiplatformSpringDocContractIntegrationTest {
     }
 
     @Test
-    @DisplayName("swagger 契约：模型配置域六端点 @Operation 描述镜像 provider（#138，configKey 寻址/深度思考开关/语义键与模型版本解耦/绑定下拉数据源/停用提示/先建通道再挂配置 + PRJ_066~073 数字码在场；旧 /model-tiers 路径不在场）")
+    @DisplayName("swagger 契约：模型配置域六端点 @Operation 描述镜像 provider（#138，#154 补 inputModalities 输入模态与 null/[] 语义区分，configKey 寻址/深度思考开关/语义键与模型版本解耦/绑定下拉数据源/停用提示/先建通道再挂配置 + PRJ_066~073 数字码在场；旧 /model-tiers 路径不在场）")
     void given_modelConfigEndpoints_when_readOperations_then_descriptionsMirrorProvider() throws Exception {
         JsonNode paths = apiDocs().path("paths");
 
@@ -2463,7 +2477,9 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("PRJ_061")
                 .contains("语义键与模型版本解耦")
                 .contains("全部绑定引用不动")
-                .contains("深度思考开关");
+                .contains("深度思考开关")
+                .contains("inputModalities")
+                .contains("空数组＝未填＝当作不支持看图");
 
         // 单行：寻址键即绑定引用腿＋PRJ_066（路径段 configKey）
         JsonNode detail = paths.path("/api/admin/aiplatform/model-configs/{configKey}").path("get");
@@ -2488,6 +2504,8 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("显示名可空")
                 .contains("enabled 缺省 true")
                 .contains("thinkingEnabled 缺省 false")
+                .contains("inputModalities 可带")
+                .contains("未填/空数组＝当作不支持看图")
                 .contains("创建即落痕")
                 .contains("勾选入库")
                 .contains("语义键人工命名")
@@ -2508,6 +2526,9 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("不被意外关")
                 .contains("缺省肢在 wire 请求体上保真")
                 .contains("不臆造默认值")
+                .contains("inputModalities")
+                .contains("null／缺省＝保持现值、显式空数组＝清空为不支持")
+                .contains("原样出站不归一")
                 .contains("深度思考开关")
                 .contains("thinking 腿")
                 .contains("新模型实例")
@@ -2554,8 +2575,9 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("删除痕 new 全 null")
                 .contains("newDisplayName null")
                 .contains("清空回落语义键")
-                .contains("五件对")
+                .contains("六件对")
                 .contains("深度思考开关")
+                .contains("inputModalities")
                 .contains("跨行存活")
                 .contains("留痕读面不要求行存在")
                 .contains("未知键空清单 200 非 404")
@@ -2614,6 +2636,50 @@ class AiplatformSpringDocContractIntegrationTest {
                 .path("description").asText(""))
                 .contains("本次清空回落语义键");
         assertThat(property("AiplatformModelConfigTraceResponse", "newThinkingEnabled")
+                .path("description").asText(""))
+                .contains("删除痕");
+
+        // #711 输入模态 schema 对齐 provider swagger：字段名/声明序/JSON 类型与自描述
+        assertPropertyOrder("AiplatformModelConfigResponse",
+                "configKey", "providerKey", "modelName", "displayName", "enabled",
+                "thinkingEnabled", "inputModalities", "operatorId", "operatorName", "updatedAt");
+        assertPropertyType("AiplatformModelConfigResponse", "inputModalities", "array", "");
+        assertThat(property("AiplatformModelConfigResponse", "inputModalities")
+                .path("items").path("type").asText()).isEqualTo("string");
+        assertThat(property("AiplatformModelConfigResponse", "inputModalities")
+                .path("description").asText(""))
+                .contains("支持输入模态")
+                .contains("空数组＝未填")
+                .contains("不支持看图");
+        assertPropertyOrder("AiplatformModelConfigCreateCommand",
+                "configKey", "providerKey", "modelName", "displayName", "enabled",
+                "thinkingEnabled", "inputModalities");
+        assertPropertyType("AiplatformModelConfigCreateCommand", "inputModalities", "array", "");
+        assertThat(property("AiplatformModelConfigCreateCommand", "inputModalities")
+                .path("description").asText(""))
+                .contains("支持输入模态")
+                .contains("未填/空数组＝当作不支持看图");
+        assertPropertyOrder("AiplatformModelConfigUpdateCommand",
+                "providerKey", "modelName", "displayName", "enabled", "thinkingEnabled",
+                "inputModalities");
+        assertPropertyType("AiplatformModelConfigUpdateCommand", "inputModalities", "array", "");
+        assertThat(property("AiplatformModelConfigUpdateCommand", "inputModalities")
+                .path("description").asText(""))
+                .contains("缺省＝保持现值")
+                .contains("显式空数组＝清空为不支持")
+                .contains("原样出站不归一");
+        assertPropertyOrder("AiplatformModelConfigTraceResponse",
+                "id", "oldProviderKey", "oldModelName", "oldDisplayName", "oldEnabled",
+                "oldThinkingEnabled", "oldInputModalities",
+                "newProviderKey", "newModelName", "newDisplayName", "newEnabled",
+                "newThinkingEnabled", "newInputModalities",
+                "operatorId", "operatorName", "operatedAt");
+        assertPropertyType("AiplatformModelConfigTraceResponse", "oldInputModalities", "array", "");
+        assertPropertyType("AiplatformModelConfigTraceResponse", "newInputModalities", "array", "");
+        assertThat(property("AiplatformModelConfigTraceResponse", "oldInputModalities")
+                .path("description").asText(""))
+                .contains("创建痕");
+        assertThat(property("AiplatformModelConfigTraceResponse", "newInputModalities")
                 .path("description").asText(""))
                 .contains("删除痕");
     }

@@ -1,5 +1,7 @@
 package com.semgravio.admin.aiplatform.application.dto.command;
 
+import java.util.List;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -18,6 +20,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * {@code thinkingEnabled} 为 <strong>Boolean 装箱</strong>（与 provider 命令同型）：
  * 缺省＝null 透传＝provider 缺省（enabled true 启用、thinkingEnabled false 显式关）
  * ——若用原生 boolean，北向缺省会被绑定层落成 false（enabled 语义反了：停用）。
+ * {@code inputModalities} 为支持输入模态（#711：如 ["text","image"]；未填/空数组＝
+ * 当作不支持看图）——List 原样透传不归一。
  * 操作者身份不在命令体——经框架 {@code RequestContext}→{@code X-User-Id/X-User-Name}
  * 自动透传出站（创建即留痕，缺头由 provider 域面守卫 PRJ_034＝4034 拦，admin 不拦）。</p>
  *
@@ -55,6 +59,11 @@ public record AiplatformModelConfigCreateCommand(
         /** 深度思考开关（装箱——缺省 null＝provider 缺省 false 显式关；开态影响首轮延迟/质量/token） */
         @Schema(description = "深度思考开关（缺省 false＝显式关——不配置不默认拖慢首 token；开态"
                 + "影响首轮延迟/质量/token，细测对比后按档开启；改完下一轮命令构建即生效）")
-        Boolean thinkingEnabled
+        Boolean thinkingEnabled,
+
+        /** 支持输入模态（#711：如 ["text","image"]；未填/空＝当作不支持看图） */
+        @Schema(description = "支持输入模态（#711：如 [\"text\", \"image\"]；未填/空数组＝"
+                + "当作不支持看图）", example = "[\"text\",\"image\"]")
+        List<String> inputModalities
 ) {
 }

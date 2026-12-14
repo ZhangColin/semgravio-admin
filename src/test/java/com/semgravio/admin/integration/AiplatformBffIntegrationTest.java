@@ -1285,13 +1285,13 @@ class AiplatformBffIntegrationTest {
                         List.of(
                                 new AiplatformRemoteModelCatalogWireResponse.RemoteModelEntryWireResponse(
                                         "deepseek-v4-flash-ga-260731", "DeepSeek V4 Flash",
-                                        null, "LLM", List.of("flash")),
+                                        null, "LLM", List.of("text", "image"), List.of("flash")),
                                 new AiplatformRemoteModelCatalogWireResponse.RemoteModelEntryWireResponse(
                                         "doubao-seed-2-1-flash-250615", "Doubao Seed 2.1 Flash",
-                                        null, "LLM", List.of()),
+                                        null, "LLM", List.of(), List.of()),
                                 new AiplatformRemoteModelCatalogWireResponse.RemoteModelEntryWireResponse(
                                         "doubao-seed-1-6-250615", "Doubao Seed 1.6",
-                                        "Shutdown", "LLM", List.of())),
+                                        "Shutdown", "LLM", List.of(), List.of())),
                         List.of(new AiplatformRemoteModelCatalogWireResponse.StaleConfigWireResponse(
                                 "deepseek-v3", "deepseek-v3-0324", "DeepSeek V3（退场版）", false))));
 
@@ -1303,9 +1303,13 @@ class AiplatformBffIntegrationTest {
         assertThat(catalog.pulledAt()).isEqualTo(LocalDateTime.of(2026, 11, 3, 9, 0, 0));
         assertThat(catalog.remoteModels()).hasSize(3);
         assertThat(catalog.remoteModels().get(0).trackedConfigKeys()).containsExactly("flash");
+        // #711 远端条目 inputModalities 逐字段映射：给了原样预填、未给空数组（空＝不支持看图）
+        assertThat(catalog.remoteModels().get(0).inputModalities()).containsExactly("text", "image");
+        assertThat(catalog.remoteModels().get(1).inputModalities()).isEmpty();
         assertThat(catalog.remoteModels().get(1).trackedConfigKeys()).isEmpty();
         assertThat(catalog.remoteModels().get(1).modelId()).isEqualTo("doubao-seed-2-1-flash-250615");
         assertThat(catalog.remoteModels().get(2).status()).isEqualTo("Shutdown");
+        assertThat(catalog.remoteModels().get(2).inputModalities()).isEmpty();
         assertThat(catalog.staleConfigs()).hasSize(1);
         assertThat(catalog.staleConfigs().get(0).configKey()).isEqualTo("deepseek-v3");
         assertThat(catalog.staleConfigs().get(0).enabled()).isFalse();
@@ -1582,10 +1586,10 @@ class AiplatformBffIntegrationTest {
 
     // ========== 模型配置域（#138，#137 阶段 1——替换 #111 B2 档位域）· 命令映射 + 配置行/留痕映射 + 错误信封透传 ==========
 
-    /** 模型配置 wire 工厂：读面/回执共形——按参数出 modelName（升版后现值）与 displayName；thinkingEnabled 缺省开态代表面。 */
+    /** 模型配置 wire 工厂：读面/回执共形——按参数出 modelName（升版后现值）与 displayName；thinkingEnabled 缺省开态代表面；inputModalities 代表值 text/image。 */
     private static AiplatformModelConfigWireResponse modelConfigWire(String modelName, String displayName) {
         return new AiplatformModelConfigWireResponse(
-                "flash", "deepseek", modelName, displayName, true, true,
+                "flash", "deepseek", modelName, displayName, true, true, List.of("text", "image"),
                 "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 2, 15, 20, 0));
     }
 
@@ -1594,7 +1598,8 @@ class AiplatformBffIntegrationTest {
         when(aiplatformClient.listConfigs()).thenReturn(List.of(
                 new AiplatformModelConfigWireResponse(
                         "pro", "deepseek", "deepseek-v4-pro",
-                        "强模型档", true, false, null, null, LocalDateTime.of(2026, 11, 20, 13, 37, 22)),
+                        "强模型档", true, false, List.of(), null, null,
+                        LocalDateTime.of(2026, 11, 20, 13, 37, 22)),
                 modelConfigWire("deepseek-v4-flash-ga-260731", "快模型档")));
         when(aiplatformClient.getConfig("flash")).thenReturn(
                 modelConfigWire("deepseek-v4-flash-ga-261031", "快模型档"));
@@ -1609,14 +1614,18 @@ class AiplatformBffIntegrationTest {
         assertThat(configs.get(0).configKey()).isEqualTo("pro");
         assertThat(configs.get(0).displayName()).isEqualTo("强模型档");
         assertThat(configs.get(0).thinkingEnabled()).isFalse();
+        // 读面 inputModalities 逐字段映射：空数组＝未填＝当作不支持看图
+        assertThat(configs.get(0).inputModalities()).isEmpty();
         assertThat(configs.get(0).operatorId()).isNull();
         assertThat(configs.get(1).configKey()).isEqualTo("flash");
         assertThat(configs.get(1).modelName()).isEqualTo("deepseek-v4-flash-ga-260731");
         assertThat(configs.get(1).thinkingEnabled()).isTrue();
+        assertThat(configs.get(1).inputModalities()).containsExactly("text", "image");
         assertThat(detail.providerKey()).isEqualTo("deepseek");
         assertThat(detail.modelName()).isEqualTo("deepseek-v4-flash-ga-261031");
         assertThat(detail.displayName()).isEqualTo("快模型档");
         assertThat(detail.enabled()).isTrue();
+        assertThat(detail.inputModalities()).containsExactly("text", "image");
         assertThat(detail.operatorName()).isEqualTo("运营·智能体管理员");
         assertThat(detail.updatedAt()).isEqualTo(LocalDateTime.of(2026, 11, 2, 15, 20, 0));
     }
@@ -1628,20 +1637,21 @@ class AiplatformBffIntegrationTest {
 
         // 「勾选入库」复用创建写口：modelName 填远端清单所选条目 modelId、语义键人工命名
         var receipt = modelConfigAppService.createConfig(new AiplatformModelConfigCreateCommand(
-                "doubao-lite", "deepseek", "doubao-seed-2-1-flash-250615", null, null, null));
+                "doubao-lite", "deepseek", "doubao-seed-2-1-flash-250615", null, null, null, null));
 
-        // 北向六字段 → wire 六字段逐字段映射（displayName/两开关装箱 null 透传＝
-        // 回落语义键/provider 缺省 true·false——语义键已存在/通道不存在守卫归 provider）
+        // 北向七字段 → wire 七字段逐字段映射（displayName/两开关装箱 null 透传＝
+        // 回落语义键/provider 缺省 true·false；inputModalities null 原样透传——不代填空数组）
         ArgumentCaptor<AiplatformModelConfigCreateWireRequest> createCaptor =
                 ArgumentCaptor.forClass(AiplatformModelConfigCreateWireRequest.class);
         verify(aiplatformClient).createConfig(createCaptor.capture());
         assertThat(createCaptor.getValue()).isEqualTo(new AiplatformModelConfigCreateWireRequest(
-                "doubao-lite", "deepseek", "doubao-seed-2-1-flash-250615", null, null, null));
+                "doubao-lite", "deepseek", "doubao-seed-2-1-flash-250615", null, null, null, null));
 
         // 创建回执映射（与 GET 同形）
         assertThat(receipt.modelName()).isEqualTo("doubao-seed-2-1-flash-250615");
         assertThat(receipt.enabled()).isTrue();
         assertThat(receipt.thinkingEnabled()).isTrue();
+        assertThat(receipt.inputModalities()).containsExactly("text", "image");
     }
 
     @Test
@@ -1651,13 +1661,15 @@ class AiplatformBffIntegrationTest {
 
         // 显式开思考（#370：开态影响首轮延迟/质量/token，按档细测后开启）——显式 true 原样出站
         modelConfigAppService.createConfig(new AiplatformModelConfigCreateCommand(
-                "flash-pro", "deepseek", "deepseek-flash", "快模型档", true, true));
+                "flash-pro", "deepseek", "deepseek-flash", "快模型档", true, true,
+                List.of("text", "image")));
 
         ArgumentCaptor<AiplatformModelConfigCreateWireRequest> createCaptor =
                 ArgumentCaptor.forClass(AiplatformModelConfigCreateWireRequest.class);
         verify(aiplatformClient).createConfig(createCaptor.capture());
         assertThat(createCaptor.getValue().thinkingEnabled()).isTrue();
         assertThat(createCaptor.getValue().enabled()).isTrue();
+        assertThat(createCaptor.getValue().inputModalities()).containsExactly("text", "image");
     }
 
     @Test
@@ -1669,18 +1681,20 @@ class AiplatformBffIntegrationTest {
         // 「null＝保持现值」）；enabled/thinkingEnabled null＝保持现值——三可空肢在 wire 上保真
         var receipt = modelConfigAppService.updateConfig("flash",
                 new AiplatformModelConfigUpdateCommand("deepseek",
-                        "deepseek-v4-flash-ga-261031", null, null, null));
+                        "deepseek-v4-flash-ga-261031", null, null, null, null));
 
         ArgumentCaptor<AiplatformModelConfigUpdateWireRequest> updateCaptor =
                 ArgumentCaptor.forClass(AiplatformModelConfigUpdateWireRequest.class);
         verify(aiplatformClient).updateConfig(eq("flash"), updateCaptor.capture());
         assertThat(updateCaptor.getValue()).isEqualTo(new AiplatformModelConfigUpdateWireRequest(
-                "deepseek", "deepseek-v4-flash-ga-261031", null, null, null));
+                "deepseek", "deepseek-v4-flash-ga-261031", null, null, null, null));
 
-        // 更新回执映射（升版后现值——清显示名如实 null；thinkingEnabled 原生 boolean 直通）
+        // 更新回执映射（升版后现值——清显示名如实 null；thinkingEnabled 原生 boolean 直通；
+        // inputModalities 逐字段直通）
         assertThat(receipt.modelName()).isEqualTo("deepseek-v4-flash-ga-261031");
         assertThat(receipt.displayName()).isNull();
         assertThat(receipt.thinkingEnabled()).isTrue();
+        assertThat(receipt.inputModalities()).containsExactly("text", "image");
     }
 
     @Test
@@ -1691,13 +1705,38 @@ class AiplatformBffIntegrationTest {
         // 显式关思考（停用＋关思考两开关显式翻转——显式 false 原样出站，不被缺省吃掉）
         modelConfigAppService.updateConfig("flash",
                 new AiplatformModelConfigUpdateCommand("deepseek",
-                        "deepseek-v4-flash-ga-261031", "快模型档", false, false));
+                        "deepseek-v4-flash-ga-261031", "快模型档", false, false,
+                        List.of("text")));
 
         ArgumentCaptor<AiplatformModelConfigUpdateWireRequest> updateCaptor =
                 ArgumentCaptor.forClass(AiplatformModelConfigUpdateWireRequest.class);
         verify(aiplatformClient).updateConfig(eq("flash"), updateCaptor.capture());
         assertThat(updateCaptor.getValue().enabled()).isFalse();
         assertThat(updateCaptor.getValue().thinkingEnabled()).isFalse();
+        assertThat(updateCaptor.getValue().inputModalities()).containsExactly("text");
+    }
+
+    @Test
+    void given_updateCommandWithNullVsEmptyInputModalities_when_updateConfig_then_wireKeepsNullAndEmptyDistinct() {
+        when(aiplatformClient.updateConfig(eq("flash"), any(AiplatformModelConfigUpdateWireRequest.class)))
+                .thenReturn(modelConfigWire("deepseek-v4-flash-ga-261031", "快模型档"));
+
+        // null＝保持现值、[]＝清空为不支持——两态原样映射到 wire，不归一不代填（#711）
+        modelConfigAppService.updateConfig("flash",
+                new AiplatformModelConfigUpdateCommand("deepseek",
+                        "deepseek-v4-flash-ga-261031", "快模型档", null, null, null));
+        modelConfigAppService.updateConfig("flash",
+                new AiplatformModelConfigUpdateCommand("deepseek",
+                        "deepseek-v4-flash-ga-261031", "快模型档", null, null, List.of()));
+
+        ArgumentCaptor<AiplatformModelConfigUpdateWireRequest> updateCaptor =
+                ArgumentCaptor.forClass(AiplatformModelConfigUpdateWireRequest.class);
+        verify(aiplatformClient, org.mockito.Mockito.times(2))
+                .updateConfig(eq("flash"), updateCaptor.capture());
+        var calls = updateCaptor.getAllValues();
+        assertThat(calls).hasSize(2);
+        assertThat(calls).anySatisfy(wire -> assertThat(wire.inputModalities()).isNull());
+        assertThat(calls).anySatisfy(wire -> assertThat(wire.inputModalities()).isNotNull().isEmpty());
     }
 
     @Test
@@ -1714,22 +1753,28 @@ class AiplatformBffIntegrationTest {
                 new AiplatformModelConfigTraceWireResponse(
                         "3910000006666666",
                         "deepseek", "deepseek-v4-flash-ga-260731", "快模型档", true, false,
+                        List.of("text", "image"),
                         "deepseek", "deepseek-v4-flash-ga-260731", null, true, false,
+                        List.of("text", "image"),
                         "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 2, 15, 20, 0)),
                 new AiplatformModelConfigTraceWireResponse(
                         "3910000005555555",
                         "deepseek", "deepseek-v4-flash-ga-260501", "快模型档", true, false,
+                        List.of("text"),
                         "deepseek", "deepseek-v4-flash-ga-260731", "快模型档", true, true,
+                        List.of("text", "image"),
                         "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 2, 15, 0, 0)),
                 new AiplatformModelConfigTraceWireResponse(
                         "3910000004444444",
-                        null, null, null, null, null,
+                        null, null, null, null, null, null,
                         "deepseek", "deepseek-v4-flash-ga-260501", "快模型档", true, false,
+                        List.of("text"),
                         "700100", "运营·平台管理员", LocalDateTime.of(2026, 10, 20, 10, 0, 0)),
                 new AiplatformModelConfigTraceWireResponse(
                         "3910000007777777",
                         "deepseek", "deepseek-v4-flash-ga-260731", null, true, true,
-                        null, null, null, null, null,
+                        List.of("text", "image"),
+                        null, null, null, null, null, null,
                         "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 1, 9, 30, 0))));
 
         var traces = modelConfigAppService.listTraces("flash");
@@ -1739,20 +1784,28 @@ class AiplatformBffIntegrationTest {
         assertThat(traces).hasSize(4);
         assertThat(traces.get(0).oldDisplayName()).isEqualTo("快模型档");
         assertThat(traces.get(0).newDisplayName()).isNull();
+        assertThat(traces.get(0).oldInputModalities()).containsExactly("text", "image");
+        assertThat(traces.get(0).newInputModalities()).containsExactly("text", "image");
         assertThat(traces.get(1).oldThinkingEnabled()).isFalse();
         assertThat(traces.get(1).newThinkingEnabled()).isTrue();
+        assertThat(traces.get(1).oldInputModalities()).containsExactly("text");
+        assertThat(traces.get(1).newInputModalities()).containsExactly("text", "image");
         assertThat(traces.get(1).oldModelName()).isEqualTo("deepseek-v4-flash-ga-260501");
         assertThat(traces.get(1).newModelName()).isEqualTo("deepseek-v4-flash-ga-260731");
         assertThat(traces.get(2).oldProviderKey()).isNull();
         assertThat(traces.get(2).oldEnabled()).isNull();
         assertThat(traces.get(2).oldThinkingEnabled()).isNull();
+        assertThat(traces.get(2).oldInputModalities()).isNull();
         assertThat(traces.get(2).newModelName()).isEqualTo("deepseek-v4-flash-ga-260501");
         assertThat(traces.get(2).newThinkingEnabled()).isFalse();
+        assertThat(traces.get(2).newInputModalities()).containsExactly("text");
         assertThat(traces.get(3).newProviderKey()).isNull();
         assertThat(traces.get(3).newModelName()).isNull();
         assertThat(traces.get(3).newEnabled()).isNull();
         assertThat(traces.get(3).newThinkingEnabled()).isNull();
+        assertThat(traces.get(3).newInputModalities()).isNull();
         assertThat(traces.get(3).oldThinkingEnabled()).isTrue();
+        assertThat(traces.get(3).oldInputModalities()).containsExactly("text", "image");
         assertThat(traces.get(3).operatedAt()).isEqualTo(LocalDateTime.of(2026, 11, 1, 9, 30, 0));
     }
 
@@ -1763,7 +1816,7 @@ class AiplatformBffIntegrationTest {
                         "{\"code\":4034,\"message\":\"操作者不能为空\",\"data\":null}")));
 
         assertThatThrownBy(() -> modelConfigAppService.createConfig(new AiplatformModelConfigCreateCommand(
-                "doubao-lite", "deepseek", "doubao-seed-2-1-flash-250615", null, null, null)))
+                "doubao-lite", "deepseek", "doubao-seed-2-1-flash-250615", null, null, null, null)))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
                     var upstream = (AiplatformUpstreamException) e;

@@ -545,10 +545,12 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String MODEL_CONFIG_CREATE_BODY =
             "{\"configKey\":\"doubao-lite\",\"providerKey\":\"deepseek\","
                     + "\"modelName\":\"doubao-seed-2-1-flash-250615\",\"displayName\":null,"
-                    + "\"enabled\":null,\"thinkingEnabled\":null}";
+                    + "\"enabled\":null,\"thinkingEnabled\":null,"
+                    + "\"inputModalities\":[\"text\",\"image\"]}";
     private static final String MODEL_CONFIG_UPDATE_BODY =
             "{\"providerKey\":\"deepseek\",\"modelName\":\"deepseek-v4-flash-ga-261031\","
-                    + "\"displayName\":null,\"enabled\":null,\"thinkingEnabled\":null}";
+                    + "\"displayName\":null,\"enabled\":null,\"thinkingEnabled\":null,"
+                    + "\"inputModalities\":null}";
     // 候选队列（#139——#137 阶段 2，模型配置子资源：候选增删/改序启停/编排留痕；两读端点复用
     // model-config:read——配置读码零新读码；三写口各一码——候选误操作面与配置本体分权）
     private static final String CANDIDATE_CREATE_PERMISSION = "admin:aiplatform:candidate:create";
@@ -1714,13 +1716,17 @@ class AiplatformRbacEnforcementIntegrationTest {
         when(aiplatformClient.listConfigTraces(eq(CONFIG_KEY))).thenReturn(List.of(
                 modelConfigTraceWire("3910000005555555",
                         "deepseek", "deepseek-v4-flash-ga-260501", "快模型档", true, false,
-                        "deepseek", "deepseek-v4-flash-ga-260731", "快模型档", true, true),
+                        List.of("text"),
+                        "deepseek", "deepseek-v4-flash-ga-260731", "快模型档", true, true,
+                        List.of("text", "image")),
                 modelConfigTraceWire("3910000004444444",
-                        null, null, null, null, null,
-                        "deepseek", "deepseek-v4-flash-ga-260501", "快模型档", true, false),
+                        null, null, null, null, null, null,
+                        "deepseek", "deepseek-v4-flash-ga-260501", "快模型档", true, false,
+                        List.of("text")),
                 modelConfigTraceWire("3910000007777777",
                         "deepseek", "deepseek-v4-flash-ga-260731", null, true, true,
-                        null, null, null, null, null)));
+                        List.of("text", "image"),
+                        null, null, null, null, null, null)));
         // 候选队列 mock（#139）：清单读口（三候选按队列序——种子镜像行最近写者 null／主备／停用行）
         // + 增/改/删三写口回执（整队列——增追加队尾 4、改队列序 2 停用、删压实补位）+ 抓取
         // RequestContext（写操作必留痕——provider PRJ_034 拒无名）；留痕读面（旧身份删除痕／
@@ -2709,19 +2715,19 @@ class AiplatformRbacEnforcementIntegrationTest {
                 List.of(
                         new AiplatformRemoteModelCatalogWireResponse.RemoteModelEntryWireResponse(
                                 "deepseek-v4-flash-ga-260731", "DeepSeek V4 Flash",
-                                null, "LLM", List.of("flash")),
+                                null, "LLM", List.of("text", "image"), List.of("flash")),
                         new AiplatformRemoteModelCatalogWireResponse.RemoteModelEntryWireResponse(
                                 "deepseek-v4-pro-ga-260813", "DeepSeek V4 Pro",
-                                null, "LLM", List.of("pro")),
+                                null, "LLM", List.of("text"), List.of("pro")),
                         new AiplatformRemoteModelCatalogWireResponse.RemoteModelEntryWireResponse(
                                 "doubao-seed-2-1-flash-250615", "Doubao Seed 2.1 Flash",
-                                null, "LLM", List.of()),
+                                null, "LLM", List.of(), List.of()),
                         new AiplatformRemoteModelCatalogWireResponse.RemoteModelEntryWireResponse(
                                 "doubao-seed-2-1-pro-260915", "Doubao Seed 2.1 Pro",
-                                null, "LLM", List.of("doubao-flagship")),
+                                null, "LLM", List.of("text", "image"), List.of("doubao-flagship")),
                         new AiplatformRemoteModelCatalogWireResponse.RemoteModelEntryWireResponse(
                                 "doubao-seed-1-6-250615", "Doubao Seed 1.6",
-                                "Shutdown", "LLM", List.of())),
+                                "Shutdown", "LLM", List.of(), List.of())),
                 List.of(new AiplatformRemoteModelCatalogWireResponse.StaleConfigWireResponse(
                         "deepseek-v3", "deepseek-v3-0324", "DeepSeek V3（退场版）", false)));
     }
@@ -2735,6 +2741,7 @@ class AiplatformRbacEnforcementIntegrationTest {
             String configKey, String modelName, String displayName) {
         return new AiplatformModelConfigWireResponse(
                 configKey, "deepseek", modelName, displayName, true, true,
+                List.of("text", "image"),
                 "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 2, 15, 20, 0));
     }
 
@@ -2744,12 +2751,14 @@ class AiplatformRbacEnforcementIntegrationTest {
      */
     private static AiplatformModelConfigTraceWireResponse modelConfigTraceWire(
             String id, String oldProviderKey, String oldModelName, String oldDisplayName,
-            Boolean oldEnabled, Boolean oldThinkingEnabled,
+            Boolean oldEnabled, Boolean oldThinkingEnabled, List<String> oldInputModalities,
             String newProviderKey, String newModelName, String newDisplayName,
-            Boolean newEnabled, Boolean newThinkingEnabled) {
+            Boolean newEnabled, Boolean newThinkingEnabled, List<String> newInputModalities) {
         return new AiplatformModelConfigTraceWireResponse(
                 id, oldProviderKey, oldModelName, oldDisplayName, oldEnabled, oldThinkingEnabled,
+                oldInputModalities,
                 newProviderKey, newModelName, newDisplayName, newEnabled, newThinkingEnabled,
+                newInputModalities,
                 "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 2, 15, 20, 0));
     }
 
@@ -6697,6 +6706,14 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(catalog.path("remoteModels")).hasSize(5);
         assertThat(catalog.path("remoteModels").get(0).path("trackedConfigKeys").get(0).asText())
                 .isEqualTo("flash");
+        // #711 远端条目 inputModalities 北向逐字段在场：给了原样预填、未给空数组
+        assertThat(catalog.path("remoteModels").get(0).path("inputModalities").size()).isEqualTo(2);
+        assertThat(catalog.path("remoteModels").get(0).path("inputModalities").get(0).asText())
+                .isEqualTo("text");
+        assertThat(catalog.path("remoteModels").get(0).path("inputModalities").get(1).asText())
+                .isEqualTo("image");
+        assertThat(catalog.path("remoteModels").get(2).path("inputModalities").isArray()).isTrue();
+        assertThat(catalog.path("remoteModels").get(2).path("inputModalities").isEmpty()).isTrue();
         assertThat(catalog.path("remoteModels").get(1).path("trackedConfigKeys").get(0).asText())
                 .isEqualTo("pro");
         assertThat(catalog.path("remoteModels").get(2).path("trackedConfigKeys").isEmpty()).isTrue();
@@ -7207,6 +7224,10 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(configs.get(0).path("displayName").asText()).isEqualTo("强模型档");
         assertThat(configs.get(0).path("enabled").asBoolean()).isTrue();
         assertThat(configs.get(0).path("thinkingEnabled").asBoolean()).isTrue();
+        // #711 输入模态北向逐字段在场（string[] 数组）
+        assertThat(configs.get(0).path("inputModalities").isArray()).isTrue();
+        assertThat(configs.get(0).path("inputModalities").get(0).asText()).isEqualTo("text");
+        assertThat(configs.get(0).path("inputModalities").get(1).asText()).isEqualTo("image");
         // 旧字段名 tierKey 不得在场（wire fixture 对齐 swagger——configKey 逐字）
         assertThat(configs.get(0).has("tierKey")).isFalse();
         assertThat(configs.get(1).path("configKey").asText()).isEqualTo(CONFIG_KEY);
@@ -7220,6 +7241,8 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(config.path("modelName").asText()).isEqualTo("deepseek-v4-flash-ga-261031");
         assertThat(config.path("displayName").asText()).isEqualTo("快模型档");
         assertThat(config.path("thinkingEnabled").asBoolean()).isTrue();
+        assertThat(config.path("inputModalities").size()).isEqualTo(2);
+        assertThat(config.path("inputModalities").get(0).asText()).isEqualTo("text");
         assertThat(config.path("operatorId").asText()).isEqualTo("700210");
         assertThat(config.path("updatedAt").asText()).isEqualTo("2026-11-02T15:20:00");
 
@@ -7233,12 +7256,20 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(traceList.get(0).path("newModelName").asText()).isEqualTo("deepseek-v4-flash-ga-260731");
         assertThat(traceList.get(0).path("oldThinkingEnabled").asBoolean()).isFalse();
         assertThat(traceList.get(0).path("newThinkingEnabled").asBoolean()).isTrue();
+        // #711 痕迹新旧输入模态：升级痕 old [text] → new [text,image]；创建痕 old null；删除痕 new null
+        assertThat(traceList.get(0).path("oldInputModalities").get(0).asText()).isEqualTo("text");
+        assertThat(traceList.get(0).path("newInputModalities").size()).isEqualTo(2);
+        assertThat(traceList.get(0).path("newInputModalities").get(1).asText()).isEqualTo("image");
         assertThat(traceList.get(1).path("oldProviderKey").isNull()).isTrue();
         assertThat(traceList.get(1).path("oldEnabled").isNull()).isTrue();
         assertThat(traceList.get(1).path("oldThinkingEnabled").isNull()).isTrue();
+        assertThat(traceList.get(1).path("oldInputModalities").isNull()).isTrue();
+        assertThat(traceList.get(1).path("newInputModalities").get(0).asText()).isEqualTo("text");
         assertThat(traceList.get(2).path("newModelName").isNull()).isTrue();
         assertThat(traceList.get(2).path("newEnabled").isNull()).isTrue();
         assertThat(traceList.get(2).path("newThinkingEnabled").isNull()).isTrue();
+        assertThat(traceList.get(2).path("newInputModalities").isNull()).isTrue();
+        assertThat(traceList.get(2).path("oldInputModalities").get(0).asText()).isEqualTo("text");
     }
 
     @Test
@@ -7255,6 +7286,11 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(createReceipt.path("configKey").asText()).isEqualTo("doubao-lite");
         assertThat(createReceipt.path("modelName").asText()).isEqualTo("doubao-seed-2-1-flash-250615");
         assertThat(createReceipt.path("displayName").isNull()).isTrue();
+        // 北向 inputModalities 数组经 Jackson 绑定后原样出站到 wire（不丢不归一）
+        ArgumentCaptor<AiplatformModelConfigCreateWireRequest> createWireCaptor =
+                ArgumentCaptor.forClass(AiplatformModelConfigCreateWireRequest.class);
+        verify(aiplatformClient).createConfig(createWireCaptor.capture());
+        assertThat(createWireCaptor.getValue().inputModalities()).containsExactly("text", "image");
 
         // 维护：回执＝升版后现值（displayName null＝终态清空回落语义键、两开关缺省＝保持现值）
         ResponseEntity<String> updated =
@@ -7263,6 +7299,10 @@ class AiplatformRbacEnforcementIntegrationTest {
         JsonNode updateReceipt = objectMapper.readTree(updated.getBody()).path("data");
         assertThat(updateReceipt.path("modelName").asText()).isEqualTo("deepseek-v4-flash-ga-261031");
         assertThat(updateReceipt.path("displayName").isNull()).isTrue();
+        ArgumentCaptor<AiplatformModelConfigUpdateWireRequest> updateWireCaptor =
+                ArgumentCaptor.forClass(AiplatformModelConfigUpdateWireRequest.class);
+        verify(aiplatformClient).updateConfig(eq(CONFIG_KEY), updateWireCaptor.capture());
+        assertThat(updateWireCaptor.getValue().inputModalities()).isNull();
 
         // 删除：data null（ApiResponse<Void>——信封即回执，无回读面）
         ResponseEntity<String> deleted = deleteWithToken(MODEL_CONFIG_DETAIL_ENDPOINT, token);
@@ -7319,6 +7359,24 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(captor.getValue().displayName()).isNull();
         assertThat(captor.getValue().enabled()).isNull();
         assertThat(captor.getValue().thinkingEnabled()).isNull();
+        assertThat(captor.getValue().inputModalities()).isNull();
+    }
+
+    @Test
+    @DisplayName("更新请求体显式 inputModalities=[] → 绑定为空数组原样出站（清空为不支持），与缺省/null 保持现值可区分")
+    void given_updateBodyWithEmptyInputModalities_when_updateConfig_then_emptyArrayPassedToWireDistinctFromNull()
+            throws Exception {
+        String token = login(usernameWithModelConfigWrite);
+
+        // 显式空数组＝清空为不支持（#711）——北向绑定为空 List 而非 null，原样出站到 wire
+        ResponseEntity<String> response = putWithToken(MODEL_CONFIG_DETAIL_ENDPOINT,
+                "{\"providerKey\":\"deepseek\",\"modelName\":\"deepseek-v4-flash-ga-261031\","
+                        + "\"inputModalities\":[]}", token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var captor = ArgumentCaptor.forClass(AiplatformModelConfigUpdateWireRequest.class);
+        verify(aiplatformClient).updateConfig(eq(CONFIG_KEY), captor.capture());
+        assertThat(captor.getValue().inputModalities()).isNotNull().isEmpty();
     }
 
     // ========== 候选队列（#139，三写码 candidate:create/update/delete＋两读端点复用 model-config:read）· 三态逐码 + 北向出口形状 + 操作者透传 ==========

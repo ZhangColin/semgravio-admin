@@ -3101,7 +3101,8 @@ public class AiplatformClient {
      * <p>对接 aiplatform {@code POST /api/backoffice/provider-accounts/{providerKey}/remote-models}
      * （#368）：无请求体（null body 发空 body，同重试归档先例），返回
      * {@code ApiResponse<BackofficeRemoteModelCatalogResponse>}——对照结构（remoteModels
-     * 嵌套行含 trackedConfigKeys、staleConfigs 嵌套行）逐字镜像。上游不可用明确报错不静默
+     * 嵌套行含 inputModalities〔供应商给了就预填、未给空数组〕与 trackedConfigKeys、
+     * staleConfigs 嵌套行）逐字镜像。上游不可用明确报错不静默
      * （502 PRJ_077＝数字业务码 4077 带理由）；账号 key 空 400 PRJ_076（4076——无凭证
      * 不打上游）；停用账号可拉（巡检语义）；未知键 404 PRJ_065（4065）——均原样透传。</p>
      *
@@ -3298,7 +3299,7 @@ public class AiplatformClient {
 
     /**
      * 配置清单读面（透传 aiplatform，模型配置域读口）——全部配置行按语义键序：语义键/
-     * 实际模型名/所属通道/显示名/启用态/深度思考开关＋最近写者。清单 {@code enabled=true}
+     * 实际模型名/所属通道/显示名/启用态/深度思考开关/支持输入模态＋最近写者。清单 {@code enabled=true}
      * 键集＝绑定下拉数据源与改配置写口即时校验放行值域（agent-configs 面的
      * modelConfigKey 语义即配置键）。
      *
@@ -3347,14 +3348,16 @@ public class AiplatformClient {
      * 配置创建（透传 aiplatform，模型配置域写口）——新建配置：语义键随体（已存在 409
      * PRJ_068＝数字业务码 4068，语义键唯一——改既有档走 PUT）；所属通道必须已有行
      * （400 PRJ_071＝4071——先建通道行再挂配置）；实际模型名必填（400 PRJ_070＝4070）；
-     * 显示名可空（＝回落语义键）；enabled 缺省 true、thinkingEnabled 缺省 false。创建即落痕
+     * 显示名可空（＝回落语义键）；enabled 缺省 true、thinkingEnabled 缺省 false；
+     * inputModalities 可带（未填/空＝不支持看图）。创建即落痕
      * （old 全 null）；建行即可被绑定（绑定即时校验放行）。<strong>「勾选入库」复用本写口
      * </strong>（远端清单建议入库条：modelName 填所选条目 modelId、语义键人工命名——
      * remote-models 只读探测的落库正路）。
      *
      * <p>对接 aiplatform {@code POST /api/backoffice/model-configs}（#554）：请求体
-     * {@code {configKey, providerKey, modelName, displayName, enabled, thinkingEnabled}}
-     * 逐字镜像 {@code ModelConfigCreateCommand}（两开关 Boolean 装箱——null 出站在场＝
+     * {@code {configKey, providerKey, modelName, displayName, enabled, thinkingEnabled,
+     * inputModalities}} 逐字镜像 {@code ModelConfigCreateCommand}（两开关 Boolean 装箱
+     * ——null 出站在场＝
      * provider 缺省），返回 {@code ApiResponse<BackofficeModelConfigResponse>}（回执与 GET
      * 同形）。操作者身份经框架 {@code OpenApiClient} 自动带 {@code X-User-Id/X-User-Name}
      * 头（创建即留痕，<strong>缺头 400 PRJ_034</strong>＝数字业务码 4034）——均原样
@@ -3379,7 +3382,8 @@ public class AiplatformClient {
      * 配置更新（透传 aiplatform，模型配置域写口）——PUT 全量语义：providerKey/modelName/
      * displayName 终态替换（displayName null/空白＝清显示名回落语义键）；enabled/
      * thinkingEnabled <strong>缺省＝保持现值</strong>（终态字段不因缺省翻转——停用档换
-     * 模型名/换通道不被意外复启、开思考的档换模型名不被意外关，显式 true/false 才翻转）。
+     * 模型名/换通道不被意外复启、开思考的档换模型名不被意外关，显式 true/false 才翻转）；
+     * inputModalities null＝保持现值、显式空数组＝清空为不支持（两态原样出站不归一）。
      * <strong>缺省肢语义在 wire 请求体上保真</strong>：可空肢 null 在场＝保持现值，不臆造
      * 默认值。换通道/升模型版本/停启用/开思考皆此一处改指向——全部引用自动跟上（改指向
      * 下一轮命令构建即生效，装配动态查库）。停用＝既有绑定装配报错 PRJ_061、新绑定被
@@ -3387,8 +3391,8 @@ public class AiplatformClient {
      * 留痕旧值快照写回（行在＝PUT、行已删＝按旧值重建行，皆一次新变更留新痕）。
      *
      * <p>对接 aiplatform {@code PUT /api/backoffice/model-configs/{configKey}}（#554）：请求体
-     * {@code {providerKey, modelName, displayName, enabled, thinkingEnabled}} 逐字镜像
-     * {@code ModelConfigUpdateCommand}，HTTP <strong>PUT</strong> 动词——经框架
+     * {@code {providerKey, modelName, displayName, enabled, thinkingEnabled, inputModalities}}
+     * 逐字镜像 {@code ModelConfigUpdateCommand}，HTTP <strong>PUT</strong> 动词——经框架
      * {@link OpenApiClient#put}（与 {@code post} 同走 sendWithBody 序列化＋签名路径，通道
      * 更新先例），返回 {@code ApiResponse<BackofficeModelConfigResponse>}（回执与 GET 同形）。
      * 操作者身份经框架自动带 {@code X-User-Id/X-User-Name} 头（更新必留痕，<strong>缺头
@@ -3439,7 +3443,8 @@ public class AiplatformClient {
     /**
      * 配置变更留痕读面（透传 aiplatform，模型配置域读口）——该配置全部变更留痕按时间
      * 倒序（最近先）。每痕＝一次实际变更（幂等重写不落痕）：前后全量值快照＋操作者＋
-     * 时刻。创建痕 old 全 null、删除痕 new 全 null；newDisplayName null＝本次清空回落
+     * 时刻（含支持输入模态 oldInputModalities/newInputModalities 两肢）。创建痕 old 全 null、
+     * 删除痕 new 全 null；newDisplayName null＝本次清空回落
      * 语义键。append-only 跨行存活——行删除后留痕仍可读。<strong>留痕读面不要求行存在
      * </strong>——未知键空清单 200 非 404（空清单＝从未有行，行读面负责 404 判别）；
      * 回滚＝把某痕旧值快照写回（行在＝PUT、行已删＝按旧值重建行）。

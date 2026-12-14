@@ -254,7 +254,7 @@ public class AiplatformProviderAccountAppService {
                 wire.remoteModels().stream()
                         .map(entry -> new AiplatformRemoteModelCatalogResponse.RemoteModelEntry(
                                 entry.modelId(), entry.name(), entry.status(), entry.domain(),
-                                entry.trackedConfigKeys()))
+                                entry.inputModalities(), entry.trackedConfigKeys()))
                         .toList(),
                 wire.staleConfigs().stream()
                         .map(stale -> new AiplatformRemoteModelCatalogResponse.StaleConfig(
