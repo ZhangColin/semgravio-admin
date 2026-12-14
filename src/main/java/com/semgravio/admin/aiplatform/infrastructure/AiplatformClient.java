@@ -2714,8 +2714,9 @@ public class AiplatformClient {
     /**
      * 智能体配置读面（透传 aiplatform，技能线 T5 读口）——该智能体生效配置：systemPrompt／
      * 模型配置生效值（库覆盖值或枚举默认——装配实取值；modelConfigKey 语义＝模型配置语义键
-     * ADR-0031）＋覆盖标记＋枚举默认预览＋增强工具开关存储态＋最近写者。无覆盖行＝全回落
-     * （覆盖标记 false、写者 null）。
+     * ADR-0031）＋覆盖标记＋枚举默认预览＋增强工具开关存储态＋内容安全审核开关＋生成上限
+     * 三件生效值／三覆盖标记／三默认预览（#714／#669，issue #155）＋最近写者。无覆盖行＝
+     * 全回落（覆盖标记 false、写者 null）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/agent-configs/{agentKey}}（#251）：返回
      * {@code ApiResponse<BackofficeAgentConfigResponse>}。{@code agentKey} 为字符串路径参数
@@ -2739,12 +2740,18 @@ public class AiplatformClient {
     /**
      * 智能体配置全量写（透传 aiplatform，技能线 T5 写口）——PUT 全量语义：请求体即该智能体
      * 覆盖态终态（systemPrompt/modelConfigKey 全文替换，null/缺省/纯空白＝清空覆盖回落枚举
-     * 默认；工具开关缺省 true＝开）。装配生效＝动态查库（变更后下一轮命令构建自然取新值——
-     * 智能体工厂缓存键含 sysPrompt、模型串与工具面规格，新值即新实例，进行中 run 不定格）。
+     * 默认；工具开关与内容安全审核开关缺省 true＝开；生成上限三件可空整数：null／缺省＝清空
+     * 覆盖回落代码缺省、非正＝显式不限、小数由平台拒 400 PRJ_093＝4093 原样透传）。装配生效
+     * ＝动态查库（变更后下一轮命令构建自然取新值——智能体工厂缓存键含 sysPrompt、模型串与
+     * 工具面规格，新值即新实例，进行中 run 不定格）。<strong>PUT 全量写高风险</strong>：缺省值
+     * 会改写状态，调用方需先读后写、全量携带当前值；BFF 原样携带、不服务端回填。
      *
-     * <p>对接 aiplatform {@code PUT /api/backoffice/agent-configs/{agentKey}}（#251）：请求体
-     * {@code {systemPrompt, modelConfigKey, webSearchEnabled, fetchUrlEnabled}} 逐字镜像
-     * （开关两件 Boolean 装箱——null 出站在场＝provider 缺省 true），HTTP <strong>PUT</strong>
+     * <p>对接 aiplatform {@code PUT /api/backoffice/agent-configs/{agentKey}}（#251；#714／
+     * #669 字段扩至 8 件，issue #155）：请求体 {@code {systemPrompt, modelConfigKey,
+     * webSearchEnabled, fetchUrlEnabled, safetyCheckEnabled, roundsLimit,
+     * durationLimitMinutes, promptTokensLimit}} 逐字镜像（开关三件 Boolean 装箱——null 出站
+     * 在场＝provider 缺省 true；上限三件 BigDecimal 与 provider 命令同型——null 出站，小数
+     * 原样出站由平台整性校验拒 PRJ_093），HTTP <strong>PUT</strong>
      * 动词——经框架 {@link OpenApiClient#put}（与 {@code post} 同走 sendWithBody 序列化＋
      * 签名路径，槽位指派先例），返回 {@code ApiResponse<BackofficeAgentConfigResponse>}
      * （回执与 GET 同形）。变更留痕 append-only（值面有动必落痕——前后全量值快照＋操作者，
@@ -2758,7 +2765,7 @@ public class AiplatformClient {
      *
      * @param agentKey 智能体稳定键（main/executor，admin 不预检）
      * @param command  配置命令体（由应用层从北向命令映射而来，配置键校验归 provider 写用例）
-     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_033、400 PRJ_034/074/075 等，不做映射）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_033、400 PRJ_034/074/075/093 等，不做映射）
      */
     public AiplatformAgentConfigWireResponse updateAgentConfig(
             String agentKey, AiplatformAgentConfigUpdateWireRequest command) {
@@ -2775,7 +2782,8 @@ public class AiplatformClient {
 
     /**
      * 配置变更留痕读面（透传 aiplatform，技能线 T5 读口）——该智能体全部配置变更留痕
-     * （变更前后全量值快照 old&#42;/new&#42; 对——prompt/配置两件可空，旧值快照即回滚写回依据），
+     * （变更前后全量值快照 old&#42;/new&#42; 对——prompt/配置/生成上限三件可空（#714／#669
+     * 起新增安全审核开关与上限新旧件），旧值快照即回滚写回依据），
      * 按时间倒序（最近先）。append-only：留痕不随任何动作删除（历史事实不随配置行消失）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/agent-configs/{agentKey}/traces}（#251）：

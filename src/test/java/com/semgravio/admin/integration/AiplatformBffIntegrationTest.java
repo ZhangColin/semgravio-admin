@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -223,7 +224,7 @@ import com.cartisan.web.response.PageResponse;
  * advance/fail/withdraw/void/sign/record + #106 付款核验域计划详情/节点录入/核验/打回/
  * 凭证二进制 + #107 生产承接域详情/整组更新/推进/需用户补充 + #144 账户运营五写口（命令/回执映射＋
  * 缺头不拦＋错误信封透传）+ #110 供应商账号域通道
- * CRUD/远端清单拉取/留痕 + 智能体配置域——读面 13 件/全量写 4 件/变更留痕 12 件
+ * CRUD/远端清单拉取/留痕 + 智能体配置域——读面 23 件/全量写 8 件/变更留痕 20 件
  * wire→北向逐字段映射＋边缘调用点读/写/留痕 + #145 飞轮三个数/命中留痕/向量健康三读口）——mock {@link AiplatformClient}，
  * 验证 AppService 在 Spring 上下文
  * 中的完整接线（DI、query→wire 映射、wire→response DTO 映射、分页 1-based 透传、二进制载体
@@ -2442,6 +2443,12 @@ class AiplatformBffIntegrationTest {
      * 即回落：生效 prompt＝默认预览，二者同值是 provider 语义使然）；布尔四件 false/true/false/
      * true 交替（两枚覆盖标记、两枚工具开关任意两件互换即红）。
      */
+    /**
+     * 智能体配置 wire 工厂：读面/回执共形——配置键有覆盖行、prompt 走枚举默认的代表面（未覆盖
+     * 即回落：生效 prompt＝默认预览，二者同值是 provider 语义使然）；布尔四件 false/true/false/
+     * true 交替（两枚覆盖标记、两枚工具开关任意两件互换即红）；#714／#669 起安全审核 false、
+     * 生成上限覆盖 300／240／4 亿（三覆盖标记 true）、默认预览 0／180／5 亿。
+     */
     private static AiplatformAgentConfigWireResponse agentConfigWire() {
         return new AiplatformAgentConfigWireResponse(
                 "main", "主智能体",
@@ -2449,6 +2456,10 @@ class AiplatformBffIntegrationTest {
                 false, true,
                 "你是平台的主智能体……（枚举默认全文）", "flash",
                 false, true,
+                false,
+                300, 240, new BigInteger("400000000"),
+                true, true, true,
+                0, 180, new BigInteger("500000000"),
                 "700200", "运营·技能管理员", LocalDateTime.of(2026, 11, 3, 9, 0, 0));
     }
 
@@ -2462,13 +2473,14 @@ class AiplatformBffIntegrationTest {
     }
 
     @Test
-    void given_agentConfigWire_when_getConfig_then_thirteenFacetsMirrored() {
+    void given_agentConfigWire_when_getConfig_then_twentyThreeFacetsMirrored() {
         when(aiplatformClient.getAgentConfig("main")).thenReturn(agentConfigWire());
 
         var config = agentConfigAppService.getConfig("main");
 
-        // wire → 北向逐字段（13 件）：字符串件两两互异——唯生效 prompt＝默认预览（未覆盖即
-        // 回落，provider 语义使然）；布尔四件 false/true/false/true 交替，任意两件互换即红
+        // wire → 北向逐字段（23 件）：字符串件两两互异——唯生效 prompt＝默认预览（未覆盖即
+        // 回落，provider 语义使然）；布尔件与上限件逐字段核对（安全审核关闭、上限覆盖 300／
+        // 240／4 亿、三覆盖标记 true、代码缺省预览 0／180／5 亿）
         assertThat(config.agentKey()).isEqualTo("main");
         assertThat(config.agentName()).isEqualTo("主智能体");
         assertThat(config.systemPrompt()).isEqualTo("你是平台的主智能体……（枚举默认全文）");
@@ -2479,47 +2491,85 @@ class AiplatformBffIntegrationTest {
         assertThat(config.defaultModelConfigKey()).isEqualTo("flash");
         assertThat(config.webSearchEnabled()).isFalse();
         assertThat(config.fetchUrlEnabled()).isTrue();
+        assertThat(config.safetyCheckEnabled()).isFalse();
+        assertThat(config.roundsLimit()).isEqualTo(300);
+        assertThat(config.durationLimitMinutes()).isEqualTo(240);
+        assertThat(config.promptTokensLimit()).isEqualTo(new BigInteger("400000000"));
+        assertThat(config.roundsLimitOverridden()).isTrue();
+        assertThat(config.durationLimitMinutesOverridden()).isTrue();
+        assertThat(config.promptTokensLimitOverridden()).isTrue();
+        assertThat(config.defaultRoundsLimit()).isEqualTo(0);
+        assertThat(config.defaultDurationLimitMinutes()).isEqualTo(180);
+        assertThat(config.defaultPromptTokensLimit()).isEqualTo(new BigInteger("500000000"));
         assertThat(config.operatorId()).isEqualTo("700200");
         assertThat(config.operatorName()).isEqualTo("运营·技能管理员");
         assertThat(config.updatedAt()).isEqualTo(LocalDateTime.of(2026, 11, 3, 9, 0, 0));
     }
 
     @Test
-    void given_updateCommand_when_updateConfig_then_wireCommandMirroredFourFields() {
+    void given_updateCommand_when_updateConfig_then_wireCommandMirroredEightFields() {
         when(aiplatformClient.updateAgentConfig(eq("main"), any(AiplatformAgentConfigUpdateWireRequest.class)))
                 .thenReturn(agentConfigWire());
 
-        // 北向 4 字段 → wire 4 字段逐字段映射；缺省肢 null 透传（开关缺省＝开、覆盖缺省＝
-        // 清空回落），配置键合法性（PRJ_074/075）归 provider 即时校验
+        // 北向 8 字段 → wire 8 字段逐字段映射；缺省肢 null 透传（开关缺省＝开、覆盖缺省＝
+        // 清空回落、上限缺省＝回落代码缺省），配置键合法性（PRJ_074/075）与上限小数
+        // （PRJ_093）归 provider 即时校验；可空整数以 BigDecimal 原样透传
         var receipt = agentConfigAppService.updateConfig("main",
-                new AiplatformAgentConfigUpdateCommand("新 prompt", "pro", true, null));
+                new AiplatformAgentConfigUpdateCommand("新 prompt", "pro", true, null, false,
+                        new BigDecimal("300"), new BigDecimal("240"), new BigDecimal("400000000")));
 
         ArgumentCaptor<AiplatformAgentConfigUpdateWireRequest> captor =
                 ArgumentCaptor.forClass(AiplatformAgentConfigUpdateWireRequest.class);
         verify(aiplatformClient).updateAgentConfig(eq("main"), captor.capture());
         assertThat(captor.getValue()).isEqualTo(new AiplatformAgentConfigUpdateWireRequest(
-                "新 prompt", "pro", true, null));
+                "新 prompt", "pro", true, null, false,
+                new BigDecimal("300"), new BigDecimal("240"), new BigDecimal("400000000")));
 
         // 回执映射（与 GET 同形）
         assertThat(receipt.modelConfigKey()).isEqualTo("pro");
         assertThat(receipt.modelConfigKeyOverridden()).isTrue();
         assertThat(receipt.defaultModelConfigKey()).isEqualTo("flash");
         assertThat(receipt.fetchUrlEnabled()).isTrue();
+        assertThat(receipt.safetyCheckEnabled()).isFalse();
+        assertThat(receipt.roundsLimit()).isEqualTo(300);
+        assertThat(receipt.durationLimitMinutes()).isEqualTo(240);
+        assertThat(receipt.promptTokensLimit()).isEqualTo(new BigInteger("400000000"));
+        assertThat(receipt.defaultPromptTokensLimit()).isEqualTo(new BigInteger("500000000"));
     }
 
     @Test
-    void given_traceWires_when_listTraces_then_twelveFacetsMirrored() {
+    void given_fullWriteCommandWithNullNewFields_when_updateConfig_then_wireCarriesNullVerbatimWithoutCurrentBackfill() {
+        when(aiplatformClient.updateAgentConfig(eq("main"), any(AiplatformAgentConfigUpdateWireRequest.class)))
+                .thenReturn(agentConfigWire());
+
+        // PUT 全量语义：BFF 不读 current 回填——缺省新字段原样 null 出站（provider 回落缺省：
+        // 安全审核开、上限清空覆盖），不得把 agentConfigWire 的当前覆盖值代填进去
+        agentConfigAppService.updateConfig("main",
+                new AiplatformAgentConfigUpdateCommand("新 prompt", null, null, null, null, null, null, null));
+
+        ArgumentCaptor<AiplatformAgentConfigUpdateWireRequest> captor =
+                ArgumentCaptor.forClass(AiplatformAgentConfigUpdateWireRequest.class);
+        verify(aiplatformClient).updateAgentConfig(eq("main"), captor.capture());
+        verify(aiplatformClient, never()).getAgentConfig("main");
+        assertThat(captor.getValue()).isEqualTo(new AiplatformAgentConfigUpdateWireRequest(
+                "新 prompt", null, null, null, null, null, null, null));
+    }
+
+    @Test
+    void given_traceWires_when_listTraces_then_twentyFacetsMirrored() {
         when(aiplatformClient.listAgentConfigTraces("main")).thenReturn(List.of(
                 new AiplatformAgentConfigTraceWireResponse(
                         "3900000002222222",
-                        "首次覆盖 prompt 全文", "pro", true, false,
-                        null, null, true, true,
+                        "首次覆盖 prompt 全文", "pro", true, false, false,
+                        300, 240, new BigInteger("400000000"),
+                        null, null, true, true, true,
+                        null, null, null,
                         "700200", "运营·技能管理员", LocalDateTime.of(2026, 11, 3, 9, 0, 0))));
 
         var traces = agentConfigAppService.listTraces("main");
 
-        // 留痕行 wire → 北向逐字段（12 件）：old 快照＝回滚写回依据，new prompt/配置 null＝
-        // 本次清空回落（如实在场）
+        // 留痕行 wire → 北向逐字段（20 件）：old 快照＝回滚写回依据，new prompt/配置/上限
+        // null＝本次清空回落（如实在场），开关件恒在场
         assertThat(traces).hasSize(1);
         var trace = traces.get(0);
         assertThat(trace.id()).isEqualTo("3900000002222222");
@@ -2527,10 +2577,18 @@ class AiplatformBffIntegrationTest {
         assertThat(trace.oldModelConfigKey()).isEqualTo("pro");
         assertThat(trace.oldWebSearchEnabled()).isTrue();
         assertThat(trace.oldFetchUrlEnabled()).isFalse();
+        assertThat(trace.oldSafetyCheckEnabled()).isFalse();
+        assertThat(trace.oldRoundsLimit()).isEqualTo(300);
+        assertThat(trace.oldDurationLimitMinutes()).isEqualTo(240);
+        assertThat(trace.oldPromptTokensLimit()).isEqualTo(new BigInteger("400000000"));
         assertThat(trace.newSystemPrompt()).isNull();
         assertThat(trace.newModelConfigKey()).isNull();
         assertThat(trace.newWebSearchEnabled()).isTrue();
         assertThat(trace.newFetchUrlEnabled()).isTrue();
+        assertThat(trace.newSafetyCheckEnabled()).isTrue();
+        assertThat(trace.newRoundsLimit()).isNull();
+        assertThat(trace.newDurationLimitMinutes()).isNull();
+        assertThat(trace.newPromptTokensLimit()).isNull();
         assertThat(trace.operatorId()).isEqualTo("700200");
         assertThat(trace.operatorName()).isEqualTo("运营·技能管理员");
         assertThat(trace.operatedAt()).isEqualTo(LocalDateTime.of(2026, 11, 3, 9, 0, 0));
@@ -2582,14 +2640,17 @@ class AiplatformBffIntegrationTest {
         when(aiplatformClient.listEdgeModelTraces("refinement")).thenReturn(List.of(
                 new AiplatformAgentConfigTraceWireResponse(
                         "3900000003333333",
-                        null, "flash", true, true,
-                        null, "pro", true, true,
+                        null, "flash", true, true, true,
+                        null, null, null,
+                        null, "pro", true, true, true,
+                        null, null, null,
                         "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 1, 10, 15, 0))));
 
         var traces = agentConfigAppService.listEdgeModelTraces("refinement");
 
-        // 边缘留痕与两座同形映射：只有配置列在动（flash→pro），prompt null、两开关恒 true＝
-        // 边缘行结构性缺省态（provider 边缘写把非配置覆盖列归缺省）
+        // 边缘留痕与两座同形映射：只有配置列在动（flash→pro），prompt null、开关（工具两件
+        // ＋内容安全审核）恒 true、生成上限三件 null＝边缘行结构性缺省态（provider 边缘写把
+        // 非配置覆盖列归缺省）
         assertThat(traces).hasSize(1);
         assertThat(traces.get(0).oldModelConfigKey()).isEqualTo("flash");
         assertThat(traces.get(0).newModelConfigKey()).isEqualTo("pro");
@@ -2599,6 +2660,14 @@ class AiplatformBffIntegrationTest {
         assertThat(traces.get(0).newWebSearchEnabled()).isTrue();
         assertThat(traces.get(0).oldFetchUrlEnabled()).isTrue();
         assertThat(traces.get(0).newFetchUrlEnabled()).isTrue();
+        assertThat(traces.get(0).oldSafetyCheckEnabled()).isTrue();
+        assertThat(traces.get(0).newSafetyCheckEnabled()).isTrue();
+        assertThat(traces.get(0).oldRoundsLimit()).isNull();
+        assertThat(traces.get(0).newRoundsLimit()).isNull();
+        assertThat(traces.get(0).oldDurationLimitMinutes()).isNull();
+        assertThat(traces.get(0).newDurationLimitMinutes()).isNull();
+        assertThat(traces.get(0).oldPromptTokensLimit()).isNull();
+        assertThat(traces.get(0).newPromptTokensLimit()).isNull();
         assertThat(traces.get(0).operatorName()).isEqualTo("运营·智能体管理员");
     }
 

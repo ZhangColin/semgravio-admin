@@ -36,7 +36,9 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>modelConfigKey 语义＝<strong>模型配置语义键</strong>（ADR-0031，如 flash/pro——模型配置面
  * {@code GET /model-configs} 的 enabled=true 键集即值域正本与下拉数据源）。写口配置键即时校验
  * （aiplatform #367）：非空须在模型配置面有行且启用——缺行 400 PRJ_074（4074）、停用 400
- * PRJ_075（4075）；null＝清空回落缺省不校验。</p>
+ * PRJ_075（4075）；null＝清空回落缺省不校验。内容安全审核开关（#714）与生成上限三件（#669，
+ * 小数 400 PRJ_093＝4093）自 issue #155 随 aiplatform #714／#669 补齐；PUT 全量写高风险——
+ * 缺省值会改写状态，调用方需先读后写、全量携带当前值，BFF 不服务端回填。</p>
  *
  * <p>权限码：读 {@code agent-config:read} 挂两座读面/留痕读面＋边缘读面/留痕读面四端点；写
  * {@code agent-config:update} 独立成码（两座全量写与边缘配置写共用）。写口操作者经框架
@@ -72,11 +74,18 @@ public class AiplatformAgentConfigController {
                     + "运营要看到「现在跑的是覆盖还是默认」）＋枚举默认预览（defaultSystemPrompt/"
                     + "defaultModelConfigKey——清空覆盖即落此值，恢复默认前可先看落点）＋增强工具"
                     + "开关存储态（webSearchEnabled/fetchUrlEnabled，#252 起生效装配——工具面清单"
-                    + "与窄幅开关另见 /agent-tools 两端点）＋最近写者。无覆盖行＝全回落（覆盖标记 "
-                    + "false、写者 null）。寻址稳定键两把：main=主智能体 / executor=run 执行体；"
-                    + "边缘调用点（naming 等）走 /edge/{edgeKey} 配置端点，两座端点对边缘键 404 "
-                    + "PRJ_033（数字业务码 4033——运营配置面只有 main/executor 两座智能体，"
-                    + "其余键同此）。")
+                    + "与窄幅开关另见 /agent-tools 两端点）＋内容安全审核开关存储态"
+                    + "（safetyCheckEnabled，#714 缺省 true 开——只作用于需求梳理对话与生成后的"
+                    + "对话区，共用主智能体行；生成内核与边缘调用点不带审核）＋生成上限三件"
+                    + "（roundsLimit／durationLimitMinutes／promptTokensLimit 生效值、"
+                    + "三覆盖标记 roundsLimitOverridden／durationLimitMinutesOverridden／"
+                    + "promptTokensLimitOverridden、三默认预览 defaultRoundsLimit／"
+                    + "defaultDurationLimitMinutes／defaultPromptTokensLimit；0／非正＝不限，"
+                    + "代码缺省 0／180／500000000；#669 改了即生效、只影响之后新起的场次）＋最近"
+                    + "写者。无覆盖行＝全回落（覆盖标记 false、写者 null）。寻址稳定键两把："
+                    + "main=主智能体 / executor=run 执行体；边缘调用点（naming 等）走 "
+                    + "/edge/{edgeKey} 配置端点，两座端点对边缘键 404 PRJ_033（数字业务码 4033"
+                    + "——运营配置面只有 main/executor 两座智能体，其余键同此）。")
     public ApiResponse<AiplatformAgentConfigResponse> config(@PathVariable String agentKey) {
         return ApiResponse.ok(agentConfigAppService.getConfig(agentKey));
     }
@@ -93,7 +102,15 @@ public class AiplatformAgentConfigController {
                     + "modelConfigKey 全文替换（null/缺省/纯空白＝清空覆盖，装配回落枚举默认"
                     + "——调整工作协议、换模型不发版）；webSearchEnabled/fetchUrlEnabled 工具开关"
                     + "缺省 true＝开（#252 起生效装配：关即退出槽位装配面、开即回归——工具面窄幅"
-                    + "写口另见 PUT /agent-tools/{toolName}）。装配生效语义：动态查库，变更后下一轮"
+                    + "写口另见 PUT /agent-tools/{toolName}）；safetyCheckEnabled 内容安全审核开关"
+                    + "（#714 缺省 true＝开——只作用于需求梳理对话与生成后的对话区，共用主智能体"
+                    + "行；生成内核与边缘调用点不带审核；改完下一轮对话生效）；roundsLimit/"
+                    + "durationLimitMinutes/promptTokensLimit 生成上限三件（#669 可空整数：null/"
+                    + "缺省＝清空覆盖回落代码缺省 0／180／500000000、非正值＝显式不限、正值＝"
+                    + "到顶；小数 400 PRJ_093＝数字业务码 4093 由平台拒并透传）。"
+                    + "高风险：缺省值会改写状态，调用方需先读后写、全量携带当前值——admin wire "
+                    + "与北向命令原样携带这些字段，BFF 不做服务端回填。"
+                    + "装配生效语义：动态查库，变更后下一轮"
                     + "命令构建自然取新值（智能体工厂缓存键含 sysPrompt、模型串与工具面规格——"
                     + "新值即新实例，进行中 run 不定格）。变更留痕 append-only：值面有动必落痕"
                     + "（变更前后全量值快照＋操作者，traces 读面可查）；同值重写＝幂等回执不落痕；"
@@ -118,11 +135,14 @@ public class AiplatformAgentConfigController {
     )
     @Operation(summary = "配置变更留痕读面（历史可查，回滚依据）——透传 aiplatform",
             description = "该智能体全部配置变更留痕，按时间倒序（最近先）。每痕＝一次实际变更"
-                    + "（同值幂等重写不落痕）：变更前后全量值快照（old*/new* 四件对——prompt/"
-                    + "配置两件可空、两开关恒在场，旧值快照即回滚写回的依据——读面可改就必须可"
-                    + "回滚）＋操作者＋时刻。append-only：留痕不随任何动作删除，历史事实不随配置"
-                    + "行消失。回滚＝把某痕旧值快照 PUT 回写（即一次新变更、留新痕，不做版本树）。"
-                    + "寻址同 GET（未知键 404 PRJ_033＝数字业务码 4033）。")
+                    + "（同值幂等重写不落痕）：变更前后全量值快照（old*/new* 对——prompt/配置/"
+                    + "生成上限三件可空、工具两开关与内容安全审核开关恒在场，旧值快照即回滚写回"
+                    + "的依据——读面可改就必须可回滚；#714／#669 起含 oldSafetyCheckEnabled/"
+                    + "newSafetyCheckEnabled 与 oldRoundsLimit／oldDurationLimitMinutes／"
+                    + "oldPromptTokensLimit／newRoundsLimit／newDurationLimitMinutes／"
+                    + "newPromptTokensLimit）＋操作者＋时刻。append-only：留痕不随任何动作删除，"
+                    + "历史事实不随配置行消失。回滚＝把某痕旧值快照 PUT 回写（即一次新变更、留"
+                    + "新痕，不做版本树）。寻址同 GET（未知键 404 PRJ_033＝数字业务码 4033）。")
     public ApiResponse<List<AiplatformAgentConfigTraceResponse>> traces(@PathVariable String agentKey) {
         return ApiResponse.ok(agentConfigAppService.listTraces(agentKey));
     }
@@ -180,8 +200,9 @@ public class AiplatformAgentConfigController {
     )
     @Operation(summary = "边缘调用点配置留痕读面（历史可查，回滚依据）——透传 aiplatform",
             description = "该边缘点全部配置变更留痕，按时间倒序（最近先）——快照列与两座智能体"
-                    + "同形（边缘行配置列之外的快照件恒缺省态：prompt null、开关 true）。回滚＝把"
-                    + "某痕旧值快照的 modelConfigKey PUT 回写（即一次新变更、留新痕，不做版本树）。"
+                    + "同形（边缘行配置列之外的快照件恒缺省态：prompt null、工具两开关与内容"
+                    + "安全审核开关 true、生成上限三件 null）。回滚＝把某痕旧值快照的 "
+                    + "modelConfigKey PUT 回写（即一次新变更、留新痕，不做版本树）。"
                     + "寻址同 GET（未知键 404 PRJ_064＝数字业务码 4064）。")
     public ApiResponse<List<AiplatformAgentConfigTraceResponse>> edgeTraces(@PathVariable String edgeKey) {
         return ApiResponse.ok(agentConfigAppService.listEdgeModelTraces(edgeKey));

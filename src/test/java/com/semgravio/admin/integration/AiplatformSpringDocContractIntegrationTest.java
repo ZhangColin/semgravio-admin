@@ -63,17 +63,20 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *   <li>智能体配置三端点＋边缘调用点三端点 @Operation 描述镜像（issue #84 镜像 aiplatform
  *       #251 技能线 T5；issue #112 B3 镜像 #366 边缘调用点＋#367 配置键即时校验；#141 对接
  *       aiplatform #660 第 2 节②——平台重设后的现行面：两座智能体、modelConfigKey 语义、
- *       路由/验证/生成形态/决策提示四族与旧名 modelId 不在场）：读面（生效值＋覆盖标记＋
- *       枚举默认预览＋工具开关存储态＋最近写者、无覆盖行＝全回落、main/executor 两把稳定
- *       键、未知键 PRJ_033＝4033）、全量写（PUT 全量语义——请求体即覆盖态终态、null/缺省/
- *       纯空白＝清空回落、开关缺省 true、配置键即时校验缺行 PRJ_074＝4074/停用
- *       PRJ_075＝4075、同值重写幂等不落痕、回滚＝留痕旧值快照写回、缺头 PRJ_034＝4034）
- *       与留痕读面（old&#42;/new&#42; 四件对——prompt/配置两件可空、时间倒序、append-only）
+ *       路由/验证/生成形态/决策提示四族与旧名 modelId 不在场；#714 内容安全审核开关＋#669
+ *       生成上限，issue #155）：读面（生效值＋覆盖标记＋枚举默认预览＋工具开关存储态＋
+ *       内容安全审核开关＋生成上限三件生效值／三覆盖标记／三默认预览＋最近写者、无覆盖行
+ *       ＝全回落、main/executor 两把稳定键、未知键 PRJ_033＝4033）、全量写（PUT 全量语义
+ *       ——请求体即覆盖态终态、null/缺省/纯空白＝清空回落、开关（含安全审核）缺省 true、
+ *       生成上限三件可空整数（null 回落缺省／非正显式不限／小数 400 PRJ_093＝4093）、配置键
+ *       即时校验缺行 PRJ_074＝4074/停用 PRJ_075＝4075、同值重写幂等不落痕、回滚＝留痕旧值
+ *       快照写回、缺头 PRJ_034＝4034、缺省值会改写状态须先读后写全量携带）与留痕读面
+ *       （old&#42;/new&#42; 对——prompt/配置/上限三件可空、三开关恒在场、时间倒序、append-only）
  *       的 summary＋description 逐字镜像 provider；边缘三端点（值面仅配置键、四把稳定键
  *       naming/compaction/classification/refinement——预检边缘点退场不在场、缺省配置 flash、
  *       窄命令体 {modelConfigKey}、即时校验同口径、未知键 PRJ_064＝4064、快照列与两座同形）
- *       同款镜像；北向 schema 的字段名与声明序逐字段对齐 provider swagger（读面 13 件／
- *       命令 4 件／留痕 12 件／边缘读面 8 件／边缘命令 1 件）并同步自描述；</li>
+ *       同款镜像；北向 schema 的字段名与声明序逐字段对齐 provider swagger（读面 23 件／
+ *       命令 8 件／留痕 20 件／边缘读面 8 件／边缘命令 1 件）并同步自描述；</li>
  *   <li>工具面两端点 @Operation 描述镜像（issue #85 镜像 aiplatform #252 技能线 T6；清单
  *       槽位取值集两座、当前实行集只余 main——#141 对接 aiplatform #660 第 2 节③）：
  *       清单读面（职能槽位两座、平台资产呈现源——骨架/增强、骨架结构性锁死 ADR-0021、
@@ -723,6 +726,12 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("defaultSystemPrompt/defaultModelConfigKey")
                 .contains("清空覆盖即落此值")
                 .contains("webSearchEnabled/fetchUrlEnabled")
+                .contains("safetyCheckEnabled")
+                .contains("内容安全审核")
+                .contains("roundsLimit／durationLimitMinutes／promptTokensLimit")
+                .contains("roundsLimitOverridden")
+                .contains("defaultPromptTokensLimit")
+                .contains("代码缺省 0／180／500000000")
                 .contains("最近写者")
                 .contains("无覆盖行＝全回落")
                 .contains("寻址稳定键两把")
@@ -749,6 +758,12 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("systemPrompt/modelConfigKey 全文替换")
                 .contains("null/缺省/纯空白＝清空覆盖")
                 .contains("缺省 true＝开")
+                .contains("safetyCheckEnabled")
+                .contains("roundsLimit/durationLimitMinutes/promptTokensLimit")
+                .contains("小数 400 PRJ_093")
+                .contains("4093")
+                .contains("缺省值会改写状态，调用方需先读后写、全量携带当前值")
+                .contains("BFF 不做服务端回填")
                 .contains("即时校验")
                 .contains("/model-configs")
                 .doesNotContain("/model-tiers")
@@ -768,7 +783,7 @@ class AiplatformSpringDocContractIntegrationTest {
                 .doesNotContain("表单须带全字段")
                 .doesNotContain("PRJ_081").doesNotContain("PRJ_082").doesNotContain("PRJ_083");
 
-        // 留痕读面：时间倒序＋old*/new* 四件对（prompt/配置两件可空——回滚依据）＋
+        // 留痕读面：时间倒序＋old*/new* 对（prompt/配置/生成上限三件可空——回滚依据）＋
         // append-only＋未知键数字码
         JsonNode traces = paths.path("/api/admin/aiplatform/agent-configs/{agentKey}/traces").path("get");
         assertThat(traces.isMissingNode()).as("api-docs 应含配置变更留痕读面端点").isFalse();
@@ -777,7 +792,11 @@ class AiplatformSpringDocContractIntegrationTest {
         assertThat(traces.path("description").asText(""))
                 .contains("时间倒序")
                 .contains("同值幂等重写不落痕")
-                .contains("old*/new* 四件对")
+                .contains("old*/new* 对")
+                .contains("oldSafetyCheckEnabled")
+                .contains("newSafetyCheckEnabled")
+                .contains("oldRoundsLimit")
+                .contains("newPromptTokensLimit")
                 .contains("读面可改就必须可回滚")
                 .contains("append-only")
                 .contains("留痕不随任何动作删除")
@@ -787,13 +806,39 @@ class AiplatformSpringDocContractIntegrationTest {
                 .doesNotContain("decisionHint");
 
         // 读面 schema：字段名与声明序＝provider swagger 的 BackofficeAgentConfigResponse
-        // 13 件精确相等（多一件少一件换序都红）；键/覆盖标记/默认预览/写者可空自描述
+        // 23 件精确相等（多一件少一件换序都红）；键/覆盖标记/默认预览/开关/上限/写者可空自描述
         assertThat(schemas().path("AiplatformAgentConfigResponse").path("properties").fieldNames()).toIterable()
                 .containsExactly("agentKey", "agentName", "systemPrompt", "modelConfigKey",
                         "systemPromptOverridden", "modelConfigKeyOverridden",
                         "defaultSystemPrompt", "defaultModelConfigKey",
                         "webSearchEnabled", "fetchUrlEnabled",
+                        "safetyCheckEnabled",
+                        "roundsLimit", "durationLimitMinutes", "promptTokensLimit",
+                        "roundsLimitOverridden", "durationLimitMinutesOverridden",
+                        "promptTokensLimitOverridden",
+                        "defaultRoundsLimit", "defaultDurationLimitMinutes", "defaultPromptTokensLimit",
                         "operatorId", "operatorName", "updatedAt");
+        // JSON 类型与声明序一样逐字对齐 provider swagger（int64 JSON number——BigInteger 承接）
+        assertPropertyType("AiplatformAgentConfigResponse", "safetyCheckEnabled", "boolean", "");
+        assertPropertyType("AiplatformAgentConfigResponse", "roundsLimit", "integer", "int32");
+        assertPropertyType("AiplatformAgentConfigResponse", "durationLimitMinutes", "integer", "int32");
+        assertPropertyType("AiplatformAgentConfigResponse", "promptTokensLimit", "integer", "int64");
+        assertPropertyType("AiplatformAgentConfigResponse", "roundsLimitOverridden", "boolean", "");
+        assertPropertyType("AiplatformAgentConfigResponse", "durationLimitMinutesOverridden", "boolean", "");
+        assertPropertyType("AiplatformAgentConfigResponse", "promptTokensLimitOverridden", "boolean", "");
+        assertPropertyType("AiplatformAgentConfigResponse", "defaultRoundsLimit", "integer", "int32");
+        assertPropertyType("AiplatformAgentConfigResponse", "defaultDurationLimitMinutes", "integer", "int32");
+        assertPropertyType("AiplatformAgentConfigResponse", "defaultPromptTokensLimit", "integer", "int64");
+        assertThat(property("AiplatformAgentConfigResponse", "safetyCheckEnabled")
+                .path("description").asText("")).contains("内容安全审核").contains("缺省 true");
+        assertThat(property("AiplatformAgentConfigResponse", "roundsLimit")
+                .path("description").asText("")).contains("0／非正＝不限");
+        assertThat(property("AiplatformAgentConfigResponse", "defaultRoundsLimit")
+                .path("description").asText("")).contains("清空覆盖即落此值");
+        assertThat(exampleText(property("AiplatformAgentConfigResponse", "durationLimitMinutes")))
+                .isEqualTo("180");
+        assertThat(exampleText(property("AiplatformAgentConfigResponse", "promptTokensLimit")))
+                .isEqualTo("500000000");
         JsonNode agentKey = property("AiplatformAgentConfigResponse", "agentKey");
         assertThat(agentKey.path("description").asText(""))
                 .contains("main=主智能体").contains("executor=run 执行体")
@@ -816,9 +861,15 @@ class AiplatformSpringDocContractIntegrationTest {
                 .path("description").asText("")).contains("null＝从未配置");
 
         // 全量写命令 schema：字段名与声明序＝provider swagger 的 AgentConfigUpdateCommand
-        // 4 件精确相等；清空回落语义＋配置键即时校验（PRJ_074/075）＋开关缺省 true 自描述
+        // 8 件精确相等；清空回落语义＋配置键即时校验（PRJ_074/075）＋开关缺省 true＋安全审核
+        // 开关＋生成上限三件（BigDecimal 可空整数，小数 PRJ_093）＋全量写高风险提示自描述
         assertThat(schemas().path("AiplatformAgentConfigUpdateCommand").path("properties").fieldNames())
-                .toIterable().containsExactly("systemPrompt", "modelConfigKey", "webSearchEnabled", "fetchUrlEnabled");
+                .toIterable().containsExactly("systemPrompt", "modelConfigKey", "webSearchEnabled", "fetchUrlEnabled",
+                        "safetyCheckEnabled", "roundsLimit", "durationLimitMinutes", "promptTokensLimit");
+        assertPropertyType("AiplatformAgentConfigUpdateCommand", "safetyCheckEnabled", "boolean", "");
+        assertPropertyType("AiplatformAgentConfigUpdateCommand", "roundsLimit", "number", "");
+        assertPropertyType("AiplatformAgentConfigUpdateCommand", "durationLimitMinutes", "number", "");
+        assertPropertyType("AiplatformAgentConfigUpdateCommand", "promptTokensLimit", "number", "");
         assertThat(property("AiplatformAgentConfigUpdateCommand", "systemPrompt")
                 .path("description").asText("")).contains("null/缺省/纯空白＝清空覆盖");
         assertThat(property("AiplatformAgentConfigUpdateCommand", "modelConfigKey")
@@ -830,17 +881,48 @@ class AiplatformSpringDocContractIntegrationTest {
                 .path("description").asText("")).contains("缺省 true＝开");
         assertThat(property("AiplatformAgentConfigUpdateCommand", "fetchUrlEnabled")
                 .path("description").asText("")).contains("缺省 true＝开");
+        assertThat(property("AiplatformAgentConfigUpdateCommand", "safetyCheckEnabled")
+                .path("description").asText(""))
+                .contains("缺省 true＝开").contains("内容安全审核")
+                .contains("缺省值会改写状态，调用方需先读后写、全量携带当前值");
+        assertThat(property("AiplatformAgentConfigUpdateCommand", "roundsLimit")
+                .path("description").asText(""))
+                .contains("非正值＝显式不限").contains("PRJ_093")
+                .contains("缺省值会改写状态，调用方需先读后写、全量携带当前值");
+        assertThat(property("AiplatformAgentConfigUpdateCommand", "durationLimitMinutes")
+                .path("description").asText("")).contains("PRJ_093");
+        assertThat(property("AiplatformAgentConfigUpdateCommand", "promptTokensLimit")
+                .path("description").asText("")).contains("500000000").contains("PRJ_093");
 
         // 留痕行 schema：字段名与声明序＝provider swagger 的 BackofficeAgentConfigTraceResponse
-        // 12 件精确相等；old 侧可空语义（回滚写回依据）＋时刻倒序自描述
+        // 20 件精确相等；old 侧可空语义（回滚写回依据）＋安全审核／生成上限新旧件＋时刻倒序自描述
         assertThat(schemas().path("AiplatformAgentConfigTraceResponse").path("properties").fieldNames())
                 .toIterable().containsExactly("id", "oldSystemPrompt", "oldModelConfigKey",
-                        "oldWebSearchEnabled", "oldFetchUrlEnabled", "newSystemPrompt", "newModelConfigKey",
-                        "newWebSearchEnabled", "newFetchUrlEnabled", "operatorId", "operatorName", "operatedAt");
+                        "oldWebSearchEnabled", "oldFetchUrlEnabled", "oldSafetyCheckEnabled",
+                        "oldRoundsLimit", "oldDurationLimitMinutes", "oldPromptTokensLimit",
+                        "newSystemPrompt", "newModelConfigKey", "newWebSearchEnabled", "newFetchUrlEnabled",
+                        "newSafetyCheckEnabled", "newRoundsLimit", "newDurationLimitMinutes",
+                        "newPromptTokensLimit", "operatorId", "operatorName", "operatedAt");
+        assertPropertyType("AiplatformAgentConfigTraceResponse", "oldSafetyCheckEnabled", "boolean", "");
+        assertPropertyType("AiplatformAgentConfigTraceResponse", "oldRoundsLimit", "integer", "int32");
+        assertPropertyType("AiplatformAgentConfigTraceResponse", "oldDurationLimitMinutes", "integer", "int32");
+        assertPropertyType("AiplatformAgentConfigTraceResponse", "oldPromptTokensLimit", "integer", "int64");
+        assertPropertyType("AiplatformAgentConfigTraceResponse", "newSafetyCheckEnabled", "boolean", "");
+        assertPropertyType("AiplatformAgentConfigTraceResponse", "newRoundsLimit", "integer", "int32");
+        assertPropertyType("AiplatformAgentConfigTraceResponse", "newDurationLimitMinutes", "integer", "int32");
+        assertPropertyType("AiplatformAgentConfigTraceResponse", "newPromptTokensLimit", "integer", "int64");
         assertThat(property("AiplatformAgentConfigTraceResponse", "oldSystemPrompt")
                 .path("description").asText("")).contains("回滚即把此值写回");
         assertThat(property("AiplatformAgentConfigTraceResponse", "oldModelConfigKey")
                 .path("description").asText("")).contains("null＝此前即缺省回落");
+        assertThat(property("AiplatformAgentConfigTraceResponse", "oldSafetyCheckEnabled")
+                .path("description").asText("")).contains("内容安全审核");
+        assertThat(property("AiplatformAgentConfigTraceResponse", "oldRoundsLimit")
+                .path("description").asText("")).contains("null＝此前即缺省回落");
+        assertThat(property("AiplatformAgentConfigTraceResponse", "newSafetyCheckEnabled")
+                .path("description").asText("")).contains("内容安全审核");
+        assertThat(property("AiplatformAgentConfigTraceResponse", "newPromptTokensLimit")
+                .path("description").asText("")).contains("null＝本次清空回落缺省");
         assertThat(property("AiplatformAgentConfigTraceResponse", "newModelConfigKey")
                 .path("description").asText("")).contains("null＝本次清空回落");
         assertThat(property("AiplatformAgentConfigTraceResponse", "operatedAt")

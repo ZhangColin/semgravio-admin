@@ -1013,15 +1013,17 @@ final class AiplatformWireTestSupport {
     }
 
     /**
-     * 智能体配置域版（#251 技能线 T5，issue #84；#366 边缘调用点收编 issue #112 B3——edge
-     * 三端点同域复用）——两座读面/留痕读面/边缘读面/边缘留痕读面走 {@code get}、两座全量写/
-     * 边缘配置写走 {@code put}（带命令体——两座 {@code {systemPrompt, modelConfigKey,
-     * webSearchEnabled, fetchUrlEnabled}}〔开关两件装箱 Boolean〕、边缘 {@code {modelConfigKey}}
-     * 单字段窄形；{@code OpenApiClient.put} 与 {@code post} 同走 sendWithBody 序列化路径），
-     * 均按真实 {@code TypeReference} 反序列化；put 把命令体序列化进 wireBodySink（出站 JSON
-     * 形状断言——字段全 String/Boolean 无 Long/BigDecimal 特殊口径，boot 默认 mapper 即生产
-     * 口径；Boolean 装箱开关与可空值 null 出站在场——provider 缺省/清空回落语义的全局
-     * Jackson 含 null 证据）。
+     * 智能体配置域版（#251 技能线 T5，issue #84；#366 边缘调用点收编 issue #112 B3；#714／
+     * #669 内容安全审核开关＋生成上限，issue #155——edge 三端点同域复用）——两座读面/留痕
+     * 读面/边缘读面/边缘留痕读面走 {@code get}、两座全量写/边缘配置写走 {@code put}（带
+     * 命令体——两座 {@code {systemPrompt, modelConfigKey, webSearchEnabled, fetchUrlEnabled,
+     * safetyCheckEnabled, roundsLimit, durationLimitMinutes, promptTokensLimit}}〔开关三件
+     * 装箱 Boolean、生成上限三件 BigDecimal 与 provider 命令同型〕、边缘
+     * {@code {modelConfigKey}} 单字段窄形不变；{@code OpenApiClient.put} 与 {@code post}
+     * 同走 sendWithBody 序列化路径），均按真实 {@code TypeReference} 反序列化；put 把命令体
+     * 序列化进 wireBodySink（出站 JSON 形状断言——字段 String/Boolean/BigDecimal，无 Long
+     * 特殊口径，boot 默认 mapper 即生产口径；Boolean 装箱开关、可空 BigDecimal 与 null 出站
+     * 在场——provider 缺省/清空回落语义的全局 Jackson 含 null 证据）。
      */
     static AiplatformAgentConfigAppService agentConfigAppServiceWithStubTransport(
             String envelopeBody, String[] wireUrlSink, String[] wireBodySink) {

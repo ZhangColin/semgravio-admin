@@ -442,7 +442,13 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String AGENT_CONFIG_TRACES_ENDPOINT = AGENT_CONFIG_ENDPOINT + "/traces";
     private static final String AGENT_CONFIG_UPDATE_BODY =
             "{\"systemPrompt\":\"你是英语学习助手的主智能体：先判意图，再编排执行体。\","
-                    + "\"modelConfigKey\":\"pro\",\"webSearchEnabled\":true,\"fetchUrlEnabled\":false}";
+                    + "\"modelConfigKey\":\"pro\",\"webSearchEnabled\":true,\"fetchUrlEnabled\":false,"
+                    + "\"safetyCheckEnabled\":false,\"roundsLimit\":300,\"durationLimitMinutes\":240,"
+                    + "\"promptTokensLimit\":400000000}";
+    /** 全量写缺省态请求体：新字段全部缺省（null）——钉死 BFF 不代填、原样出站。 */
+    private static final String AGENT_CONFIG_UPDATE_MINIMAL_BODY =
+            "{\"systemPrompt\":\"新 prompt\",\"modelConfigKey\":null,\"webSearchEnabled\":null,"
+                    + "\"fetchUrlEnabled\":null}";
     /** 边缘点稳定键（AgentEdgePoint 四把之一）：refinement=候选经验提炼——字符串路径参数透传不预校验。 */
     private static final String EDGE_KEY = "refinement";
     private static final String EDGE_MODEL_CONFIG_ENDPOINT = AGENT_CONFIGS_ENDPOINT + "/edge/" + EDGE_KEY;
@@ -721,6 +727,9 @@ class AiplatformRbacEnforcementIntegrationTest {
     // （供 OpenApiClient 带 X-User-Id/X-User-Name 出站头，issue #66/#69/#70 断言必带）
     private final AtomicReference<Long> capturedOperatorId = new AtomicReference<>();
     private final AtomicReference<String> capturedOperatorName = new AtomicReference<>();
+    /** 智能体配置全量写出站 wire 载荷快照（#155 透传断言）。 */
+    private final AtomicReference<AiplatformAgentConfigUpdateWireRequest> capturedAgentConfigUpdate =
+            new AtomicReference<>();
     // 账户运营五写口逐口操作者快照（#144——五口共用一份引用只能证明最后一口，逐口收集钉五口皆带）
     private final List<Long> capturedBillingOperatorIds = new ArrayList<>();
     private final List<String> capturedBillingOperatorNames = new ArrayList<>();
@@ -789,6 +798,7 @@ class AiplatformRbacEnforcementIntegrationTest {
     void setUp() {
         capturedOperatorId.set(null);
         capturedOperatorName.set(null);
+        capturedAgentConfigUpdate.set(null);
         capturedBillingOperatorIds.clear();
         capturedBillingOperatorNames.clear();
 
@@ -2187,6 +2197,7 @@ class AiplatformRbacEnforcementIntegrationTest {
                 "700200", "运营·技能管理员", LocalDateTime.of(2026, 9, 22, 14, 30, 0)));
         doAnswer(inv -> {
             capture.run();
+            capturedAgentConfigUpdate.set(inv.getArgument(1));
             return agentConfigWire(
                     String.valueOf(agentConfigUpdateUserId), agentConfigUpdateUserNickname,
                     LocalDateTime.of(2026, 9, 23, 10, 0, 0));
@@ -2207,27 +2218,35 @@ class AiplatformRbacEnforcementIntegrationTest {
         when(aiplatformClient.listEdgeModelTraces(eq(EDGE_KEY))).thenReturn(List.of(
                 new AiplatformAgentConfigTraceWireResponse(
                         "3900000003333333",
-                        null, "flash", true, true,
-                        null, "pro", true, true,
+                        null, "flash", true, true, true,
+                        null, null, null,
+                        null, "pro", true, true, true,
+                        null, null, null,
                         "700210", "运营·智能体管理员",
                         LocalDateTime.of(2026, 11, 1, 10, 15, 0)),
                 new AiplatformAgentConfigTraceWireResponse(
                         "3900000003222222",
-                        null, null, true, true,
-                        null, "flash", true, true,
+                        null, null, true, true, true,
+                        null, null, null,
+                        null, "flash", true, true, true,
+                        null, null, null,
                         "700100", "运营·平台管理员",
                         LocalDateTime.of(2026, 10, 22, 16, 40, 0))));
         when(aiplatformClient.listAgentConfigTraces(eq(AGENT_KEY))).thenReturn(List.of(
                 new AiplatformAgentConfigTraceWireResponse(
                         "3900000002222222",
-                        "首次覆盖 prompt 全文", "pro", true, false,
-                        null, null, true, true,
+                        "首次覆盖 prompt 全文", "pro", true, false, false,
+                        300, 240, new BigInteger("400000000"),
+                        null, null, true, true, true,
+                        null, null, null,
                         String.valueOf(agentConfigUpdateUserId), agentConfigUpdateUserNickname,
                         LocalDateTime.of(2026, 9, 22, 14, 30, 0)),
                 new AiplatformAgentConfigTraceWireResponse(
                         "3900000001111111",
-                        null, null, true, true,
-                        "首次覆盖 prompt 全文", "pro", true, false,
+                        null, null, true, true, true,
+                        null, null, null,
+                        "首次覆盖 prompt 全文", "pro", true, false, false,
+                        300, 240, new BigInteger("400000000"),
                         "700100", "运营·平台管理员",
                         LocalDateTime.of(2026, 9, 10, 9, 5, 0))));
         // 工具面域 mock（issue #85，aiplatform #252 技能线 T6）：清单＝现行单槽位代表面
@@ -2452,6 +2471,10 @@ class AiplatformRbacEnforcementIntegrationTest {
                 true, true,
                 "你是平台的主智能体……（枚举默认全文）", "flash",
                 true, false,
+                false,
+                300, 240, new BigInteger("400000000"),
+                true, true, true,
+                0, 180, new BigInteger("500000000"),
                 operatorId, operatorName, updatedAt);
     }
 
@@ -4727,14 +4750,14 @@ class AiplatformRbacEnforcementIntegrationTest {
     // ========== 智能体配置（agent-config:read 读面+留痕读面 / agent-config:update 写面，技能线 T5）· 权限三态 + 回执形状 + 操作者透传 ==========
 
     @Test
-    @DisplayName("非超管且拥有 agent-config:read → 配置读面 200，13 件字段名与顺序逐字段对齐 provider，生效值/覆盖标记/默认预览/工具开关/最近写者镜像")
+    @DisplayName("非超管且拥有 agent-config:read → 配置读面 200，23 件字段名与顺序逐字段对齐 provider，生效值/覆盖标记/默认预览/工具开关/安全审核/生成上限/最近写者镜像")
     void given_nonSuperAdminWithAgentConfigRead_when_getConfig_then_200ConfigShapeMirrorsProvider() throws Exception {
         String token = login(usernameWithReadPermission);
         ResponseEntity<String> response = getWithToken(AGENT_CONFIG_ENDPOINT, token);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode data = objectMapper.readTree(response.getBody()).path("data");
-        // 北向响应字段名与顺序＝provider swagger 的 BackofficeAgentConfigResponse 13 件精确
+        // 北向响应字段名与顺序＝provider swagger 的 BackofficeAgentConfigResponse 23 件精确
         // 相等——多一件少一件换序都红：模型路由/验证/生成形态/决策提示四族已删不得回潮，
         // 旧名 modelId 一族不得残留
         assertThat(data.fieldNames()).toIterable().containsExactly(
@@ -4742,6 +4765,11 @@ class AiplatformRbacEnforcementIntegrationTest {
                 "systemPromptOverridden", "modelConfigKeyOverridden",
                 "defaultSystemPrompt", "defaultModelConfigKey",
                 "webSearchEnabled", "fetchUrlEnabled",
+                "safetyCheckEnabled",
+                "roundsLimit", "durationLimitMinutes", "promptTokensLimit",
+                "roundsLimitOverridden", "durationLimitMinutesOverridden",
+                "promptTokensLimitOverridden",
+                "defaultRoundsLimit", "defaultDurationLimitMinutes", "defaultPromptTokensLimit",
                 "operatorId", "operatorName", "updatedAt");
         // 键两肢（稳定键 + 展示名 provider 自带 *Name）
         assertThat(data.path("agentKey").asText()).isEqualTo(AGENT_KEY);
@@ -4755,9 +4783,24 @@ class AiplatformRbacEnforcementIntegrationTest {
         // 枚举默认预览（清空覆盖即落此值——恢复默认前可先看落点）
         assertThat(data.path("defaultSystemPrompt").asText()).contains("枚举默认全文");
         assertThat(data.path("defaultModelConfigKey").asText()).isEqualTo("flash");
-        // 增强工具开关存储态（一开一关代表面）
+        // 增强工具开关存储态（一开一关代表面）＋内容安全审核开关（#714 关代表面）
         assertThat(data.path("webSearchEnabled").asBoolean()).isTrue();
         assertThat(data.path("fetchUrlEnabled").asBoolean()).isFalse();
+        assertThat(data.path("safetyCheckEnabled").asBoolean()).isFalse();
+        // 生成上限三件（#669）：生效值＋覆盖标记 true×3＋代码缺省预览；int64 出 JSON number
+        // （不套 Long→ToStringSerializer 字符串口径）
+        assertThat(data.path("roundsLimit").isNumber()).isTrue();
+        assertThat(data.path("roundsLimit").asInt()).isEqualTo(300);
+        assertThat(data.path("durationLimitMinutes").asInt()).isEqualTo(240);
+        assertThat(data.path("promptTokensLimit").isNumber()).isTrue();
+        assertThat(data.path("promptTokensLimit").asLong()).isEqualTo(400000000L);
+        assertThat(data.path("roundsLimitOverridden").asBoolean()).isTrue();
+        assertThat(data.path("durationLimitMinutesOverridden").asBoolean()).isTrue();
+        assertThat(data.path("promptTokensLimitOverridden").asBoolean()).isTrue();
+        assertThat(data.path("defaultRoundsLimit").asInt()).isEqualTo(0);
+        assertThat(data.path("defaultDurationLimitMinutes").asInt()).isEqualTo(180);
+        assertThat(data.path("defaultPromptTokensLimit").isNumber()).isTrue();
+        assertThat(data.path("defaultPromptTokensLimit").asLong()).isEqualTo(500000000L);
         // 最近写者两肢＋写入时刻
         assertThat(data.path("operatorId").asText()).isEqualTo("700200");
         assertThat(data.path("operatorName").asText()).isEqualTo("运营·技能管理员");
@@ -4765,7 +4808,7 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("非超管且拥有 agent-config:read → 留痕读面 200，裸 List 时间倒序 + 每痕 12 件字段名与顺序对齐 provider（null 两侧）")
+    @DisplayName("非超管且拥有 agent-config:read → 留痕读面 200，裸 List 时间倒序 + 每痕 20 件字段名与顺序对齐 provider（null 两侧）")
     void given_nonSuperAdminWithAgentConfigRead_when_traces_then_200TraceListMirrorsProvider() throws Exception {
         String token = login(usernameWithReadPermission);
         ResponseEntity<String> response = getWithToken(AGENT_CONFIG_TRACES_ENDPOINT, token);
@@ -4776,41 +4819,61 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(data.isArray()).isTrue();
         assertThat(data.size()).isEqualTo(2);
 
-        // 每痕字段名与顺序＝provider swagger 的 BackofficeAgentConfigTraceResponse 12 件精确
+        // 每痕字段名与顺序＝provider swagger 的 BackofficeAgentConfigTraceResponse 20 件精确
         // 相等——模型路由/验证/生成形态/决策提示四族的留痕面已删不得回潮
         assertThat(data.get(0).fieldNames()).toIterable().containsExactly(
                 "id", "oldSystemPrompt", "oldModelConfigKey", "oldWebSearchEnabled", "oldFetchUrlEnabled",
+                "oldSafetyCheckEnabled", "oldRoundsLimit", "oldDurationLimitMinutes", "oldPromptTokensLimit",
                 "newSystemPrompt", "newModelConfigKey", "newWebSearchEnabled", "newFetchUrlEnabled",
+                "newSafetyCheckEnabled", "newRoundsLimit", "newDurationLimitMinutes", "newPromptTokensLimit",
                 "operatorId", "operatorName", "operatedAt");
 
-        // 首条最近（清空覆盖变更）：new prompt/配置 null＝本次清空回落枚举默认（如实出 JSON
-        // null——全局 Jackson 含 null）；old 快照＝回滚写回依据
+        // 首条最近（清空覆盖变更）：new prompt/配置/上限三件 null＝本次清空回落枚举默认或代码
+        // 缺省（如实出 JSON null——全局 Jackson 含 null）；old 快照＝回滚写回依据
         JsonNode latest = data.get(0);
         assertThat(latest.path("id").asText()).isEqualTo("3900000002222222");
         assertThat(latest.path("oldSystemPrompt").asText()).isEqualTo("首次覆盖 prompt 全文");
         assertThat(latest.path("oldModelConfigKey").asText()).isEqualTo("pro");
         assertThat(latest.path("oldWebSearchEnabled").asBoolean()).isTrue();
         assertThat(latest.path("oldFetchUrlEnabled").asBoolean()).isFalse();
+        assertThat(latest.path("oldSafetyCheckEnabled").asBoolean()).isFalse();
+        assertThat(latest.path("oldRoundsLimit").asInt()).isEqualTo(300);
+        assertThat(latest.path("oldDurationLimitMinutes").asInt()).isEqualTo(240);
+        assertThat(latest.path("oldPromptTokensLimit").isNumber()).isTrue();
+        assertThat(latest.path("oldPromptTokensLimit").asLong()).isEqualTo(400000000L);
         assertThat(latest.path("newSystemPrompt").isNull()).isTrue();
         assertThat(latest.path("newModelConfigKey").isNull()).isTrue();
         assertThat(latest.path("newWebSearchEnabled").asBoolean()).isTrue();
         assertThat(latest.path("newFetchUrlEnabled").asBoolean()).isTrue();
+        assertThat(latest.path("newSafetyCheckEnabled").asBoolean()).isTrue();
+        assertThat(latest.path("newRoundsLimit").isNull()).isTrue();
+        assertThat(latest.path("newDurationLimitMinutes").isNull()).isTrue();
+        assertThat(latest.path("newPromptTokensLimit").isNull()).isTrue();
         assertThat(latest.path("operatorId").asText()).isEqualTo(String.valueOf(agentConfigUpdateUserId));
         assertThat(latest.path("operatedAt").asText()).isEqualTo("2026-09-22T14:30:00");
 
-        // 次条更早（首次配置）：old prompt/配置 null＝此前即缺省回落（回滚即把 null 写回）
-        // ——留痕链衔接：次条 new 四件＝首条 old 四件（append-only 时间线诚实可查）
+        // 次条更早（首次配置）：old prompt/配置/上限三件 null＝此前即缺省回落（回滚即把 null
+        // 写回）——留痕链衔接：次条 new＝首条 old（append-only 时间线诚实可查）
         JsonNode earlier = data.get(1);
         assertThat(earlier.path("oldSystemPrompt").isNull()).isTrue();
         assertThat(earlier.path("oldModelConfigKey").isNull()).isTrue();
+        assertThat(earlier.path("oldSafetyCheckEnabled").asBoolean()).isTrue();
+        assertThat(earlier.path("oldRoundsLimit").isNull()).isTrue();
+        assertThat(earlier.path("oldDurationLimitMinutes").isNull()).isTrue();
+        assertThat(earlier.path("oldPromptTokensLimit").isNull()).isTrue();
         assertThat(earlier.path("newSystemPrompt").asText()).isEqualTo("首次覆盖 prompt 全文");
         assertThat(earlier.path("newModelConfigKey").asText()).isEqualTo("pro");
         assertThat(earlier.path("newWebSearchEnabled").asBoolean()).isTrue();
         assertThat(earlier.path("newFetchUrlEnabled").asBoolean()).isFalse();
+        assertThat(earlier.path("newSafetyCheckEnabled").asBoolean()).isFalse();
+        assertThat(earlier.path("newRoundsLimit").asInt()).isEqualTo(300);
+        assertThat(earlier.path("newDurationLimitMinutes").asInt()).isEqualTo(240);
+        assertThat(earlier.path("newPromptTokensLimit").isNumber()).isTrue();
+        assertThat(earlier.path("newPromptTokensLimit").asLong()).isEqualTo(400000000L);
     }
 
     @Test
-    @DisplayName("非超管且拥有 agent-config:update → 全量写 200，回执与 GET 同形且 RequestContext 透传登录 operator")
+    @DisplayName("非超管且拥有 agent-config:update → 全量写 200，回执与 GET 同形且 RequestContext 透传登录 operator，新字段原样抵达出站 wire")
     void given_nonSuperAdminWithAgentConfigUpdate_when_update_then_200ReceiptSameShapeAsGet_andRequestContextCarriesOperator()
             throws Exception {
         String token = login(usernameWithAgentConfigUpdate);
@@ -4826,6 +4889,11 @@ class AiplatformRbacEnforcementIntegrationTest {
                 "systemPromptOverridden", "modelConfigKeyOverridden",
                 "defaultSystemPrompt", "defaultModelConfigKey",
                 "webSearchEnabled", "fetchUrlEnabled",
+                "safetyCheckEnabled",
+                "roundsLimit", "durationLimitMinutes", "promptTokensLimit",
+                "roundsLimitOverridden", "durationLimitMinutesOverridden",
+                "promptTokensLimitOverridden",
+                "defaultRoundsLimit", "defaultDurationLimitMinutes", "defaultPromptTokensLimit",
                 "operatorId", "operatorName", "updatedAt");
         assertThat(data.path("agentKey").asText()).isEqualTo(AGENT_KEY);
         assertThat(data.path("systemPromptOverridden").asBoolean()).isTrue();
@@ -4833,14 +4901,41 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(data.path("modelConfigKeyOverridden").asBoolean()).isTrue();
         assertThat(data.path("defaultModelConfigKey").asText()).isEqualTo("flash");
         assertThat(data.path("fetchUrlEnabled").asBoolean()).isFalse();
+        assertThat(data.path("safetyCheckEnabled").asBoolean()).isFalse();
+        assertThat(data.path("roundsLimit").asInt()).isEqualTo(300);
+        assertThat(data.path("durationLimitMinutes").asInt()).isEqualTo(240);
+        assertThat(data.path("promptTokensLimit").asLong()).isEqualTo(400000000L);
+        assertThat(data.path("roundsLimitOverridden").asBoolean()).isTrue();
+        assertThat(data.path("promptTokensLimitOverridden").asBoolean()).isTrue();
         assertThat(data.path("operatorId").asText()).isEqualTo(String.valueOf(agentConfigUpdateUserId));
         assertThat(data.path("operatorName").asText()).isEqualTo(agentConfigUpdateUserNickname);
+
+        // 全量写透传：北向 8 字段 → 出站 wire 8 字段逐字段一致（新字段值原样抵达、不当缺省丢弃）
+        assertThat(capturedAgentConfigUpdate.get()).isEqualTo(new AiplatformAgentConfigUpdateWireRequest(
+                "你是英语学习助手的主智能体：先判意图，再编排执行体。", "pro", true, false, false,
+                new BigDecimal("300"), new BigDecimal("240"), new BigDecimal("400000000")));
 
         // 操作者身份不经 body——经 RequestContext 抵达出站调用点（OpenApiClient 据此带
         // X-User-Id/X-User-Name 出站头，provider 配置变更必留痕、缺头必拦 PRJ_034
         // ——issue #84 断言必带）：== 登录智能体配置运营的 id/昵称
         assertThat(capturedOperatorId.get()).isEqualTo(agentConfigUpdateUserId);
         assertThat(capturedOperatorName.get()).isEqualTo(agentConfigUpdateUserNickname);
+    }
+
+    @Test
+    @DisplayName("全量写缺省新字段 → 出站 wire 新字段为 null（原样透传、BFF 不用 current 值回填）")
+    void given_updateBodyWithoutNewFields_when_update_then_wireCarriesNullNotCurrentBackfill() throws Exception {
+        String token = login(usernameWithAgentConfigUpdate);
+
+        ResponseEntity<String> response = putWithToken(
+                AGENT_CONFIG_ENDPOINT, AGENT_CONFIG_UPDATE_MINIMAL_BODY, token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        // 当前读面有覆盖值（agentConfigWire：safetyCheck false、上限 300/240/4 亿）——但请求体
+        // 未带新字段，出站 wire 必须是 null（provider 会回落缺省：开关 true、上限代码缺省），
+        // 钉死 BFF 不做服务端回填（PUT 全量语义：缺省值会改写状态，调用方需先读后写）
+        assertThat(capturedAgentConfigUpdate.get()).isEqualTo(new AiplatformAgentConfigUpdateWireRequest(
+                "新 prompt", null, null, null, null, null, null, null));
     }
 
     @Test
@@ -4921,6 +5016,34 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(root.path("data").isNull()).isTrue();
     }
 
+    @Test
+    @DisplayName("全量写下游 PRJ_093（生成上限小数——平台整性校验）→ 北向 HTTP 400 + 信封 code=4093 + message 原文（不映射）")
+    void given_prj093FromDownstream_when_update_then_errorEnvelopePassedThrough() throws Exception {
+        when(aiplatformClient.updateAgentConfig(eq(AGENT_KEY), any(AiplatformAgentConfigUpdateWireRequest.class)))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
+                        "{\"code\":4093,\"message\":\"生成上限写法不对：轮数上限收到 1.5——必须是整数（不限写 0、清空不传）\","
+                                + "\"data\":null}")));
+
+        String token = login(usernameWithAgentConfigUpdate);
+        ResponseEntity<String> response = putWithToken(AGENT_CONFIG_ENDPOINT,
+                "{\"systemPrompt\":null,\"modelConfigKey\":null,\"webSearchEnabled\":null,"
+                        + "\"fetchUrlEnabled\":null,\"safetyCheckEnabled\":null,\"roundsLimit\":1.5,"
+                        + "\"durationLimitMinutes\":null,\"promptTokensLimit\":null}", token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        JsonNode root = objectMapper.readTree(response.getBody());
+        // 小数经 BigDecimal 原样出站到 provider，由平台拒并返回 400 + 数字业务码 4093
+        // （PRJ_093＝域码 4×1000＋93）——admin 不预校验不映射
+        ArgumentCaptor<AiplatformAgentConfigUpdateWireRequest> captor =
+                ArgumentCaptor.forClass(AiplatformAgentConfigUpdateWireRequest.class);
+        verify(aiplatformClient).updateAgentConfig(eq(AGENT_KEY), captor.capture());
+        assertThat(captor.getValue().roundsLimit()).isEqualByComparingTo("1.5");
+        assertThat(root.path("code").asInt()).isEqualTo(4093);
+        assertThat(root.path("message").asText())
+                .isEqualTo("生成上限写法不对：轮数上限收到 1.5——必须是整数（不限写 0、清空不传）");
+        assertThat(root.path("data").isNull()).isTrue();
+    }
+
     // ========== 边缘调用点配置（edge 三端点复用 agent-config 两码——读面/留痕读面 read、写面 update，零新码）· 权限三态 + 回执形状 + 操作者透传 ==========
 
     @Test
@@ -4969,6 +5092,15 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(latest.path("newSystemPrompt").isNull()).isTrue();
         assertThat(latest.path("oldWebSearchEnabled").asBoolean()).isTrue();
         assertThat(latest.path("newFetchUrlEnabled").asBoolean()).isTrue();
+        // #714／#669 新增留痕件在边缘行恒缺省态：安全审核 true、生成上限三件 null
+        assertThat(latest.path("oldSafetyCheckEnabled").asBoolean()).isTrue();
+        assertThat(latest.path("newSafetyCheckEnabled").asBoolean()).isTrue();
+        assertThat(latest.path("oldRoundsLimit").isNull()).isTrue();
+        assertThat(latest.path("newRoundsLimit").isNull()).isTrue();
+        assertThat(latest.path("oldDurationLimitMinutes").isNull()).isTrue();
+        assertThat(latest.path("newDurationLimitMinutes").isNull()).isTrue();
+        assertThat(latest.path("oldPromptTokensLimit").isNull()).isTrue();
+        assertThat(latest.path("newPromptTokensLimit").isNull()).isTrue();
         assertThat(latest.path("operatorId").asText()).isEqualTo("700210");
 
         // 次条更早（首次配置）：old 配置 null＝此前即代码缺省 flash——留痕链衔接（次条
