@@ -2688,6 +2688,152 @@ class AiplatformSpringDocContractIntegrationTest {
     }
 
     @Test
+    @DisplayName("swagger 契约：能力配置新域六端点 @Operation 描述镜像 provider（#152，capabilityKey/candidates/{priority} 寻址/追加插位/改序启停换指向/回执＝整队列/允许删空 + PRJ_034/071/095~099 数字码在场 + schema 字段名声明序与类型逐字对齐；三读端点复用 capability-config:read）")
+    void given_capabilityConfigEndpoints_when_readOperations_then_descriptionsMirrorProvider() throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+        String base = "/api/admin/aiplatform/capability-configs";
+
+        // 路径形：清单 GET、候选队列 GET/POST、候选改/删 PUT/DELETE、留痕 GET——逐字镜像 provider 路由
+        assertThat(paths.path(base).fieldNames()).toIterable().containsExactly("get");
+        assertThat(paths.path(base + "/{capabilityKey}/candidates").fieldNames()).toIterable()
+                .containsExactlyInAnyOrder("get", "post");
+        assertThat(paths.path(base + "/{capabilityKey}/candidates/{priority}").fieldNames()).toIterable()
+                .containsExactlyInAnyOrder("put", "delete");
+        assertThat(paths.path(base + "/{capabilityKey}/traces").fieldNames()).toIterable().containsExactly("get");
+
+        // 清单：全平台共用候选队列＋固定能力键＋含停用行＋apiKey 掩码忠实透传＋复用 read
+        JsonNode list = paths.path(base).path("get");
+        assertThat(list.isMissingNode()).as("api-docs 应含能力配置清单端点").isFalse();
+        assertThat(list.path("summary").asText(""))
+                .contains("能力配置清单").contains("透传 aiplatform");
+        assertThat(list.path("description").asText(""))
+                .contains("web_search").contains("web_fetch")
+                .contains("含停用行")
+                .contains("掩码")
+                .contains("不二次处理不尝试解掩")
+                .contains("capability-config:read");
+
+        // 候选队列读面：路径参数 capabilityKey 字符串＋PRJ_095＋含停用行＋复用 read
+        JsonNode candidates = paths.path(base + "/{capabilityKey}/candidates").path("get");
+        assertThat(candidates.isMissingNode()).as("api-docs 应含候选队列读面端点").isFalse();
+        assertThat(candidates.path("summary").asText(""))
+                .contains("候选队列读面").contains("priority 升序＝队列序");
+        assertThat(candidates.path("description").asText(""))
+                .contains("含停用行")
+                .contains("PRJ_095").contains("4095")
+                .contains("web_search").contains("web_fetch")
+                .contains("capability-config:read");
+        assertThat(pathParameter(candidates, "capabilityKey").path("type").asText())
+                .isEqualTo("string");
+
+        // 候选增：缺省＝追加队尾/插位顺移/账号须已有行/必填/重复/越界/回执＝整队列/操作者留痕
+        JsonNode add = paths.path(base + "/{capabilityKey}/candidates").path("post");
+        assertThat(add.isMissingNode()).as("api-docs 应含候选增端点").isFalse();
+        assertThat(add.path("summary").asText(""))
+                .contains("候选增").contains("追加/插位");
+        assertThat(add.path("description").asText(""))
+                .contains("缺省＝追加队尾")
+                .contains("插位")
+                .contains("既有候选顺移")
+                .contains("PRJ_096").contains("4096")
+                .contains("PRJ_071").contains("4071")
+                .contains("PRJ_095").contains("4095")
+                .contains("PRJ_098").contains("4098")
+                .contains("PRJ_099").contains("4099")
+                .contains("enabled 缺省 true")
+                .contains("回执＝整队列")
+                .contains("下一次调用即生效")
+                .contains("PRJ_034").contains("4034");
+
+        // 候选改：寻址＝队列序/三肢缺省保持现值/移动目标队列序/幂等/回执＝整队列/PUT 动词
+        JsonNode update = paths.path(base + "/{capabilityKey}/candidates/{priority}").path("put");
+        assertThat(update.isMissingNode()).as("api-docs 应含候选改端点").isFalse();
+        assertThat(update.path("summary").asText(""))
+                .contains("候选改").contains("寻址＝队列序");
+        assertThat(update.path("description").asText(""))
+                .contains("PRJ_097").contains("4097")
+                .contains("缺省＝保持现值")
+                .contains("移动目标队列序")
+                .contains("PRJ_071").contains("4071")
+                .contains("PRJ_098").contains("4098")
+                .contains("PRJ_099").contains("4099")
+                .contains("PRJ_095").contains("4095")
+                .contains("同值幂等零写入零留痕")
+                .contains("回执＝整队列")
+                .contains("缺省肢在 wire 请求体上保真")
+                .contains("PRJ_034").contains("4034")
+                .contains("PUT");
+        assertThat(pathParameter(update, "capabilityKey").path("type").asText()).isEqualTo("string");
+        assertThat(pathParameter(update, "priority").path("type").asText()).isEqualTo("integer");
+        assertThat(pathParameter(update, "priority").path("format").asText()).isEqualTo("int32");
+
+        // 候选删：顺移补位/允许删空/PRJ_095/097/034/回执＝整队列/DELETE 动词
+        JsonNode delete = paths.path(base + "/{capabilityKey}/candidates/{priority}").path("delete");
+        assertThat(delete.isMissingNode()).as("api-docs 应含候选删端点").isFalse();
+        assertThat(delete.path("summary").asText(""))
+                .contains("候选删").contains("顺移补位");
+        assertThat(delete.path("description").asText(""))
+                .contains("PRJ_097").contains("4097")
+                .contains("顺移补位")
+                .contains("允许删空")
+                .contains("PRJ_095").contains("4095")
+                .contains("回执＝整队列")
+                .contains("PRJ_034").contains("4034")
+                .contains("DELETE");
+
+        // 留痕：最近先＋身份轴前后快照/新增 old null/删除 new null/append-only/PRJ_095/复用 read
+        JsonNode traces = paths.path(base + "/{capabilityKey}/traces").path("get");
+        assertThat(traces.isMissingNode()).as("api-docs 应含能力候选留痕端点").isFalse();
+        assertThat(traces.path("summary").asText(""))
+                .contains("候选编排留痕读面").contains("倒序最近先");
+        assertThat(traces.path("description").asText(""))
+                .contains("最近先")
+                .contains("身份轴前后快照")
+                .contains("新增痕 old 全 null")
+                .contains("删除痕 new 全 null")
+                .contains("append-only 跨行存活")
+                .contains("PRJ_095").contains("4095")
+                .contains("capability-config:read");
+
+        // schema 字段名/声明序/类型逐字对齐 provider swagger
+        assertPropertyOrder("AiplatformCapabilityConfigResponse", "capabilityKey", "displayName", "candidates");
+        assertPropertyOrder("AiplatformCapabilityCandidateResponse",
+                "priority", "providerKey", "vendor", "baseUrl", "apiKeyMasked", "enabled",
+                "operatorId", "operatorName", "updatedAt");
+        assertPropertyType("AiplatformCapabilityCandidateResponse", "priority", "integer", "int32");
+        assertPropertyType("AiplatformCapabilityCandidateResponse", "enabled", "boolean", "");
+        assertPropertyType("AiplatformCapabilityCandidateResponse", "updatedAt", "string", "date-time");
+        assertPropertyOrder("AiplatformCapabilityCandidateTraceResponse",
+                "id", "oldPriority", "oldProviderKey", "oldEnabled",
+                "newPriority", "newProviderKey", "newEnabled",
+                "operatorId", "operatorName", "operatedAt");
+        assertPropertyType("AiplatformCapabilityCandidateTraceResponse", "id", "string", "");
+        assertPropertyType("AiplatformCapabilityCandidateTraceResponse", "oldPriority", "integer", "int32");
+        assertPropertyType("AiplatformCapabilityCandidateTraceResponse", "oldEnabled", "boolean", "");
+        assertPropertyType("AiplatformCapabilityCandidateTraceResponse", "operatedAt", "string", "date-time");
+        assertPropertyOrder("AiplatformCapabilityCandidateCreateCommand", "providerKey", "priority", "enabled");
+        assertPropertyType("AiplatformCapabilityCandidateCreateCommand", "priority", "integer", "int32");
+        assertPropertyType("AiplatformCapabilityCandidateCreateCommand", "enabled", "boolean", "");
+        assertPropertyOrder("AiplatformCapabilityCandidateUpdateCommand", "providerKey", "enabled", "priority");
+        assertPropertyType("AiplatformCapabilityCandidateUpdateCommand", "enabled", "boolean", "");
+        assertPropertyType("AiplatformCapabilityCandidateUpdateCommand", "priority", "integer", "int32");
+
+        // 命令体 schema 自描述：缺省语义＋错误码在场
+        assertThat(property("AiplatformCapabilityCandidateCreateCommand", "providerKey")
+                .path("description").asText(""))
+                .contains("PRJ_096").contains("PRJ_071").contains("PRJ_099");
+        assertThat(property("AiplatformCapabilityCandidateCreateCommand", "priority")
+                .path("description").asText(""))
+                .contains("缺省＝追加队尾").contains("PRJ_098");
+        assertThat(property("AiplatformCapabilityCandidateUpdateCommand", "providerKey")
+                .path("description").asText(""))
+                .contains("缺省＝保持现值").contains("PRJ_071").contains("PRJ_099");
+        assertThat(property("AiplatformCapabilityCandidateUpdateCommand", "priority")
+                .path("description").asText(""))
+                .contains("缺省＝原地不动").contains("PRJ_098");
+    }
+
+    @Test
     @DisplayName("swagger 契约：「资源面」两端点 @Operation 描述镜像 provider（#128，null＝缺测≠0＝真零/在册≠无主/ADR-0045 准绳/逐项处置三因/WSP_002 数字码在场）")
     void given_resourceEndpoints_when_readOperations_then_descriptionsMirrorProvider() throws Exception {
         JsonNode paths = apiDocs().path("paths");

@@ -36,6 +36,11 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfig
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateUpdateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCapabilityCandidateCreateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCapabilityCandidateTraceWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCapabilityCandidateUpdateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCapabilityCandidateWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCapabilityConfigWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCreateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigUpdateWireRequest;
@@ -425,6 +430,19 @@ public class AiplatformClient {
             new TypeReference<>() {};
 
     private static final TypeReference<ApiResponse<List<AiplatformModelConfigCandidateTraceWireResponse>>> MODEL_CONFIG_CANDIDATE_TRACE_LIST_TYPEREF =
+            new TypeReference<>() {};
+
+    // 能力配置域（#708，issue #152——父 spec #149 阶段 3，独立接口类能力候选队列
+    // /capability-configs）：清单＝ApiResponse<List<BackofficeCapabilityConfigResponse>>；
+    // 候选队列与增/改/删三写口回执同形＝ApiResponse<List<BackofficeCapabilityCandidateResponse>>
+    // （整队列——允许删空）；留痕 data 为裸 List（append-only 时间倒序，最近先，不造分页）
+    private static final TypeReference<ApiResponse<List<AiplatformCapabilityConfigWireResponse>>> CAPABILITY_CONFIG_LIST_TYPEREF =
+            new TypeReference<>() {};
+
+    private static final TypeReference<ApiResponse<List<AiplatformCapabilityCandidateWireResponse>>> CAPABILITY_CANDIDATE_LIST_TYPEREF =
+            new TypeReference<>() {};
+
+    private static final TypeReference<ApiResponse<List<AiplatformCapabilityCandidateTraceWireResponse>>> CAPABILITY_CANDIDATE_TRACE_LIST_TYPEREF =
             new TypeReference<>() {};
 
     // 账户运营域（#535，issue #144——父 spec #137 阶段 7）：赠送/手动充值录入/余额调整/扣减源调整
@@ -3593,6 +3611,174 @@ public class AiplatformClient {
         try {
             ApiResponse<List<AiplatformModelConfigCandidateWireResponse>> resp =
                     openApiClient.delete(url, MODEL_CONFIG_CANDIDATE_LIST_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    // ---------- 能力配置域（issue #152，父 spec #149 阶段 3——provider aiplatform #708，独立接口类能力候选队列）----------
+
+    /**
+     * 能力配置清单读面（透传 aiplatform，能力配置域读口）——每项独立接口类能力一份全平台共用
+     * 的候选队列（priority 升序＝队列序，首位即首选，含停用行；固定能力键 web_search／web_fetch），
+     * 账号 apiKey 一律掩码回显（null＝未配置）。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/capability-configs}（#708）：返回
+     * {@code ApiResponse<List<BackofficeCapabilityConfigResponse>>}——data 为裸 List（能力项有界，
+     * List 直出不造分页）。</p>
+     *
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（不做映射）
+     */
+    public List<AiplatformCapabilityConfigWireResponse> listCapabilityConfigs() {
+        String url = baseUrl + "/api/backoffice/capability-configs";
+        log.debug("AiplatformClient.listCapabilityConfigs: {}", url);
+        try {
+            ApiResponse<List<AiplatformCapabilityConfigWireResponse>> resp =
+                    openApiClient.get(url, CAPABILITY_CONFIG_LIST_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 候选队列读面（透传 aiplatform，能力配置域读口）——该能力全部候选行按队列序（priority
+     * 升序，含停用行）：队列序/账号键/归一供应商/baseUrl/掩码 apiKey/行级启停＋最近写者。
+     * {@code capabilityKey} 为字符串路径参数原样出站，admin 透传不解析不预校验；能力不存在或
+     * 非独立接口类能力 404 PRJ_095（数字业务码 4095）原样透传。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/capability-configs/{capabilityKey}/candidates}
+     * （#708）：返回 {@code ApiResponse<List<BackofficeCapabilityCandidateResponse>>}——data 为裸
+     * List（整队列）。</p>
+     *
+     * @param capabilityKey 能力键（admin 不预检）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_095 等，不做映射）
+     */
+    public List<AiplatformCapabilityCandidateWireResponse> listCapabilityCandidates(String capabilityKey) {
+        String url = baseUrl + "/api/backoffice/capability-configs/" + encode(capabilityKey) + "/candidates";
+        log.debug("AiplatformClient.listCapabilityCandidates: {}", url);
+        try {
+            ApiResponse<List<AiplatformCapabilityCandidateWireResponse>> resp =
+                    openApiClient.get(url, CAPABILITY_CANDIDATE_LIST_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 候选编排留痕读面（透传 aiplatform，能力配置域读口）——该能力候选全部编排留痕按时间倒序
+     * （最近先）。身份轴前后快照：新增痕 old 全 null、删除痕 new 全 null、移动/启停/换指向两侧
+     * 前后可见；append-only 跨行存活。能力不存在 404 PRJ_095 原样透传。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/capability-configs/{capabilityKey}/traces}
+     * （#708）：返回 {@code ApiResponse<List<BackofficeCapabilityCandidateTraceResponse>>}——data
+     * 为裸 List（append-only 时间倒序，有界——不造分页）。</p>
+     *
+     * @param capabilityKey 能力键（admin 不预检）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_095 等，不做映射）
+     */
+    public List<AiplatformCapabilityCandidateTraceWireResponse> listCapabilityCandidateTraces(String capabilityKey) {
+        String url = baseUrl + "/api/backoffice/capability-configs/" + encode(capabilityKey) + "/traces";
+        log.debug("AiplatformClient.listCapabilityCandidateTraces: {}", url);
+        try {
+            ApiResponse<List<AiplatformCapabilityCandidateTraceWireResponse>> resp =
+                    openApiClient.get(url, CAPABILITY_CANDIDATE_TRACE_LIST_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 候选增（透传 aiplatform，能力配置域写口）——新候选入队：providerKey 必填（400 PRJ_096）、
+     * 账号须已有行（400 PRJ_071）、账号行队列内唯一（409 PRJ_099）；priority 缺省＝追加队尾、
+     * 显式 1..队尾+1＝插位（既有候选顺移，越界 400 PRJ_098）；enabled 缺省 true。能力不存在
+     * 404 PRJ_095。<strong>回执＝整队列</strong>（编排结果一次可见）。变更下一次调用即生效。
+     *
+     * <p>对接 aiplatform {@code POST /api/backoffice/capability-configs/{capabilityKey}/candidates}
+     * （#708）：请求体 {@code {providerKey, priority, enabled}} 逐字镜像
+     * {@code CapabilityCandidateCreateCommand}（priority Integer/enabled Boolean 装箱——null 出站
+     * 在场＝provider 缺省追加队尾/启用），返回
+     * {@code ApiResponse<List<BackofficeCapabilityCandidateResponse>>}（整队列）。操作者身份经框架
+     * {@code OpenApiClient} 自动带 {@code X-User-Id/X-User-Name} 头（入队即留痕，缺头 400
+     * PRJ_034＝4034）——均原样透传。</p>
+     *
+     * @param capabilityKey 能力键（admin 不预检）
+     * @param command       创建命令体（由应用层从北向命令映射而来，字段合法性归 provider 写用例）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_095、400 PRJ_034/071/096/098、409 PRJ_099 等，不做映射）
+     */
+    public List<AiplatformCapabilityCandidateWireResponse> addCapabilityCandidate(
+            String capabilityKey, AiplatformCapabilityCandidateCreateWireRequest command) {
+        String url = baseUrl + "/api/backoffice/capability-configs/" + encode(capabilityKey) + "/candidates";
+        log.debug("AiplatformClient.addCapabilityCandidate: {}", url);
+        try {
+            ApiResponse<List<AiplatformCapabilityCandidateWireResponse>> resp =
+                    openApiClient.post(url, command, CAPABILITY_CANDIDATE_LIST_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 候选改（透传 aiplatform，能力配置域写口）——寻址＝队列序（无行 404 PRJ_097）：
+     * providerKey/enabled/priority 各自缺省＝保持现值；priority＝移动目标队列序（区间顺移补位，
+     * 越界 400 PRJ_098）；换指向撞既有账号 409 PRJ_099、账号不存在 400 PRJ_071；同值幂等零写入
+     * 零留痕。<strong>缺省肢语义在 wire 请求体上保真</strong>（null 在场＝保持现值）。能力不存在
+     * 404 PRJ_095。<strong>回执＝整队列</strong>。
+     *
+     * <p>对接 aiplatform {@code PUT /api/backoffice/capability-configs/{capabilityKey}/candidates/{priority}}
+     * （#708）：请求体 {@code {providerKey, enabled, priority}} 逐字镜像
+     * {@code CapabilityCandidateUpdateCommand}（字段序 priority 在 enabled 之后——逐字镜像不归一），
+     * HTTP <strong>PUT</strong> 动词——经框架 {@link OpenApiClient#put}，返回
+     * {@code ApiResponse<List<BackofficeCapabilityCandidateResponse>>}（整队列）。{@code priority}
+     * 队列序 int 路径参数直接拼入 URL。操作者身份经框架自动带 {@code X-User-Id/X-User-Name} 头
+     * （改必留痕，缺头 400 PRJ_034＝4034）。</p>
+     *
+     * @param capabilityKey 能力键（admin 不预检）
+     * @param priority      队列序寻址（admin 不预检——无行由 provider 判 404 PRJ_097）
+     * @param command       更新命令体（缺省肢保真直通，合法性归 provider 写用例）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_095/097、400 PRJ_034/071/098、409 PRJ_099 等，不做映射）
+     */
+    public List<AiplatformCapabilityCandidateWireResponse> updateCapabilityCandidate(
+            String capabilityKey, int priority, AiplatformCapabilityCandidateUpdateWireRequest command) {
+        String url = baseUrl + "/api/backoffice/capability-configs/" + encode(capabilityKey)
+                + "/candidates/" + priority;
+        log.debug("AiplatformClient.updateCapabilityCandidate: {}", url);
+        try {
+            ApiResponse<List<AiplatformCapabilityCandidateWireResponse>> resp =
+                    openApiClient.put(url, command, CAPABILITY_CANDIDATE_LIST_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 候选删（透传 aiplatform，能力配置域写口）——删该队列序的候选（无行 404 PRJ_097）：后续
+     * 候选顺移补位；能力队列允许删空。删成留痕 new 全 null。能力不存在 404 PRJ_095。
+     * <strong>回执＝整队列</strong>。
+     *
+     * <p>对接 aiplatform {@code DELETE /api/backoffice/capability-configs/{capabilityKey}/candidates/{priority}}
+     * （#708）：无请求体，返回 {@code ApiResponse<List<BackofficeCapabilityCandidateResponse>>}
+     * （整队列）。HTTP <strong>DELETE</strong> 动词——经框架 {@link OpenApiClient#delete}。
+     * {@code priority} 队列序 int 路径参数直接拼入 URL。操作者身份经框架自动带
+     * {@code X-User-Id/X-User-Name} 头（删必留痕，缺头 400 PRJ_034＝4034）。</p>
+     *
+     * @param capabilityKey 能力键（admin 不预检）
+     * @param priority      队列序寻址（admin 不预检——无行由 provider 判 404 PRJ_097）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_095/097、400 PRJ_034 等，不做映射）
+     */
+    public List<AiplatformCapabilityCandidateWireResponse> deleteCapabilityCandidate(
+            String capabilityKey, int priority) {
+        String url = baseUrl + "/api/backoffice/capability-configs/" + encode(capabilityKey)
+                + "/candidates/" + priority;
+        log.debug("AiplatformClient.deleteCapabilityCandidate: {}", url);
+        try {
+            ApiResponse<List<AiplatformCapabilityCandidateWireResponse>> resp =
+                    openApiClient.delete(url, CAPABILITY_CANDIDATE_LIST_TYPEREF);
             return resp.data();
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);

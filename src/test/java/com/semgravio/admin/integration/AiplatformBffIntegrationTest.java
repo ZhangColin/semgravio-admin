@@ -38,6 +38,7 @@ import com.semgravio.admin.aiplatform.application.AiplatformMaterialAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformProviderAccountAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformModelConfigAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformModelConfigCandidateAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformCapabilityConfigAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformOrderAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformPaymentAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformProductionAppService;
@@ -61,6 +62,8 @@ import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelCon
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelConfigUpdateCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelConfigCandidateCreateCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelConfigCandidateUpdateCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformCapabilityCandidateCreateCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformCapabilityCandidateUpdateCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformPaymentNodesCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformPaymentRejectCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProductionActionCommand;
@@ -154,6 +157,11 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfig
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateUpdateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformModelConfigCandidateWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCapabilityCandidateCreateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCapabilityCandidateTraceWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCapabilityCandidateUpdateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCapabilityCandidateWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCapabilityConfigWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractActionWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractListWireRequest;
@@ -277,6 +285,9 @@ class AiplatformBffIntegrationTest {
 
     @Autowired
     private AiplatformModelConfigCandidateAppService candidateAppService;
+
+    @Autowired
+    private AiplatformCapabilityConfigAppService capabilityConfigAppService;
 
     @Autowired
     private AiplatformBillingAppService billingAppService;
@@ -1965,6 +1976,212 @@ class AiplatformBffIntegrationTest {
                     assertThat(upstream.envelopeCode()).isEqualTo(4091);
                     assertThat(upstream.getMessage())
                             .isEqualTo("候选已在队列：deepseek:deepseek-flash（同通道×同模型的重复候选无备胎价值——换实际模型名或通道）");
+                });
+    }
+
+    // ========== 能力配置（#152，父 spec #149 阶段 3——镜像 aiplatform #708）· 六端点映射 + 命令缺省保真 + 回执映射 + 错误透传 ==========
+
+    private static AiplatformCapabilityCandidateWireResponse capabilityCandidateWire(
+            int priority, String providerKey, boolean enabled, String operatorId) {
+        return new AiplatformCapabilityCandidateWireResponse(
+                priority, providerKey, providerKey, "https://api." + providerKey + ".com",
+                "****ab12", enabled, operatorId,
+                operatorId == null ? null : "运营·能力配置管理员",
+                LocalDateTime.of(2026, 12, 14, 9, 0, 0));
+    }
+
+    @Test
+    void given_capabilityConfigWires_when_listCapabilities_then_twoCapabilitiesAndCandidateQueuesMirrored() {
+        when(aiplatformClient.listCapabilityConfigs()).thenReturn(List.of(
+                new AiplatformCapabilityConfigWireResponse("web_search", "联网搜索", List.of(
+                        capabilityCandidateWire(1, "deepseek", true, null),
+                        capabilityCandidateWire(2, "bocha", false, "700220"))),
+                new AiplatformCapabilityConfigWireResponse("web_fetch", "网页抓取", List.of(
+                        capabilityCandidateWire(1, "bocha", true, "700220")))));
+
+        var capabilities = capabilityConfigAppService.listCapabilities();
+
+        // wire → 北向逐字段：capacityKey/displayName/candidates 队列逐行直通（provider 序即队列序）
+        assertThat(capabilities).hasSize(2);
+        var webSearch = capabilities.get(0);
+        assertThat(webSearch.capabilityKey()).isEqualTo("web_search");
+        assertThat(webSearch.displayName()).isEqualTo("联网搜索");
+        assertThat(webSearch.candidates()).hasSize(2);
+        var head = webSearch.candidates().get(0);
+        assertThat(head.priority()).isEqualTo(1);
+        assertThat(head.providerKey()).isEqualTo("deepseek");
+        assertThat(head.vendor()).isEqualTo("deepseek");
+        assertThat(head.baseUrl()).isEqualTo("https://api.deepseek.com");
+        assertThat(head.apiKeyMasked()).isEqualTo("****ab12");
+        assertThat(head.enabled()).isTrue();
+        assertThat(head.operatorId()).isNull();
+        assertThat(head.operatorName()).isNull();
+        assertThat(head.updatedAt()).isEqualTo(LocalDateTime.of(2026, 12, 14, 9, 0, 0));
+        var disabled = webSearch.candidates().get(1);
+        assertThat(disabled.priority()).isEqualTo(2);
+        assertThat(disabled.providerKey()).isEqualTo("bocha");
+        assertThat(disabled.enabled()).isFalse();
+        assertThat(disabled.operatorName()).isEqualTo("运营·能力配置管理员");
+        var webFetch = capabilities.get(1);
+        assertThat(webFetch.capabilityKey()).isEqualTo("web_fetch");
+        assertThat(webFetch.candidates()).hasSize(1);
+    }
+
+    @Test
+    void given_capabilityCandidatesWires_when_listCapabilityCandidates_then_queueShapeMirrored() {
+        when(aiplatformClient.listCapabilityCandidates("web_search")).thenReturn(List.of(
+                capabilityCandidateWire(1, "deepseek", true, null),
+                capabilityCandidateWire(2, "bocha", false, "700220")));
+
+        var candidates = capabilityConfigAppService.listCandidates("web_search");
+
+        assertThat(candidates).hasSize(2);
+        assertThat(candidates.get(0).priority()).isEqualTo(1);
+        assertThat(candidates.get(0).providerKey()).isEqualTo("deepseek");
+        assertThat(candidates.get(0).apiKeyMasked()).isEqualTo("****ab12");
+        assertThat(candidates.get(1).priority()).isEqualTo(2);
+        assertThat(candidates.get(1).enabled()).isFalse();
+        assertThat(candidates.get(1).vendor()).isEqualTo("bocha");
+        assertThat(candidates.get(1).baseUrl()).isEqualTo("https://api.bocha.com");
+    }
+
+    @Test
+    void given_capabilityCreateCommand_when_addCapabilityCandidate_then_wireCommandMappedAndQueueReceiptBound() {
+        when(aiplatformClient.addCapabilityCandidate(eq("web_search"),
+                any(AiplatformCapabilityCandidateCreateWireRequest.class)))
+                .thenReturn(List.of(
+                        capabilityCandidateWire(1, "deepseek", true, null),
+                        capabilityCandidateWire(2, "bocha", false, "700220")));
+
+        var receipt = capabilityConfigAppService.addCandidate("web_search",
+                new AiplatformCapabilityCandidateCreateCommand("bocha", 2, false));
+
+        ArgumentCaptor<AiplatformCapabilityCandidateCreateWireRequest> createCaptor =
+                ArgumentCaptor.forClass(AiplatformCapabilityCandidateCreateWireRequest.class);
+        verify(aiplatformClient).addCapabilityCandidate(eq("web_search"), createCaptor.capture());
+        assertThat(createCaptor.getValue()).isEqualTo(
+                new AiplatformCapabilityCandidateCreateWireRequest("bocha", 2, false));
+        assertThat(receipt).hasSize(2);
+        assertThat(receipt.get(1).priority()).isEqualTo(2);
+        assertThat(receipt.get(1).providerKey()).isEqualTo("bocha");
+        assertThat(receipt.get(1).enabled()).isFalse();
+    }
+
+    @Test
+    void given_capabilityCreateCommandWithDefaults_when_addCapabilityCandidate_then_nullLimbsCarriedToWire() {
+        when(aiplatformClient.addCapabilityCandidate(eq("web_search"),
+                any(AiplatformCapabilityCandidateCreateWireRequest.class)))
+                .thenReturn(List.of(capabilityCandidateWire(1, "deepseek", true, null)));
+
+        capabilityConfigAppService.addCandidate("web_search",
+                new AiplatformCapabilityCandidateCreateCommand("bocha", null, null));
+
+        ArgumentCaptor<AiplatformCapabilityCandidateCreateWireRequest> createCaptor =
+                ArgumentCaptor.forClass(AiplatformCapabilityCandidateCreateWireRequest.class);
+        verify(aiplatformClient).addCapabilityCandidate(eq("web_search"), createCaptor.capture());
+        assertThat(createCaptor.getValue().providerKey()).isEqualTo("bocha");
+        assertThat(createCaptor.getValue().priority()).isNull();
+        assertThat(createCaptor.getValue().enabled()).isNull();
+    }
+
+    @Test
+    void given_capabilityUpdateCommandWithDefaultedLimbs_when_updateCapabilityCandidate_then_threeLimbsKeepCurrentOnWire() {
+        when(aiplatformClient.updateCapabilityCandidate(eq("web_search"), eq(2),
+                any(AiplatformCapabilityCandidateUpdateWireRequest.class)))
+                .thenReturn(List.of(
+                        capabilityCandidateWire(1, "deepseek", true, null),
+                        capabilityCandidateWire(2, "bocha", false, "700220")));
+
+        var receipt = capabilityConfigAppService.updateCandidate("web_search", 2,
+                new AiplatformCapabilityCandidateUpdateCommand(null, false, null));
+
+        ArgumentCaptor<AiplatformCapabilityCandidateUpdateWireRequest> updateCaptor =
+                ArgumentCaptor.forClass(AiplatformCapabilityCandidateUpdateWireRequest.class);
+        verify(aiplatformClient).updateCapabilityCandidate(eq("web_search"), eq(2), updateCaptor.capture());
+        assertThat(updateCaptor.getValue()).isEqualTo(
+                new AiplatformCapabilityCandidateUpdateWireRequest(null, false, null));
+        assertThat(receipt).hasSize(2);
+        assertThat(receipt.get(1).enabled()).isFalse();
+    }
+
+    @Test
+    void given_capabilityUpdateCommandWithMoveToHead_when_updateCapabilityCandidate_then_priorityLimbCarriedAndAddressPassedThrough() {
+        when(aiplatformClient.updateCapabilityCandidate(eq("web_search"), eq(2),
+                any(AiplatformCapabilityCandidateUpdateWireRequest.class)))
+                .thenReturn(List.of(
+                        capabilityCandidateWire(1, "bocha", true, "700220"),
+                        capabilityCandidateWire(2, "deepseek", true, null)));
+
+        capabilityConfigAppService.updateCandidate("web_search", 2,
+                new AiplatformCapabilityCandidateUpdateCommand(null, null, 1));
+
+        ArgumentCaptor<AiplatformCapabilityCandidateUpdateWireRequest> updateCaptor =
+                ArgumentCaptor.forClass(AiplatformCapabilityCandidateUpdateWireRequest.class);
+        verify(aiplatformClient).updateCapabilityCandidate(eq("web_search"), eq(2), updateCaptor.capture());
+        assertThat(updateCaptor.getValue().providerKey()).isNull();
+        assertThat(updateCaptor.getValue().enabled()).isNull();
+        assertThat(updateCaptor.getValue().priority()).isEqualTo(1);
+    }
+
+    @Test
+    void given_capabilityPriority_when_deleteCapabilityCandidate_then_delegatedAndQueueReceiptMapped() {
+        when(aiplatformClient.deleteCapabilityCandidate("web_search", 2)).thenReturn(List.of(
+                capabilityCandidateWire(1, "deepseek", true, null)));
+
+        var receipt = capabilityConfigAppService.deleteCandidate("web_search", 2);
+
+        verify(aiplatformClient).deleteCapabilityCandidate("web_search", 2);
+        assertThat(receipt).hasSize(1);
+        assertThat(receipt.get(0).providerKey()).isEqualTo("deepseek");
+    }
+
+    @Test
+    void given_capabilityTraceWires_when_listCapabilityTraces_then_threeFormsMapped() {
+        when(aiplatformClient.listCapabilityCandidateTraces("web_search")).thenReturn(List.of(
+                new AiplatformCapabilityCandidateTraceWireResponse(
+                        "3930000003333333", 2, "bocha", true, 2, "bocha", false,
+                        "700220", "运营·能力配置管理员", LocalDateTime.of(2026, 12, 14, 9, 0, 0)),
+                new AiplatformCapabilityCandidateTraceWireResponse(
+                        "3930000002222222", null, null, null, 2, "bocha", true,
+                        "700220", "运营·能力配置管理员", LocalDateTime.of(2026, 12, 14, 8, 30, 0)),
+                new AiplatformCapabilityCandidateTraceWireResponse(
+                        "3930000001111111", 2, "bocha", false, null, null, null,
+                        "700220", "运营·能力配置管理员", LocalDateTime.of(2026, 12, 14, 8, 0, 0))));
+
+        var traces = capabilityConfigAppService.listTraces("web_search");
+
+        // 留痕三形映射：启停痕（enabled 翻转）/新增痕（old 全 null）/删除痕（new 全 null）
+        assertThat(traces).hasSize(3);
+        assertThat(traces.get(0).id()).isEqualTo("3930000003333333");
+        assertThat(traces.get(0).oldEnabled()).isTrue();
+        assertThat(traces.get(0).newEnabled()).isFalse();
+        assertThat(traces.get(0).operatedAt()).isEqualTo(LocalDateTime.of(2026, 12, 14, 9, 0, 0));
+        assertThat(traces.get(1).oldPriority()).isNull();
+        assertThat(traces.get(1).newPriority()).isEqualTo(2);
+        assertThat(traces.get(1).newProviderKey()).isEqualTo("bocha");
+        assertThat(traces.get(2).oldPriority()).isEqualTo(2);
+        assertThat(traces.get(2).newPriority()).isNull();
+        assertThat(traces.get(2).newEnabled()).isNull();
+        assertThat(traces.get(2).operatorName()).isEqualTo("运营·能力配置管理员");
+    }
+
+    @Test
+    void given_prj099FromDownstream_when_addCapabilityCandidate_then_duplicateGuardPropagatedWithoutMapping() {
+        when(aiplatformClient.addCapabilityCandidate(eq("web_search"),
+                any(AiplatformCapabilityCandidateCreateWireRequest.class)))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(409,
+                        "{\"code\":4099,\"message\":\"候选已在队列：bocha（同一供应商账号的重复候选无备胎价值——换账号行）\","
+                                + "\"data\":null}")));
+
+        assertThatThrownBy(() -> capabilityConfigAppService.addCandidate("web_search",
+                new AiplatformCapabilityCandidateCreateCommand("bocha", null, null)))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(409);
+                    assertThat(upstream.envelopeCode()).isEqualTo(4099);
+                    assertThat(upstream.getMessage())
+                            .isEqualTo("候选已在队列：bocha（同一供应商账号的重复候选无备胎价值——换账号行）");
                 });
     }
 
