@@ -77,14 +77,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *       窄命令体 {modelConfigKey}、即时校验同口径、未知键 PRJ_064＝4064、快照列与两座同形）
  *       同款镜像；北向 schema 的字段名与声明序逐字段对齐 provider swagger（读面 23 件／
  *       命令 8 件／留痕 20 件／边缘读面 8 件／边缘命令 1 件）并同步自描述；</li>
- *   <li>工具面两端点 @Operation 描述镜像（issue #85 镜像 aiplatform #252 技能线 T6；清单
- *       槽位取值集两座、当前实行集只余 main——#141 对接 aiplatform #660 第 2 节③）：
+ *   <li>工具面三端点 @Operation 描述镜像（issue #85 镜像 aiplatform #252 技能线 T6；
+ *       #721 生成内核行＋槽位写口，issue #156——清单槽位两座 main＋executor 均有实行集）：
  *       清单读面（职能槽位两座、平台资产呈现源——骨架/增强、骨架结构性锁死 ADR-0021、
- *       开关面只收增强两件、清单读面即全集、已拆的 subagent 槽不在场）与增强工具开关
- *       （窄幅：关即退出装配面、开即回归、动态生效进行中 run 不定格、配置留痕同机制、
- *       PRJ_035＝4035／PRJ_036＝4036／PRJ_037＝4037／PRJ_034＝4034）的 summary＋description
- *       逐字镜像 provider；北向 schema 的 slot 两座/kind 三类别/enabled 挂载态与开关命令体
- *       enabled（必填、无缺省）同步自描述。</li>
+ *       开关面只收增强两件、清单读面即全集、已拆的 subagent 槽不在场）与两条增强工具开关
+ *       写路径（旧 {toolName} 等价 main 行；新 {slot}/{toolName} 按槽位各自独立、缺省开；
+ *       窄幅：关即退出装配面、开即回归、动态生效进行中 run 不定格、配置留痕同机制、
+ *       PRJ_035＝4035／PRJ_036＝4036／PRJ_037＝4037／PRJ_034＝4034）的 summary＋
+ *       description 逐字镜像 provider；北向 schema 的 slot 两座/kind 三类别/enabled 挂载态
+ *       与开关命令体 enabled（必填、无缺省）同步自描述。</li>
  *   <li>订单交付物类型字段对 @Operation 自描述（issue #96 镜像 aiplatform #297/#298，#95 设计
  *       能力线 T1；#143 对接 aiplatform #611 收窄为<strong>系统单值</strong>）：清单/详情的
  *       交付物类型语义（系统单值 2=系统、下单冻结）须在 api-docs 在场、旧三值口径不在场；
@@ -1041,21 +1042,24 @@ class AiplatformSpringDocContractIntegrationTest {
     }
 
     @Test
-    @DisplayName("swagger 契约：工具面两端点 @Operation 描述镜像 provider（清单槽位两座、当前实行集只余 main、开关面骨架工具现行五件 + PRJ_035/036/037/034 数字码在场）")
+    @DisplayName("swagger 契约：工具面三端点 @Operation 描述镜像 provider（清单 main＋executor 两槽均有实行集、旧/新开关写口并存、生成内核同名增强独立开关 + PRJ_035/036/037/034 数字码在场）")
     void given_agentToolEndpoints_when_readOperations_then_descriptionsMirrorProvider() throws Exception {
         JsonNode paths = apiDocs().path("paths");
 
-        // 清单读面：职能槽位两座（与技能槽位同键——当前实行集只有 main）＋平台资产呈现源
-        // ＋骨架结构性锁死＋开关面只收增强两件；已拆的 subagent 槽与退役的子智能体声明面
-        // 不得回潮
+        // 清单读面：职能槽位两座（main=主智能体 / executor=生成内核（run 执行体），与技能槽位
+        // 同键）＋#721 起两槽均有实行集（executor 行同名增强两件、开关各自独立、缺省开）＋
+        // 平台资产呈现源＋骨架结构性锁死＋开关面只收增强两件；已拆的 subagent 槽与退役的
+        // 子智能体声明面不得回潮
         JsonNode inventory = paths.path("/api/admin/aiplatform/agent-tools").path("get");
         assertThat(inventory.isMissingNode()).as("api-docs 应含工具面清单端点").isFalse();
         assertThat(inventory.path("summary").asText(""))
                 .contains("工具面清单").contains("按职能槽位列当前挂载工具");
         assertThat(inventory.path("description").asText(""))
                 .contains("排障/审计面")
-                .contains("main=主智能体").contains("executor=run 执行体")
-                .contains("当前实行集只有 main")
+                .contains("main=主智能体").contains("executor=生成内核（run 执行体）")
+                .contains("两槽均有实行集")
+                .contains("web_search").contains("fetch_url")
+                .contains("各自独立").contains("缺省开")
                 .contains("与技能槽位同键")
                 .contains("骨架=编排链路＋项目事实只读件")
                 .contains("enabled 按运营配置生效态")
@@ -1063,19 +1067,22 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("ADR-0021")
                 .contains("开关面只收增强两件")
                 .contains("清单读面即全集")
+                .doesNotContain("当前实行集只有 main")
                 .doesNotContain("subagent=子智能体")
                 .doesNotContain("三槽位")
                 .doesNotContain("子智能体声明工具面");
 
-        // 增强工具开关：窄幅语义＋动态生效＋配置留痕同机制＋四错误族数字码＋回执同形＋PUT 动词；
-        // 骨架工具举例＝现行五件（#638 技能清场后已拆的建计划/收口信号件不得残留）
+        // 旧开关写口（等价 main 主智能体行）：窄幅语义＋动态生效＋配置留痕同机制＋四错误族
+        // 数字码＋回执同形＋PUT 动词；骨架工具举例＝现行六件（含 read_document）；生成内核行
+        // 同名工具指向带槽位路径（slot=executor）
         JsonNode toggle = paths.path("/api/admin/aiplatform/agent-tools/{toolName}").path("put");
-        assertThat(toggle.isMissingNode()).as("api-docs 应含增强工具开关端点（PUT 动词）").isFalse();
+        assertThat(toggle.isMissingNode()).as("api-docs 应含旧增强工具开关端点（PUT 动词）").isFalse();
         assertThat(toggle.path("summary").asText(""))
-                .contains("增强工具开关").contains("窄幅：关即退出装配面、开即回归");
+                .contains("增强工具开关").contains("窄幅：关即退出装配面、开即回归")
+                .contains("主智能体行缺省腿");
         assertThat(toggle.path("description").asText(""))
                 .contains("web_search").contains("fetch_url")
-                .contains("退出对应槽位装配面")
+                .contains("退出主智能体槽位装配面")
                 .contains("进行中 run 不定格")
                 .contains("配置留痕")
                 .contains("幂等回执零写入")
@@ -1085,10 +1092,34 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("PRJ_037").contains("4037")
                 .contains("PRJ_034").contains("4034")
                 .contains("回执＝开关后工具行")
-                .contains("现行五件")
+                .contains("ask_user").contains("read_document")
                 .contains("query_project_facts")
+                .contains("生成内核行的同名工具走带槽位路径（slot=executor）")
                 .contains("PUT")
                 .doesNotContain("收口信号");
+
+        // 新开关写口（按槽位）：slot/toolName 双路径参数＋main／executor 同名增强各自独立＋
+        // 窄幅语义＋配置留痕＋四错误族数字码＋回执同形＋PUT 动词
+        JsonNode toggleInSlot = paths.path("/api/admin/aiplatform/agent-tools/{slot}/{toolName}").path("put");
+        assertThat(toggleInSlot.isMissingNode()).as("api-docs 应含按槽位增强工具开关端点（PUT 动词）").isFalse();
+        assertThat(toggleInSlot.path("summary").asText(""))
+                .contains("增强工具开关·按槽位")
+                .contains("主智能体 main／生成内核 executor 各自独立");
+        assertThat(toggleInSlot.path("description").asText(""))
+                .contains("main").contains("executor")
+                .contains("web_search").contains("fetch_url")
+                .contains("开关互不影响、缺省开")
+                .contains("退出该槽位装配面")
+                .contains("配置留痕")
+                .contains("幂等回执零写入")
+                .contains("PRJ_036").contains("4036")
+                .contains("PRJ_035").contains("4035")
+                .contains("PRJ_037").contains("4037")
+                .contains("PRJ_034").contains("4034")
+                .contains("回执＝开关后工具行")
+                .contains("PUT");
+        assertThat(toggleInSlot.path("parameters").findValuesAsText("name"))
+                .containsExactly("slot", "toolName");
 
         // 工具行 schema 自描述：注册名＝按名寻址键（清单读面即全集）＋kind 三类别（开关判定正本）
         // ＋enabled 挂载态（骨架恒 true、增强按生效态）
@@ -1107,10 +1138,11 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("在册但退出装配面")
                 .contains("恒 true");
 
-        // 槽位行 schema 自描述：槽位稳定键两座（与技能槽位同键，subagent 已拆不在场）＋呈现序 provider 定死
+        // 槽位行 schema 自描述：槽位稳定键两座（main=主智能体 / executor=生成内核（run 执行体），
+        // 与技能槽位同键，subagent 已拆不在场）＋呈现序 provider 定死
         JsonNode slot = property("AiplatformAgentToolSlotResponse", "slot");
         assertThat(slot.path("description").asText(""))
-                .contains("main=主智能体").contains("executor=run 执行体")
+                .contains("main=主智能体").contains("executor=生成内核（run 执行体）")
                 .doesNotContain("subagent")
                 .contains("与技能槽位同键");
         assertThat(exampleText(slot)).isEqualTo("main");

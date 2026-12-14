@@ -458,8 +458,12 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String AGENT_TOOL_TOGGLE_PERMISSION = "admin:aiplatform:agent-tool:toggle";
     /** 增强工具注册名之一（AgentTool 枚举实值）：web_search=联网搜索——开关代表面。 */
     private static final String TOOL_NAME = "web_search";
+    /** 生成内核槽位稳定键（AgentProfile.EXECUTOR）：#721 起同名增强两件独立开关。 */
+    private static final String AGENT_TOOL_SLOT = "executor";
     private static final String AGENT_TOOLS_ENDPOINT = "/api/admin/aiplatform/agent-tools";
     private static final String AGENT_TOOL_TOGGLE_ENDPOINT = AGENT_TOOLS_ENDPOINT + "/" + TOOL_NAME;
+    private static final String AGENT_TOOL_SLOT_TOGGLE_ENDPOINT =
+            AGENT_TOOLS_ENDPOINT + "/" + AGENT_TOOL_SLOT + "/" + TOOL_NAME;
     private static final String AGENT_TOOL_TOGGLE_BODY = "{\"enabled\":false}";
     // 付款核验域（#106 A3——aiplatform 付款计划承接，与既有支付服务 BFF 上下文无关勿混读）
     private static final String PAYMENT_READ_PERMISSION = "admin:aiplatform:payment:read";
@@ -2249,10 +2253,11 @@ class AiplatformRbacEnforcementIntegrationTest {
                         300, 240, new BigInteger("400000000"),
                         "700100", "运营·平台管理员",
                         LocalDateTime.of(2026, 9, 10, 9, 5, 0))));
-        // 工具面域 mock（issue #85，aiplatform #252 技能线 T6）：清单＝现行单槽位代表面
-        // （main 槽骨架两件＋增强两件一开一关——当前实行集只有 main，subagent 槽已拆）；
-        // PUT 开关抓取 RequestContext（操作者透传契约证据，provider 开关写必留痕、缺头必拦
-        // PRJ_034，断言必带），回执＝开关后工具行（web_search 关——与清单嵌套行同形）
+        // 工具面域 mock（issue #85，aiplatform #252 技能线 T6；#721 两槽位，issue #156）：
+        // 清单＝main＋executor 两行代表面（main 槽骨架两件＋增强两件一关一开；executor 槽
+        // 生成内核同名增强两件开态——与 main 行开关各自独立，subagent 槽已拆）；
+        // 旧路径 PUT 与按槽位 PUT 均抓取 RequestContext（操作者透传契约证据，provider 开关写
+        // 必留痕、缺头必拦 PRJ_034，断言必带），回执＝开关后工具行（与清单嵌套行同形）
         when(aiplatformClient.listAgentTools()).thenReturn(List.of(
                 new AiplatformAgentToolSlotWireResponse("main", "主智能体", List.of(
                         new AiplatformAgentToolWireResponse("ask_user", "SKELETON", true,
@@ -2262,12 +2267,23 @@ class AiplatformRbacEnforcementIntegrationTest {
                         new AiplatformAgentToolWireResponse("fetch_url", "ENHANCEMENT", false,
                                 "读用户贴的 http/https 地址内容（外部资料，取数口安全底线兜底——增强可关）"),
                         new AiplatformAgentToolWireResponse("web_search", "ENHANCEMENT", true,
-                                "自主搜索调研补缺口（增强可关——成本与滥用可控）")))));
+                                "自主搜索调研补缺口（增强可关——成本与滥用可控）"))),
+                new AiplatformAgentToolSlotWireResponse(AGENT_TOOL_SLOT, "run 执行体", List.of(
+                        new AiplatformAgentToolWireResponse("fetch_url", "ENHANCEMENT", true,
+                                "生成内核读网页（与主智能体同一工具；后台内核行单独开关，缺省开）"),
+                        new AiplatformAgentToolWireResponse("web_search", "ENHANCEMENT", true,
+                                "生成内核联网搜索（与主智能体同一工具；后台内核行单独开关，缺省开——用量归这一场生成）")))));
         doAnswer(inv -> {
             capture.run();
             return new AiplatformAgentToolWireResponse(TOOL_NAME, "ENHANCEMENT", false,
                     "自主搜索调研补缺口（增强可关——成本与滥用可控）");
         }).when(aiplatformClient).toggleAgentTool(eq(TOOL_NAME), any(AiplatformAgentToolToggleWireRequest.class));
+        doAnswer(inv -> {
+            capture.run();
+            return new AiplatformAgentToolWireResponse("web_search", "ENHANCEMENT", false,
+                    "生成内核联网搜索（与主智能体同一工具；后台内核行单独开关，缺省开——用量归这一场生成）");
+        }).when(aiplatformClient).toggleAgentToolInSlot(
+                eq(AGENT_TOOL_SLOT), eq(TOOL_NAME), any(AiplatformAgentToolToggleWireRequest.class));
         // 「数据标注」域 mock（issue #124，aiplatform #464 采集层人审口）：标注队列两行（在途
         // SAFE＋已激活终态——队列缺省含终态行、创建时间倒序）/ 详情＝在途态（payload 一期恒
         // 空面＋findings untyped map 代表面＋终态留痕四 null）；三键抓取 RequestContext（操作者
@@ -5218,10 +5234,10 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(root.path("data").isNull()).isTrue();
     }
 
-    // ========== 工具面（agent-tool:read 清单读面 / agent-tool:toggle 开关写面，技能线 T6）· 权限三态 + 回执形状 + 操作者透传 ==========
+    // ========== 工具面（agent-tool:read 清单读面 / agent-tool:toggle 开关写面，技能线 T6；#721 两槽位，issue #156）· 权限三态 + 回执形状 + 操作者透传 ==========
 
     @Test
-    @DisplayName("非超管且拥有 agent-tool:read → 工具面清单 200，现行单槽位 main × kind × 挂载态镜像 provider（裸 List 不分页，subagent 槽不回潮）")
+    @DisplayName("非超管且拥有 agent-tool:read → 工具面清单 200，main＋executor 两槽位 × kind × 挂载态镜像 provider（裸 List 不分页，subagent 槽不回潮）")
     void given_nonSuperAdminWithAgentToolRead_when_listToolSlots_then_200InventoryMirrorsProvider() throws Exception {
         String token = login(usernameWithReadPermission);
         ResponseEntity<String> response = getWithToken(AGENT_TOOLS_ENDPOINT, token);
@@ -5231,15 +5247,15 @@ class AiplatformRbacEnforcementIntegrationTest {
         // swagger 声明序
         JsonNode data = objectMapper.readTree(response.getBody()).path("data");
         assertThat(data.isArray()).isTrue();
-        assertThat(data.size()).isEqualTo(1);
+        assertThat(data.size()).isEqualTo(2);
         assertThat(data.get(0).fieldNames()).toIterable().containsExactly("slot", "slotName", "tools");
 
-        // 当前实行集只有 main 一行（槽位取值集两座 main/executor——生成执行体不挂工具不进
-        // 清单，已拆的 subagent 槽不回潮）＋展示名
+        // #721 起两槽均有实行集：main（主智能体）＋executor（生成内核 run 执行体）——
+        // 已拆的 subagent 槽不回潮
         assertThat(data.get(0).path("slot").asText()).isEqualTo("main");
         assertThat(data.get(0).path("slotName").asText()).isEqualTo("主智能体");
 
-        // main 槽：骨架恒挂载（enabled true）＋增强两件一开一关（关＝在册但退出装配面——
+        // main 槽：骨架恒挂载（enabled true）＋增强两件一关一开（关＝在册但退出装配面——
         // fetch_url false 代表面；kind 类别名原样透传不映射）；工具行字段四件
         JsonNode mainTools = data.get(0).path("tools");
         assertThat(mainTools.size()).isEqualTo(4);
@@ -5253,6 +5269,24 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(fetchUrl.path("enabled").asBoolean()).isFalse();
         assertThat(mainTools.get(3).path("name").asText()).isEqualTo(TOOL_NAME);
         assertThat(mainTools.get(3).path("enabled").asBoolean()).isTrue();
+
+        // executor 槽：生成内核同名增强两件（fetch_url、web_search）开态——与 main 行
+        // fetch_url 关态各自独立（原样透传不合并）
+        JsonNode executor = data.get(1);
+        assertThat(executor.fieldNames()).toIterable().containsExactly("slot", "slotName", "tools");
+        assertThat(executor.path("slot").asText()).isEqualTo(AGENT_TOOL_SLOT);
+        assertThat(executor.path("slotName").asText()).isEqualTo("run 执行体");
+        JsonNode executorTools = executor.path("tools");
+        assertThat(executorTools.size()).isEqualTo(2);
+        assertThat(executorTools.get(0).fieldNames()).toIterable()
+                .containsExactly("name", "kind", "enabled", "description");
+        assertThat(executorTools.get(0).path("name").asText()).isEqualTo("fetch_url");
+        assertThat(executorTools.get(0).path("kind").asText()).isEqualTo("ENHANCEMENT");
+        assertThat(executorTools.get(0).path("enabled").asBoolean()).isTrue();
+        assertThat(executorTools.get(0).path("description").asText()).contains("生成内核读网页");
+        assertThat(executorTools.get(1).path("name").asText()).isEqualTo(TOOL_NAME);
+        assertThat(executorTools.get(1).path("enabled").asBoolean()).isTrue();
+        assertThat(executorTools.get(1).path("description").asText()).contains("生成内核联网搜索");
     }
 
     @Test
@@ -5272,6 +5306,10 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(data.path("enabled").asBoolean()).isFalse();
         assertThat(data.path("description").asText()).contains("增强可关");
 
+        // 旧路径等价 main 行：出站调用 toggleAgentTool(toolName, {enabled:false})——不带槽位参数
+        verify(aiplatformClient).toggleAgentTool(eq(TOOL_NAME),
+                argThat(wire -> wire != null && Boolean.FALSE.equals(wire.enabled())));
+
         // 操作者身份不经 body——经 RequestContext 抵达出站调用点（OpenApiClient 据此带
         // X-User-Id/X-User-Name 出站头，provider 开关写必留痕、缺头必拦 PRJ_034
         // ——issue #85 断言必带）：== 登录工具面运营的 id/昵称
@@ -5280,11 +5318,37 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("仅有 agent-tool:read（无 toggle）→ 开关写 403；仅有 agent-tool:toggle（无 read）→ 清单读面 403（读写两码不串）")
+    @DisplayName("非超管且拥有 agent-tool:toggle → 按槽位开关 200（共用 toggle 码零新码），回执=生成内核工具行且 requestContext 透传登录 operator")
+    void given_nonSuperAdminWithAgentToolToggle_when_toggleInSlot_then_200ExecutorReceipt_andRequestContextCarriesOperator()
+            throws Exception {
+        String token = login(usernameWithAgentToolToggle);
+
+        ResponseEntity<String> response = putWithToken(
+                AGENT_TOOL_SLOT_TOGGLE_ENDPOINT, AGENT_TOOL_TOGGLE_BODY, token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode data = objectMapper.readTree(response.getBody()).path("data");
+        // 回执＝生成内核槽开关后工具行（与清单 executor 行嵌套元素同形）：四件绑定
+        assertThat(data.path("name").asText()).isEqualTo(TOOL_NAME);
+        assertThat(data.path("kind").asText()).isEqualTo("ENHANCEMENT");
+        assertThat(data.path("enabled").asBoolean()).isFalse();
+        assertThat(data.path("description").asText()).contains("生成内核联网搜索");
+
+        // 按槽位写口出站携带 slot=executor 与 toolName 路径参数，命令体 {enabled:false} 映射到位
+        verify(aiplatformClient).toggleAgentToolInSlot(eq(AGENT_TOOL_SLOT), eq(TOOL_NAME),
+                argThat(wire -> wire != null && Boolean.FALSE.equals(wire.enabled())));
+        assertThat(capturedOperatorId.get()).isEqualTo(agentToolToggleUserId);
+        assertThat(capturedOperatorName.get()).isEqualTo(agentToolToggleUserNickname);
+    }
+
+    @Test
+    @DisplayName("仅有 agent-tool:read（无 toggle）→ 两条开关写路径均 403；仅有 agent-tool:toggle（无 read）→ 清单读面 403（读写两码不串）")
     void given_readOrToggleOnly_when_agentToolEndpoints_then_403OnTheOtherSide() {
-        // 开关写面独立 agent-tool:toggle（issue #85 验收）：read ≠ toggle，写面拒
+        // 开关写面独立 agent-tool:toggle（issue #85 验收）：read ≠ toggle，两条写路径均拒
         String reader = login(usernameWithReadPermission);
         assertThat(putWithToken(AGENT_TOOL_TOGGLE_ENDPOINT, AGENT_TOOL_TOGGLE_BODY, reader).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(putWithToken(AGENT_TOOL_SLOT_TOGGLE_ENDPOINT, AGENT_TOOL_TOGGLE_BODY, reader).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
         // toggle 不带读面：GET 清单走 agent-tool:read 拒
         String toggler = login(usernameWithAgentToolToggle);
@@ -5293,21 +5357,25 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("非超管且缺少权限 → 工具面两端点 403")
+    @DisplayName("非超管且缺少权限 → 工具面三端点 403")
     void given_nonSuperAdminWithoutPermission_when_agentToolEndpoints_then_403() {
         String token = login(usernameWithoutPermission);
         assertThat(getWithToken(AGENT_TOOLS_ENDPOINT, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(putWithToken(AGENT_TOOL_TOGGLE_ENDPOINT, AGENT_TOOL_TOGGLE_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(putWithToken(AGENT_TOOL_SLOT_TOGGLE_ENDPOINT, AGENT_TOOL_TOGGLE_BODY, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test
-    @DisplayName("未登录访问工具面两端点返回 401（含 PUT 开关）")
+    @DisplayName("未登录访问工具面三端点返回 401（含两条 PUT 开关）")
     void given_unauthenticated_when_agentToolEndpoints_then_401() {
         assertThat(getWithToken(AGENT_TOOLS_ENDPOINT, null).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(putWithToken(AGENT_TOOL_TOGGLE_ENDPOINT, AGENT_TOOL_TOGGLE_BODY, null).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(putWithToken(AGENT_TOOL_SLOT_TOGGLE_ENDPOINT, AGENT_TOOL_TOGGLE_BODY, null).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
@@ -5387,6 +5455,87 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         JsonNode root = objectMapper.readTree(response.getBody());
         // 信封 code＝数字业务码 4034（PRJ_034＝域码 4×1000＋34），而非映射后的 400——前端比对业务码的分支活
+        assertThat(root.path("code").asInt()).isEqualTo(4034);
+        assertThat(root.path("message").asText()).isEqualTo("操作者不能为空");
+        assertThat(root.path("data").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("按槽位开关下游 PRJ_035（该槽位未知工具名——清单读面即全集）→ 北向 HTTP 404 + 信封 code=4035 + message 原文（不映射）")
+    void given_prj035FromDownstream_when_toggleToolInSlotUnknownTool_then_errorEnvelopePassedThrough() throws Exception {
+        when(aiplatformClient.toggleAgentToolInSlot(eq(AGENT_TOOL_SLOT), eq("no_such_tool"),
+                any(AiplatformAgentToolToggleWireRequest.class)))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(404,
+                        "{\"code\":4035,\"message\":\"工具不存在（工具面按注册名寻址，清单读面即全集）\","
+                                + "\"data\":null}")));
+
+        String token = login(usernameWithAgentToolToggle);
+        ResponseEntity<String> response = putWithToken(
+                AGENT_TOOLS_ENDPOINT + "/" + AGENT_TOOL_SLOT + "/no_such_tool", AGENT_TOOL_TOGGLE_BODY, token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        JsonNode root = objectMapper.readTree(response.getBody());
+        assertThat(root.path("code").asInt()).isEqualTo(4035);
+        assertThat(root.path("message").asText()).isEqualTo("工具不存在（工具面按注册名寻址，清单读面即全集）");
+        assertThat(root.path("data").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("按槽位开关下游 PRJ_036（骨架/harness 内建锁死）→ 北向 HTTP 403 + 信封 code=4036 + message 原文（不映射）")
+    void given_prj036FromDownstream_when_toggleToolInSlotSkeleton_then_errorEnvelopePassedThrough() throws Exception {
+        when(aiplatformClient.toggleAgentToolInSlot(eq("main"), eq("ask_user"),
+                any(AiplatformAgentToolToggleWireRequest.class)))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(403,
+                        "{\"code\":4036,\"message\":\"该工具不开放开关（骨架/harness 内建结构性锁死——编排权不下放配置）\","
+                                + "\"data\":null}")));
+
+        String token = login(usernameWithAgentToolToggle);
+        ResponseEntity<String> response = putWithToken(
+                AGENT_TOOLS_ENDPOINT + "/main/ask_user", AGENT_TOOL_TOGGLE_BODY, token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        JsonNode root = objectMapper.readTree(response.getBody());
+        assertThat(root.path("code").asInt()).isEqualTo(4036);
+        assertThat(root.path("message").asText())
+                .isEqualTo("该工具不开放开关（骨架/harness 内建结构性锁死——编排权不下放配置）");
+        assertThat(root.path("data").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("按槽位开关下游 PRJ_037（缺目标态——enabled 必填无缺省）→ 北向 HTTP 400 + 信封 code=4037 + message 原文（可选绑定不前置拦截）")
+    void given_prj037FromDownstream_when_toggleToolInSlotWithoutTarget_then_errorEnvelopePassedThrough() throws Exception {
+        when(aiplatformClient.toggleAgentToolInSlot(eq(AGENT_TOOL_SLOT), eq(TOOL_NAME),
+                any(AiplatformAgentToolToggleWireRequest.class)))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
+                        "{\"code\":4037,\"message\":\"开关目标态必填（enabled=true/false）\",\"data\":null}")));
+
+        String token = login(usernameWithAgentToolToggle);
+        ResponseEntity<String> response = putWithToken(AGENT_TOOL_SLOT_TOGGLE_ENDPOINT, "{}", token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        JsonNode root = objectMapper.readTree(response.getBody());
+        assertThat(root.path("code").asInt()).isEqualTo(4037);
+        assertThat(root.path("message").asText()).isEqualTo("开关目标态必填（enabled=true/false）");
+        assertThat(root.path("data").isNull()).isTrue();
+        // 缺 enabled 出站为 null（不代填 false）——provider 判 4037 的依据
+        verify(aiplatformClient).toggleAgentToolInSlot(eq(AGENT_TOOL_SLOT), eq(TOOL_NAME),
+                argThat(wire -> wire != null && wire.enabled() == null));
+    }
+
+    @Test
+    @DisplayName("按槽位开关下游 PRJ_034（操作者缺头——开关写必留痕）→ 北向 HTTP 400 + 信封 code=4034 + message 原文（不映射）")
+    void given_prj034FromDownstream_when_toggleToolInSlot_then_errorEnvelopePassedThrough() throws Exception {
+        when(aiplatformClient.toggleAgentToolInSlot(eq(AGENT_TOOL_SLOT), eq(TOOL_NAME),
+                any(AiplatformAgentToolToggleWireRequest.class)))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
+                        "{\"code\":4034,\"message\":\"操作者不能为空\",\"data\":null}")));
+
+        String token = login(usernameWithAgentToolToggle);
+        ResponseEntity<String> response = putWithToken(
+                AGENT_TOOL_SLOT_TOGGLE_ENDPOINT, AGENT_TOOL_TOGGLE_BODY, token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        JsonNode root = objectMapper.readTree(response.getBody());
         assertThat(root.path("code").asInt()).isEqualTo(4034);
         assertThat(root.path("message").asText()).isEqualTo("操作者不能为空");
         assertThat(root.path("data").isNull()).isTrue();

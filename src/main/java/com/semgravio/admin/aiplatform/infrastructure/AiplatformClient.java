@@ -363,8 +363,8 @@ public class AiplatformClient {
     private static final TypeReference<ApiResponse<List<AiplatformAgentConfigTraceWireResponse>>> AGENT_CONFIG_TRACE_LIST_TYPEREF =
             new TypeReference<>() {};
 
-    // 工具面域（#252 技能线 T6）：GET 清单 data 为裸 List（有界——当前实行集只有 main 一行）；
-    // PUT 开关回执为单工具行（与清单嵌套行同形——provider 回执即该工具行）
+    // 工具面域（#252 技能线 T6；#721 两槽位 #156）：GET 清单 data 为裸 List（有界——main＋executor 两行）；
+    // PUT 开关（旧 {toolName}／新 {slot}/{toolName}）回执为单工具行（与清单嵌套行同形——provider 回执即该工具行）
     private static final TypeReference<ApiResponse<List<AiplatformAgentToolSlotWireResponse>>> AGENT_TOOL_SLOT_LIST_TYPEREF =
             new TypeReference<>() {};
 
@@ -2897,7 +2897,8 @@ public class AiplatformClient {
 
     /**
      * 工具面清单读面（透传 aiplatform，技能线 T6 读口）——按职能槽位（main=主智能体 /
-     * executor=run 执行体，与技能槽位同键；当前实行集只有 main）列当前挂载工具。呈现源：
+     * executor=生成内核（run 执行体），与技能槽位同键；#721 起两槽均有实行集：main 列
+     * 骨架＋增强，executor 列同名增强两件、开关与 main 行各自独立）列当前挂载工具。呈现源：
      * 平台资产（骨架/增强——增强 enabled 按运营配置生效态，false＝在册但退出装配面）。
      * 呈现序 provider 定死，admin 原样保序透传。
      *
@@ -2920,10 +2921,12 @@ public class AiplatformClient {
     }
 
     /**
-     * 增强工具开关（透传 aiplatform，技能线 T6 写口）——按工具注册名窄幅开关，仅增强工具
-     * （web_search/fetch_url）接受：enabled=false 该工具退出对应槽位装配面（模型不可见），
-     * true 回归——动态生效（下一轮命令构建即新装配，进行中 run 不定格）。变更走配置留痕
-     * （与智能体配置同机制：值面有动才落痕、幂等回执零写入、回滚＝旧值写回）。
+     * 增强工具开关（透传 aiplatform，技能线 T6 写口）——按工具注册名窄幅开关（旧路径，
+     * 等价 main 主智能体行），仅增强工具（web_search/fetch_url）接受：enabled=false 该工具
+     * 退出主智能体槽位装配面（模型不可见），true 回归——动态生效（下一轮命令构建即新装配，
+     * 进行中 run 不定格）。变更走配置留痕（与智能体配置同机制：值面有动才落痕、幂等回执
+     * 零写入、回滚＝旧值写回）。生成内核（executor）行同名工具走带槽位路径
+     * {@link #toggleAgentToolInSlot}。
      *
      * <p>对接 aiplatform {@code PUT /api/backoffice/agent-tools/{toolName}}（#252）：请求体
      * {@code {enabled}} 单字段逐字镜像（Boolean 装箱——null 出站在场＝provider 判缺目标态
@@ -2945,6 +2948,39 @@ public class AiplatformClient {
             String toolName, AiplatformAgentToolToggleWireRequest command) {
         String url = baseUrl + "/api/backoffice/agent-tools/" + encode(toolName);
         log.debug("AiplatformClient.toggleAgentTool: {}", url);
+        try {
+            ApiResponse<AiplatformAgentToolWireResponse> resp =
+                    openApiClient.put(url, command, AGENT_TOOL_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 增强工具开关·按槽位（透传 aiplatform，#721 生成内核行＋槽位写口）——按槽位＋工具
+     * 注册名窄幅开关：main（主智能体）与 executor（生成内核）各有一行 web_search/fetch_url，
+     * 开关互不影响、缺省开。语义与旧路径一致（enabled=false 退出该槽位装配面、true 回归、
+     * 配置留痕同机制、幂等回执零写入）。
+     *
+     * <p>对接 aiplatform {@code PUT /api/backoffice/agent-tools/{slot}/{toolName}}（#721）：
+     * 请求体与旧路径同形 {@code {enabled}} 单字段（Boolean 装箱，null 出站在场＝provider
+     * 判 400 PRJ_037），HTTP <strong>PUT</strong> 动词经 {@link OpenApiClient#put}；回执
+     * 为 {@code ApiResponse<BackofficeAgentToolResponse>}（开关后工具行，与清单嵌套行同形）。
+     * {@code slot}／{@code toolName} 均为字符串路径参数原样出站——admin 透传不预校验：
+     * 未知槽位/工具名 404 PRJ_035（4035）、骨架/harness 内建 403 PRJ_036（4036）、缺目标态
+     * 400 PRJ_037（4037）、缺操作者头 400 PRJ_034（4034）均由 provider 裁决原样透传。
+     * 操作者身份经框架 {@code OpenApiClient} 自动带 {@code X-User-Id/X-User-Name} 头。</p>
+     *
+     * @param slot     职能槽位稳定键（main／executor；admin 不预检）
+     * @param toolName 工具注册名（增强两件 web_search/fetch_url；admin 不预检）
+     * @param command  开关命令体（缺 body 传 null enabled，目标态合法性归 provider 写用例）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_035、403 PRJ_036、400 PRJ_037/034 等，不做映射）
+     */
+    public AiplatformAgentToolWireResponse toggleAgentToolInSlot(
+            String slot, String toolName, AiplatformAgentToolToggleWireRequest command) {
+        String url = baseUrl + "/api/backoffice/agent-tools/" + encode(slot) + "/" + encode(toolName);
+        log.debug("AiplatformClient.toggleAgentToolInSlot: {}", url);
         try {
             ApiResponse<AiplatformAgentToolWireResponse> resp =
                     openApiClient.put(url, command, AGENT_TOOL_TYPEREF);

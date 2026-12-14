@@ -2,7 +2,7 @@ package com.semgravio.admin.aiplatform.application.dto.wire;
 
 /**
  * aiplatform 增强工具开关命令体的 wire 镜像——与 aiplatform {@code AgentToolToggleCommand}
- * （#252 工具面，#246 技能线 T6）字段同构：开关目标态单字段。
+ * （#252 工具面，#246 技能线 T6；#721 槽位路径 #156 共用同形）字段同构：开关目标态单字段。
  *
  * <p>出站序列化口径：{@code enabled} 为 <strong>Boolean 装箱</strong>（与 provider 命令
  * 同型）——北向缺省＝null 出站在场（全局 Jackson 含 null，同智能体配置开关先例），provider

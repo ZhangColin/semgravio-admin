@@ -29,6 +29,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 
 import com.semgravio.admin.aiplatform.application.AiplatformAccountAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformAgentConfigAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformAgentToolAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformBillingAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformContractAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformCostAppService;
@@ -48,6 +49,7 @@ import com.semgravio.admin.aiplatform.application.AiplatformProjectAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformUpstreamException;
 import com.semgravio.admin.aiplatform.application.AiplatformWorkspaceAppService;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformAgentConfigUpdateCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformAgentToolToggleCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformBillingAdjustParamCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformBillingBalanceAdjustCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformBillingGrantCommand;
@@ -117,6 +119,9 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAccountProf
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigUpdateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentToolSlotWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentToolToggleWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentToolWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingActionWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingAdjustParamWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingBalanceAdjustWireRequest;
@@ -295,6 +300,9 @@ class AiplatformBffIntegrationTest {
 
     @Autowired
     private AiplatformAgentConfigAppService agentConfigAppService;
+
+    @Autowired
+    private AiplatformAgentToolAppService agentToolAppService;
 
     @Autowired
     private AiplatformFlywheelAppService flywheelAppService;
@@ -3966,6 +3974,129 @@ class AiplatformBffIntegrationTest {
                     assertThat(upstream.httpStatus()).isEqualTo(400);
                     assertThat(upstream.envelopeCode()).isEqualTo(400);
                     assertThat(upstream.getMessage()).isEqualTo("Parameter validation failed");
+                });
+    }
+
+    // ========== 工具面（#85；#721 生成内核行＋槽位写口，#156）· 两槽映射 + 旧/新写口映射 + 错误透传 ==========
+
+    @Test
+    void given_twoSlotWires_when_listToolSlots_then_mainAndExecutorRowsMirrored() {
+        when(aiplatformClient.listAgentTools()).thenReturn(List.of(
+                new AiplatformAgentToolSlotWireResponse("main", "主智能体", List.of(
+                        new AiplatformAgentToolWireResponse("ask_user", "SKELETON", true,
+                                "每轮一问的澄清工具（问答挂起的唯一起源——编排链路）"),
+                        new AiplatformAgentToolWireResponse("fetch_url", "ENHANCEMENT", false,
+                                "读用户贴的 http/https 地址内容（外部资料，取数口安全底线兜底——增强可关）"),
+                        new AiplatformAgentToolWireResponse("web_search", "ENHANCEMENT", true,
+                                "自主搜索调研补缺口（增强可关——成本与滥用可控）"))),
+                new AiplatformAgentToolSlotWireResponse("executor", "run 执行体", List.of(
+                        new AiplatformAgentToolWireResponse("fetch_url", "ENHANCEMENT", true,
+                                "生成内核读网页（与主智能体同一工具；后台内核行单独开关，缺省开）"),
+                        new AiplatformAgentToolWireResponse("web_search", "ENHANCEMENT", false,
+                                "生成内核联网搜索（与主智能体同一工具；后台内核行单独开关，缺省开——用量归这一场生成）")))));
+
+        var slots = agentToolAppService.listToolSlots();
+
+        // 两槽保序透传：main 行与 executor 行同名增强各自独立开关状态
+        assertThat(slots).hasSize(2);
+        var main = slots.get(0);
+        assertThat(main.slot()).isEqualTo("main");
+        assertThat(main.slotName()).isEqualTo("主智能体");
+        assertThat(main.tools()).hasSize(3);
+        var mainTool = main.tools().get(1);
+        assertThat(mainTool.name()).isEqualTo("fetch_url");
+        assertThat(mainTool.kind()).isEqualTo("ENHANCEMENT");
+        assertThat(mainTool.enabled()).isFalse();
+        assertThat(mainTool.description()).contains("增强可关");
+
+        var executor = slots.get(1);
+        assertThat(executor.slot()).isEqualTo("executor");
+        assertThat(executor.slotName()).isEqualTo("run 执行体");
+        assertThat(executor.tools()).hasSize(2);
+        assertThat(executor.tools().get(0).name()).isEqualTo("fetch_url");
+        assertThat(executor.tools().get(0).enabled()).isTrue();
+        var kernelSearch = executor.tools().get(1);
+        assertThat(kernelSearch.name()).isEqualTo("web_search");
+        assertThat(kernelSearch.kind()).isEqualTo("ENHANCEMENT");
+        assertThat(kernelSearch.enabled()).isFalse();
+        assertThat(kernelSearch.description()).contains("生成内核联网搜索");
+    }
+
+    @Test
+    void given_legacyToggleCommand_when_toggleTool_then_wireCommandMappedAndReceiptMirrored() {
+        when(aiplatformClient.toggleAgentTool(eq("web_search"),
+                any(AiplatformAgentToolToggleWireRequest.class)))
+                .thenReturn(new AiplatformAgentToolWireResponse("web_search", "ENHANCEMENT", false,
+                        "自主搜索调研补缺口（增强可关——成本与滥用可控）"));
+
+        var receipt = agentToolAppService.toggleTool("web_search",
+                new AiplatformAgentToolToggleCommand(false));
+
+        // 旧路径映射到 toggleAgentTool（等价 main 行），命令体 {enabled} 逐字映射；回执四件绑定
+        ArgumentCaptor<AiplatformAgentToolToggleWireRequest> captor =
+                ArgumentCaptor.forClass(AiplatformAgentToolToggleWireRequest.class);
+        verify(aiplatformClient).toggleAgentTool(eq("web_search"), captor.capture());
+        assertThat(captor.getValue()).isEqualTo(new AiplatformAgentToolToggleWireRequest(false));
+        assertThat(receipt.name()).isEqualTo("web_search");
+        assertThat(receipt.kind()).isEqualTo("ENHANCEMENT");
+        assertThat(receipt.enabled()).isFalse();
+        assertThat(receipt.description()).contains("增强可关");
+    }
+
+    @Test
+    void given_slotToggleCommand_when_toggleToolInSlot_then_slotAndCommandMappedAndReceiptMirrored() {
+        when(aiplatformClient.toggleAgentToolInSlot(eq("executor"), eq("web_search"),
+                any(AiplatformAgentToolToggleWireRequest.class)))
+                .thenReturn(new AiplatformAgentToolWireResponse("web_search", "ENHANCEMENT", false,
+                        "生成内核联网搜索（与主智能体同一工具；后台内核行单独开关，缺省开——用量归这一场生成）"));
+
+        var receipt = agentToolAppService.toggleToolInSlot("executor", "web_search",
+                new AiplatformAgentToolToggleCommand(false));
+
+        // 槽位写口映射到 toggleAgentToolInSlot(slot, toolName, wire)：slot/toolName 原样透传
+        ArgumentCaptor<AiplatformAgentToolToggleWireRequest> captor =
+                ArgumentCaptor.forClass(AiplatformAgentToolToggleWireRequest.class);
+        verify(aiplatformClient).toggleAgentToolInSlot(eq("executor"), eq("web_search"), captor.capture());
+        assertThat(captor.getValue()).isEqualTo(new AiplatformAgentToolToggleWireRequest(false));
+        assertThat(receipt.name()).isEqualTo("web_search");
+        assertThat(receipt.kind()).isEqualTo("ENHANCEMENT");
+        assertThat(receipt.enabled()).isFalse();
+        assertThat(receipt.description()).contains("生成内核联网搜索");
+    }
+
+    @Test
+    void given_missingEnabled_when_toggleToolInSlot_then_nullEnabledCarriedToWire() {
+        when(aiplatformClient.toggleAgentToolInSlot(eq("executor"), eq("fetch_url"),
+                any(AiplatformAgentToolToggleWireRequest.class)))
+                .thenReturn(new AiplatformAgentToolWireResponse("fetch_url", "ENHANCEMENT", false,
+                        "生成内核读网页（与主智能体同一工具；后台内核行单独开关，缺省开）"));
+
+        // 缺 body 与显式 null 两形均以 enabled=null 出站（不代填 false），provider 判 PRJ_037
+        agentToolAppService.toggleToolInSlot("executor", "fetch_url", null);
+
+        ArgumentCaptor<AiplatformAgentToolToggleWireRequest> captor =
+                ArgumentCaptor.forClass(AiplatformAgentToolToggleWireRequest.class);
+        verify(aiplatformClient).toggleAgentToolInSlot(eq("executor"), eq("fetch_url"), captor.capture());
+        assertThat(captor.getValue().enabled()).isNull();
+    }
+
+    @Test
+    void given_prj035FromDownstream_when_toggleToolInSlot_then_propagateWithoutMapping() {
+        when(aiplatformClient.toggleAgentToolInSlot(eq("executor"), eq("no_such_tool"),
+                any(AiplatformAgentToolToggleWireRequest.class)))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(404,
+                        "{\"code\":4035,\"message\":\"工具不存在（工具面按注册名寻址，清单读面即全集）\","
+                                + "\"data\":null}")));
+
+        assertThatThrownBy(() -> agentToolAppService.toggleToolInSlot("executor", "no_such_tool",
+                new AiplatformAgentToolToggleCommand(true)))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(404);
+                    assertThat(upstream.envelopeCode()).isEqualTo(4035);
+                    assertThat(upstream.getMessage())
+                            .isEqualTo("工具不存在（工具面按注册名寻址，清单读面即全集）");
                 });
     }
 }
