@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -87,6 +88,11 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractWir
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialSummaryWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountBalanceAlertSettingsWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountBalanceAlertSettingsWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountBalanceAlertTraceWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountBalanceAlertsWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountBalanceThresholdWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountCreateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountUpdateWireRequest;
@@ -187,7 +193,7 @@ import cn.dev33.satoken.config.SaTokenConfig;
  * 系统建档行北向形状；操作者透传断言＋PRJ_056 信封透传）+ #108 订单域 A5——范围录入
  * 独立写码（scope 三段现值回显＋双版本引用随回执在场；工作副本无留痕故无操作者断言）
  * ＋取消门收窄 ORD_047 信封透传＋既有写回执双版本/scope 字段北向断言）+ #110 模型
- * 供应商域 B1——通道 CRUD/远端清单拉取/留痕七端点（provider-account:read 四读端点共用
+ * 供应商域 B1＋#151 余额提醒——通道 CRUD/远端清单拉取/留痕七端点＋余额提醒六口（provider-account:read 共七读端点共用
  * 〔remote-models 只读探测不动库〕＋create/update/delete 三写码；apiKey 掩码照实透传＋
  * 对照结构＋留痕三形北向形状；三写口操作者透传断言＋PRJ_072 引用拦截信封透传）+ #138
  * 模型配置域（#137 阶段 1，替换 #111 B2 档位域）——配置 CRUD/留痕六端点（model-config:read
@@ -226,7 +232,9 @@ import cn.dev33.satoken.config.SaTokenConfig;
  * （{@code agent-tool:read|toggle}——清单读面与开关写面分权）+ 供应商账号域四码
  * （{@code provider-account:read|create|update|delete}——#110 B1：清单/单行/远端清单拉取/
  * 留痕四读端点复用 read〔remote-models 只读探测不动库、traces 留痕读面〕、三写口各一码，
- * 读写不串、三写码互不串）+ 模型配置域四码
+ * 读写不串、三写码互不串；#151 余额提醒三读口复用 read、新增三写码
+ * {@code provider-account:balance-refresh|balance-alert-settings|balance-threshold} 与账号
+ * 四码互不串）+ 模型配置域四码
  * （{@code model-config:read|create|update|delete}——#138：清单/单行/留痕三读端点复用
  * read〔traces 留痕读面〕、三写口各一码，读写不串、三写码互不串、与通道四码互不串
  * 〔通道/配置分权〕）+ 候选队列三写码
@@ -489,15 +497,36 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String PROVIDER_ACCOUNT_CREATE_PERMISSION = "admin:aiplatform:provider-account:create";
     private static final String PROVIDER_ACCOUNT_UPDATE_PERMISSION = "admin:aiplatform:provider-account:update";
     private static final String PROVIDER_ACCOUNT_DELETE_PERMISSION = "admin:aiplatform:provider-account:delete";
+    // 余额提醒（#151 镜像 aiplatform #723：3 读口复用 provider-account:read＋三新写码各一码）
+    private static final String PROVIDER_ACCOUNT_BALANCE_REFRESH_PERMISSION =
+            "admin:aiplatform:provider-account:balance-refresh";
+    private static final String PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_PERMISSION =
+            "admin:aiplatform:provider-account:balance-alert-settings";
+    private static final String PROVIDER_ACCOUNT_BALANCE_THRESHOLD_PERMISSION =
+            "admin:aiplatform:provider-account:balance-threshold";
     /** 通道键（V44 种子主用通道——字符串路径参数透传不预校验，未知键 provider 判 404 PRJ_065）。 */
     private static final String PROVIDER_KEY = "volcengine";
     private static final String PROVIDER_ACCOUNTS_ENDPOINT = "/api/admin/aiplatform/provider-accounts";
     private static final String PROVIDER_ACCOUNT_DETAIL_ENDPOINT = PROVIDER_ACCOUNTS_ENDPOINT + "/" + PROVIDER_KEY;
+    private static final String PROVIDER_ACCOUNT_BALANCE_REFRESH_ENDPOINT =
+            PROVIDER_ACCOUNTS_ENDPOINT + "/balances/refresh";
+    private static final String PROVIDER_ACCOUNT_BALANCE_ALERTS_ENDPOINT =
+            PROVIDER_ACCOUNTS_ENDPOINT + "/balance-alerts";
+    private static final String PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_ENDPOINT =
+            PROVIDER_ACCOUNTS_ENDPOINT + "/balance-alert-settings";
+    private static final String PROVIDER_ACCOUNT_BALANCE_ALERT_TRACES_ENDPOINT =
+            PROVIDER_ACCOUNTS_ENDPOINT + "/balance-alert-traces";
+    private static final String PROVIDER_ACCOUNT_BALANCE_THRESHOLD_ENDPOINT =
+            PROVIDER_ACCOUNT_DETAIL_ENDPOINT + "/balance-threshold";
     private static final String PROVIDER_ACCOUNT_CREATE_BODY =
             "{\"providerKey\":\"moonshot\",\"vendor\":\"moonshot\",\"baseUrl\":\"https://api.moonshot.cn/v1\","
                     + "\"apiKey\":\"sk-real-secret-key-9f2c\",\"enabled\":null}";
     private static final String PROVIDER_ACCOUNT_UPDATE_BODY =
             "{\"vendor\":null,\"baseUrl\":\"https://ark.cn-beijing.volces.com/api/v4\",\"apiKey\":null,\"enabled\":null}";
+    private static final String PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_BODY =
+            "{\"recipientEmail\":\"ops@example.com\"}";
+    private static final String PROVIDER_ACCOUNT_BALANCE_THRESHOLD_BODY =
+            "{\"threshold\":80.00}";
     // 模型配置域（#138——#137 阶段 1，替换 #111 B2 档位域：语义键配置 CRUD＋留痕；traces 复用 read——留痕读面）
     private static final String MODEL_CONFIG_READ_PERMISSION = "admin:aiplatform:model-config:read";
     private static final String MODEL_CONFIG_CREATE_PERMISSION = "admin:aiplatform:model-config:create";
@@ -642,6 +671,8 @@ class AiplatformRbacEnforcementIntegrationTest {
     private String usernameWithProductionAdvanceOnly;
     private String usernameWithProviderAccountWrite;
     private String usernameWithProviderDeleteOnly;
+    private String usernameWithProviderBalanceWrite;
+    private String usernameWithProviderBalanceRefreshOnly;
     private String usernameWithModelConfigWrite;
     private String usernameWithConfigDeleteOnly;
     private String usernameWithCandidateWrite;
@@ -691,6 +722,8 @@ class AiplatformRbacEnforcementIntegrationTest {
     private String productionWriteUserNickname;
     private Long providerAccountWriteUserId;
     private String providerAccountWriteUserNickname;
+    private Long providerBalanceWriteUserId;
+    private String providerBalanceWriteUserNickname;
     private Long modelConfigWriteUserId;
     private String modelConfigWriteUserNickname;
     private Long candidateWriteUserId;
@@ -754,6 +787,8 @@ class AiplatformRbacEnforcementIntegrationTest {
         usernameWithProductionAdvanceOnly = "aiplapadv" + suffix;
         usernameWithProviderAccountWrite = "aiplampwr" + suffix;
         usernameWithProviderDeleteOnly = "aiplapdel" + suffix;
+        usernameWithProviderBalanceWrite = "aiplabalw" + suffix;
+        usernameWithProviderBalanceRefreshOnly = "aiplabalo" + suffix;
         usernameWithModelConfigWrite = "aiplatwr" + suffix;
         usernameWithConfigDeleteOnly = "aiplatdel" + suffix;
         usernameWithCandidateWrite = "aiplacwr" + suffix;
@@ -1088,6 +1123,34 @@ class AiplatformRbacEnforcementIntegrationTest {
                         "通道下线专员_" + suffix, null, null, null));
         userAppService.assignRoles(providerDeleteOnlyUserId,
                 new AssignRolesCommand(List.of(providerDeleteOnlyRoleId)));
+
+        // 余额提醒三写码专用运营（balance-refresh/settings/threshold，无读码无账号四码——#151）：
+        // 操作者透传断言用其 id/昵称＋验证三新写码与账号四码互不串
+        Long providerBalanceWriteRoleId = roleAppService.create(
+                new CreateRoleCommand("AI平台供应商账号余额写操作_" + suffix, "AIPLABALW_" + suffix,
+                        "AI 平台供应商账号余额刷新 + 提醒设置 + 阈值维护权限", 124, null));
+        roleAppService.assignPermissions(providerBalanceWriteRoleId, new AssignPermissionsCommand(List.of(
+                PROVIDER_ACCOUNT_BALANCE_REFRESH_PERMISSION,
+                PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_PERMISSION,
+                PROVIDER_ACCOUNT_BALANCE_THRESHOLD_PERMISSION)));
+        providerBalanceWriteUserNickname = "余额运营_" + suffix;
+        providerBalanceWriteUserId = userAppService.create(
+                new CreateAdminUserCommand(usernameWithProviderBalanceWrite, PASSWORD,
+                        providerBalanceWriteUserNickname, null, null, null));
+        userAppService.assignRoles(providerBalanceWriteUserId,
+                new AssignRolesCommand(List.of(providerBalanceWriteRoleId)));
+
+        // 仅 balance-refresh 单写码——钉死三新写码彼此独立（最小授权逐动作授受）
+        Long providerBalanceRefreshOnlyRoleId = roleAppService.create(
+                new CreateRoleCommand("AI平台供应商余额仅刷新_" + suffix, "AIPLABALO_" + suffix,
+                        "AI 平台供应商账号仅余额刷新权限", 125, null));
+        roleAppService.assignPermissions(providerBalanceRefreshOnlyRoleId,
+                new AssignPermissionsCommand(List.of(PROVIDER_ACCOUNT_BALANCE_REFRESH_PERMISSION)));
+        Long providerBalanceRefreshOnlyUserId = userAppService.create(
+                new CreateAdminUserCommand(usernameWithProviderBalanceRefreshOnly, PASSWORD,
+                        "余额刷新专员_" + suffix, null, null, null));
+        userAppService.assignRoles(providerBalanceRefreshOnlyUserId,
+                new AssignRolesCommand(List.of(providerBalanceRefreshOnlyRoleId)));
 
         // 模型配置三写码专用运营（create+update+delete，无读码——读写分权＋通道/配置分权，
         // #138）——操作者透传断言用其 id/昵称（provider 写操作必留痕、缺头 PRJ_034 拒无名）
@@ -1526,6 +1589,47 @@ class AiplatformRbacEnforcementIntegrationTest {
                         "volcengine", "https://ark.cn-beijing.volces.com/api/v3", "****ab12", true),
                 providerAccountTraceWire("3900000004444444", "deepseek", "https://api.deepseek.com", null, true,
                         null, null, null, null)));
+        // 供应商账号余额提醒域 mock（#151）：刷新清单/告警/设置/留痕读口＋两写口回执（抓取
+        // RequestContext——写口操作者必留痕）；threshold 写口含账号行回执
+        doAnswer(inv -> {
+            capture.run();
+            return List.of(
+                    providerAccountWire("deepseek", "deepseek", "https://api.deepseek.com", null, null, null),
+                    providerAccountWire(PROVIDER_KEY, "volcengine", "https://ark.cn-beijing.volces.com/api/v3",
+                            "****cd12", "700210", "运营·智能体管理员"));
+        }).when(aiplatformClient).refreshProviderAccountBalances();
+        when(aiplatformClient.getProviderAccountBalanceAlerts()).thenReturn(
+                new AiplatformProviderAccountBalanceAlertsWireResponse(
+                        "ops@example.com",
+                        List.of(new AiplatformProviderAccountBalanceAlertsWireResponse.AlertEntryWire(
+                                "deepseek", new BigDecimal("42.5"), "CNY", new BigDecimal("100.00"),
+                                true, false, LocalDateTime.of(2026, 12, 14, 9, 0, 0)))));
+        when(aiplatformClient.getProviderAccountBalanceAlertSettings()).thenReturn(
+                new AiplatformProviderAccountBalanceAlertSettingsWireResponse(
+                        "ops@example.com", "700210", "运营·余额管理员",
+                        LocalDateTime.of(2026, 12, 14, 9, 30, 0)));
+        doAnswer(inv -> {
+            capture.run();
+            return new AiplatformProviderAccountBalanceAlertSettingsWireResponse(
+                    "ops@example.com", "700210", "运营·余额管理员",
+                    LocalDateTime.of(2026, 12, 14, 9, 30, 0));
+        }).when(aiplatformClient).updateProviderAccountBalanceAlertSettings(
+                any(AiplatformProviderAccountBalanceAlertSettingsWireRequest.class));
+        when(aiplatformClient.listProviderAccountBalanceAlertTraces()).thenReturn(List.of(
+                new AiplatformProviderAccountBalanceAlertTraceWireResponse(
+                        new BigInteger("700300000000002"), 2, "阈值", "deepseek",
+                        "100.00", "80.00", "700210", "运营·余额管理员",
+                        LocalDateTime.of(2026, 12, 14, 9, 30, 0)),
+                new AiplatformProviderAccountBalanceAlertTraceWireResponse(
+                        new BigInteger("700300000000001"), 1, "收件邮箱", null,
+                        null, "ops@example.com", "700100", "运营·平台管理员",
+                        LocalDateTime.of(2026, 12, 14, 9, 0, 0))));
+        doAnswer(inv -> {
+            capture.run();
+            return providerAccountWire(PROVIDER_KEY, "volcengine", "https://ark.cn-beijing.volces.com/api/v3",
+                    "****cd12", "700210", "运营·余额管理员");
+        }).when(aiplatformClient).updateProviderAccountBalanceThreshold(eq(PROVIDER_KEY),
+                any(AiplatformProviderAccountBalanceThresholdWireRequest.class));
         // 模型配置域 mock（#138）：清单/单行读口（配置行六要素——开发库种子实值）+
         // 创建/更新写口回执（升版后现值＋最近写者）+ 抓取 RequestContext（写操作必留痕——
         // provider PRJ_034 拒无名）；删除口 void；留痕读面（升版/创建/删除三痕三形——
@@ -2459,7 +2563,9 @@ class AiplatformRbacEnforcementIntegrationTest {
             String operatorId, String operatorName) {
         return new AiplatformProviderAccountWireResponse(
                 providerKey, vendor, baseUrl, apiKeyMasked, true,
-                operatorId, operatorName, LocalDateTime.of(2026, 11, 2, 15, 20, 0));
+                operatorId, operatorName, LocalDateTime.of(2026, 11, 2, 15, 20, 0),
+                true, new BigDecimal("100.00"), new BigDecimal("42.5"), "CNY", true, true, false,
+                LocalDateTime.of(2026, 11, 2, 15, 20, 0));
     }
 
     /**
@@ -6222,7 +6328,7 @@ class AiplatformRbacEnforcementIntegrationTest {
     // ========== 供应商账号域（#110 B1，四码：read 四读端点共用＋三写码）· 三态逐码 + 北向出口形状 + 操作者透传 ==========
 
     @Test
-    @DisplayName("非超管且缺少权限 → 供应商账号七端点 403（provider-account:read 四读端点共用＋三写口各一码——无码不串）")
+    @DisplayName("非超管且缺少权限 → 供应商账号十三端点 403（provider-account:read 七读端点共用＋六写口各一码——无码不串）")
     void given_nonSuperAdminWithoutPermission_when_providerAccountEndpoints_then_403() {
         String token = login(usernameWithoutPermission);
         assertThat(getWithToken(PROVIDER_ACCOUNTS_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -6238,10 +6344,25 @@ class AiplatformRbacEnforcementIntegrationTest {
                 .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(getWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT + "/traces", token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
+        // 余额提醒六口（#151）：三读口复用 read、三写口各一码
+        assertThat(postWithToken(PROVIDER_ACCOUNT_BALANCE_REFRESH_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(PROVIDER_ACCOUNT_BALANCE_ALERTS_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(putWithToken(PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_ENDPOINT,
+                PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_BODY, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(PROVIDER_ACCOUNT_BALANCE_ALERT_TRACES_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(putWithToken(PROVIDER_ACCOUNT_BALANCE_THRESHOLD_ENDPOINT,
+                PROVIDER_ACCOUNT_BALANCE_THRESHOLD_BODY, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test
-    @DisplayName("未登录访问供应商账号七端点返回 401")
+    @DisplayName("未登录访问供应商账号十三端点返回 401")
     void given_unauthenticated_when_providerAccountEndpoints_then_401() {
         assertThat(getWithToken(PROVIDER_ACCOUNTS_ENDPOINT, null).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
@@ -6257,10 +6378,24 @@ class AiplatformRbacEnforcementIntegrationTest {
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(getWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT + "/traces", null).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(postWithToken(PROVIDER_ACCOUNT_BALANCE_REFRESH_ENDPOINT, null).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(getWithToken(PROVIDER_ACCOUNT_BALANCE_ALERTS_ENDPOINT, null).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(getWithToken(PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_ENDPOINT, null).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(putWithToken(PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_ENDPOINT,
+                PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_BODY, null).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(getWithToken(PROVIDER_ACCOUNT_BALANCE_ALERT_TRACES_ENDPOINT, null).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(putWithToken(PROVIDER_ACCOUNT_BALANCE_THRESHOLD_ENDPOINT,
+                PROVIDER_ACCOUNT_BALANCE_THRESHOLD_BODY, null).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
     @Test
-    @DisplayName("仅有 provider-account:read（无写码）→ 三写端点 403（read ≠ 三写码，读写不串——remote-models 只读探测复用 read 不越权写）")
+    @DisplayName("仅有 provider-account:read（无写码）→ 六写端点 403（read ≠ 六写码，读写不串——remote-models/余额三读口复用 read 不越权写）")
     void given_nonSuperAdminWithProviderAccountReadOnly_when_writeEndpoints_then_403() {
         String token = login(usernameWithReadPermission);
         assertThat(postWithToken(PROVIDER_ACCOUNTS_ENDPOINT, PROVIDER_ACCOUNT_CREATE_BODY, token).getStatusCode())
@@ -6268,6 +6403,14 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(putWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, PROVIDER_ACCOUNT_UPDATE_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(deleteWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(postWithToken(PROVIDER_ACCOUNT_BALANCE_REFRESH_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(putWithToken(PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_ENDPOINT,
+                PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_BODY, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(putWithToken(PROVIDER_ACCOUNT_BALANCE_THRESHOLD_ENDPOINT,
+                PROVIDER_ACCOUNT_BALANCE_THRESHOLD_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
     }
 
@@ -6442,6 +6585,255 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
+    @DisplayName("非超管且拥有 provider-account:read → 余额告警/设置/留痕三读口 200（告警行/设置四件/留痕 id 数字型别逐字段透传）")
+    void given_nonSuperAdminWithProviderAccountRead_when_balanceReadEndpoints_then_200AndShapesMirrored()
+            throws Exception {
+        String token = login(usernameWithReadPermission);
+
+        // 告警读面：收件邮箱随包＋告警行七件（low/red 两态；数值为 JSON number）
+        ResponseEntity<String> alertsResp =
+                getWithToken(PROVIDER_ACCOUNT_BALANCE_ALERTS_ENDPOINT, token);
+        assertThat(alertsResp.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode alertsData = objectMapper.readTree(alertsResp.getBody()).path("data");
+        assertThat(alertsData.path("recipientEmail").asText()).isEqualTo("ops@example.com");
+        assertThat(alertsData.path("alerts")).hasSize(1);
+        JsonNode alert = alertsData.path("alerts").get(0);
+        assertThat(alert.path("providerKey").asText()).isEqualTo("deepseek");
+        assertThat(alert.path("balanceAmount").isNumber()).isTrue();
+        assertThat(alert.path("balanceAmount").decimalValue()).isEqualByComparingTo("42.5");
+        assertThat(alert.path("balanceCurrency").asText()).isEqualTo("CNY");
+        assertThat(alert.path("balanceThreshold").decimalValue()).isEqualByComparingTo("100.00");
+        assertThat(alert.path("low").asBoolean()).isTrue();
+        assertThat(alert.path("red").asBoolean()).isFalse();
+        assertThat(alert.path("checkedAt").asText()).isEqualTo("2026-12-14T09:00:00");
+
+        // 设置读面：四件逐字段
+        ResponseEntity<String> settingsResp =
+                getWithToken(PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_ENDPOINT, token);
+        assertThat(settingsResp.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode settings = objectMapper.readTree(settingsResp.getBody()).path("data");
+        assertThat(settings.path("recipientEmail").asText()).isEqualTo("ops@example.com");
+        assertThat(settings.path("operatorId").asText()).isEqualTo("700210");
+        assertThat(settings.path("operatorName").asText()).isEqualTo("运营·余额管理员");
+        assertThat(settings.path("updatedAt").asText()).isEqualTo("2026-12-14T09:30:00");
+
+        // 留痕读面：最近先；id 为数字型别（int64 JSON number——不套 TSID 字符串）
+        ResponseEntity<String> tracesResp =
+                getWithToken(PROVIDER_ACCOUNT_BALANCE_ALERT_TRACES_ENDPOINT, token);
+        assertThat(tracesResp.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode traces = objectMapper.readTree(tracesResp.getBody()).path("data");
+        assertThat(traces).hasSize(2);
+        JsonNode thresholdTrace = traces.get(0);
+        assertThat(thresholdTrace.path("id").isNumber()).isTrue();
+        assertThat(thresholdTrace.path("id").isTextual()).isFalse();
+        assertThat(thresholdTrace.path("id").asLong()).isEqualTo(700300000000002L);
+        assertThat(thresholdTrace.path("kind").isNumber()).isTrue();
+        assertThat(thresholdTrace.path("kind").asInt()).isEqualTo(2);
+        assertThat(thresholdTrace.path("kindName").asText()).isEqualTo("阈值");
+        assertThat(thresholdTrace.path("providerKey").asText()).isEqualTo("deepseek");
+        assertThat(thresholdTrace.path("oldValue").asText()).isEqualTo("100.00");
+        assertThat(thresholdTrace.path("newValue").asText()).isEqualTo("80.00");
+        assertThat(thresholdTrace.path("operatorId").asText()).isEqualTo("700210");
+        assertThat(thresholdTrace.path("operatorName").asText()).isEqualTo("运营·余额管理员");
+        assertThat(thresholdTrace.path("createdAt").asText()).isEqualTo("2026-12-14T09:30:00");
+        JsonNode emailTrace = traces.get(1);
+        assertThat(emailTrace.path("id").isNumber()).isTrue();
+        assertThat(emailTrace.path("id").asLong()).isEqualTo(700300000000001L);
+        assertThat(emailTrace.path("kind").asInt()).isEqualTo(1);
+        assertThat(emailTrace.path("kindName").asText()).isEqualTo("收件邮箱");
+        assertThat(emailTrace.path("providerKey").isNull()).isTrue();
+        assertThat(emailTrace.path("oldValue").isNull()).isTrue();
+        assertThat(emailTrace.path("newValue").asText()).isEqualTo("ops@example.com");
+    }
+
+    @Test
+    @DisplayName("三余额写码专用运营 → 刷新/改设置/改阈值 200（操作者透传＋回执形状）且账号四码/读口 403；账号四写码亦不越权三余额写码")
+    void given_nonSuperAdminWithProviderBalanceWriteCodes_when_threeWrites_then_200AndCodesIsolated() throws Exception {
+        String token = login(usernameWithProviderBalanceWrite);
+
+        // 刷新：回执＝账号清单（含 8 余额字段，数值 JSON number）；操作者经 RequestContext 抵达出站
+        ResponseEntity<String> refreshed =
+                postWithToken(PROVIDER_ACCOUNT_BALANCE_REFRESH_ENDPOINT, token);
+        assertThat(refreshed.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode refreshRows = objectMapper.readTree(refreshed.getBody()).path("data");
+        assertThat(refreshRows).hasSize(2);
+        JsonNode refreshedVolcengine = refreshRows.get(1);
+        assertThat(refreshedVolcengine.path("providerKey").asText()).isEqualTo(PROVIDER_KEY);
+        assertThat(refreshedVolcengine.path("balanceQueryable").asBoolean()).isTrue();
+        assertThat(refreshedVolcengine.path("balanceThreshold").isNumber()).isTrue();
+        assertThat(refreshedVolcengine.path("balanceThreshold").decimalValue()).isEqualByComparingTo("100.00");
+        assertThat(refreshedVolcengine.path("balanceAmount").decimalValue()).isEqualByComparingTo("42.5");
+        assertThat(refreshedVolcengine.path("balanceCurrency").asText()).isEqualTo("CNY");
+        assertThat(refreshedVolcengine.path("balanceAvailable").asBoolean()).isTrue();
+        assertThat(refreshedVolcengine.path("balanceLow").asBoolean()).isTrue();
+        assertThat(refreshedVolcengine.path("balanceRed").asBoolean()).isFalse();
+        assertThat(refreshedVolcengine.path("balanceCheckedAt").asText()).isEqualTo("2026-11-02T15:20:00");
+        assertThat(capturedOperatorId.get()).isEqualTo(providerBalanceWriteUserId);
+        assertThat(capturedOperatorName.get()).isEqualTo(providerBalanceWriteUserNickname);
+
+        // 改设置：回执同设置读面
+        ResponseEntity<String> settingsUpdated = putWithToken(PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_ENDPOINT,
+                PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_BODY, token);
+        assertThat(settingsUpdated.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode settingsData = objectMapper.readTree(settingsUpdated.getBody()).path("data");
+        assertThat(settingsData.path("recipientEmail").asText()).isEqualTo("ops@example.com");
+        assertThat(settingsData.path("operatorId").asText()).isEqualTo("700210");
+        assertThat(settingsData.path("updatedAt").asText()).isEqualTo("2026-12-14T09:30:00");
+        assertThat(capturedOperatorId.get()).isEqualTo(providerBalanceWriteUserId);
+        assertThat(capturedOperatorName.get()).isEqualTo(providerBalanceWriteUserNickname);
+        var settingsCaptor = ArgumentCaptor.forClass(
+                AiplatformProviderAccountBalanceAlertSettingsWireRequest.class);
+        verify(aiplatformClient).updateProviderAccountBalanceAlertSettings(settingsCaptor.capture());
+        assertThat(settingsCaptor.getValue().recipientEmail()).isEqualTo("ops@example.com");
+
+        // 改阈值：回执＝该账号行（含余额字段）；操作者透传；阈值 BigDecimal 明文出站
+        ResponseEntity<String> thresholdUpdated = putWithToken(PROVIDER_ACCOUNT_BALANCE_THRESHOLD_ENDPOINT,
+                PROVIDER_ACCOUNT_BALANCE_THRESHOLD_BODY, token);
+        assertThat(thresholdUpdated.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode thresholdData = objectMapper.readTree(thresholdUpdated.getBody()).path("data");
+        assertThat(thresholdData.path("providerKey").asText()).isEqualTo(PROVIDER_KEY);
+        assertThat(thresholdData.path("balanceThreshold").isNumber()).isTrue();
+        assertThat(thresholdData.path("balanceAmount").isNumber()).isTrue();
+        assertThat(capturedOperatorId.get()).isEqualTo(providerBalanceWriteUserId);
+        assertThat(capturedOperatorName.get()).isEqualTo(providerBalanceWriteUserNickname);
+        var thresholdCaptor = ArgumentCaptor.forClass(
+                AiplatformProviderAccountBalanceThresholdWireRequest.class);
+        verify(aiplatformClient).updateProviderAccountBalanceThreshold(eq(PROVIDER_KEY),
+                thresholdCaptor.capture());
+        assertThat(thresholdCaptor.getValue().threshold()).isEqualByComparingTo("80.00");
+
+        // 三新写码不含读码与账号三写码——账号四码端点与余额三读口均 403
+        assertThat(getWithToken(PROVIDER_ACCOUNTS_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(PROVIDER_ACCOUNT_BALANCE_ALERTS_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(PROVIDER_ACCOUNT_BALANCE_ALERT_TRACES_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(postWithToken(PROVIDER_ACCOUNTS_ENDPOINT, PROVIDER_ACCOUNT_CREATE_BODY, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(putWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, PROVIDER_ACCOUNT_UPDATE_BODY, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(deleteWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+
+        // 反向隔离：持账号三写码（create/update/delete）亦不越权三余额写码
+        String accountWriteToken = login(usernameWithProviderAccountWrite);
+        assertThat(postWithToken(PROVIDER_ACCOUNT_BALANCE_REFRESH_ENDPOINT, accountWriteToken).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(putWithToken(PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_ENDPOINT,
+                PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_BODY, accountWriteToken).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(putWithToken(PROVIDER_ACCOUNT_BALANCE_THRESHOLD_ENDPOINT,
+                PROVIDER_ACCOUNT_BALANCE_THRESHOLD_BODY, accountWriteToken).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("账号行未查询余额 → 北向 JSON null 如实在场（balanceAmount/balanceAvailable/balanceCheckedAt 不伪装 0/false 也不省略字段）")
+    void given_unqueriedBalanceAccount_when_listProviders_then_nullFieldsSerializedPresent() throws Exception {
+        when(aiplatformClient.listProviderAccounts()).thenReturn(List.of(
+                new AiplatformProviderAccountWireResponse(
+                        "deepseek", "deepseek", "https://api.deepseek.com", null, true,
+                        null, null, LocalDateTime.of(2026, 10, 20, 10, 0, 0),
+                        true, new BigDecimal("100.00"), null, "CNY", null, false, false, null)));
+
+        ResponseEntity<String> response = getWithToken(PROVIDER_ACCOUNTS_ENDPOINT, login(usernameWithReadPermission));
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode row = objectMapper.readTree(response.getBody()).path("data").get(0);
+        // 可空余额三件：字段在场且为 JSON null（不伪装 0/false，也不因 null 被省略）
+        assertThat(row.has("balanceAmount")).isTrue();
+        assertThat(row.path("balanceAmount").isNull()).isTrue();
+        assertThat(row.has("balanceAvailable")).isTrue();
+        assertThat(row.path("balanceAvailable").isNull()).isTrue();
+        assertThat(row.has("balanceCheckedAt")).isTrue();
+        assertThat(row.path("balanceCheckedAt").isNull()).isTrue();
+        // 非可空字段照常：threshold 数值、布尔 false 如实
+        assertThat(row.path("balanceThreshold").isNumber()).isTrue();
+        assertThat(row.path("balanceThreshold").decimalValue()).isEqualByComparingTo("100.00");
+        assertThat(row.path("balanceLow").asBoolean()).isFalse();
+        assertThat(row.path("balanceRed").asBoolean()).isFalse();
+        assertThat(row.path("balanceQueryable").asBoolean()).isTrue();
+        assertThat(row.path("balanceCurrency").asText()).isEqualTo("CNY");
+    }
+
+    @Test
+    @DisplayName("仅 provider-account:balance-refresh 单码 → 只放行刷新 200，改设置/改阈值/读面均 403（写码彼此独立）")
+    void given_nonSuperAdminWithBalanceRefreshOnly_when_writeAndRead_then_onlyRefreshAllowed() {
+        String token = login(usernameWithProviderBalanceRefreshOnly);
+
+        assertThat(postWithToken(PROVIDER_ACCOUNT_BALANCE_REFRESH_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(putWithToken(PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_ENDPOINT,
+                PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_BODY, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(putWithToken(PROVIDER_ACCOUNT_BALANCE_THRESHOLD_ENDPOINT,
+                PROVIDER_ACCOUNT_BALANCE_THRESHOLD_BODY, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(PROVIDER_ACCOUNT_BALANCE_ALERTS_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("余额写口下游错误（PRJ_034／PRJ_108／PRJ_065／PRJ_107）→ 北向 HTTP 状态＋数字业务码＋message 原样透传")
+    void given_downstreamErrors_when_balanceWrites_then_envelopesPassedThrough() throws Exception {
+        String token = login(usernameWithProviderBalanceWrite);
+
+        // 改设置缺操作者头：400 + 4034
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
+                "{\"code\":4034,\"message\":\"操作者不能为空\",\"data\":null}")))
+                .when(aiplatformClient).updateProviderAccountBalanceAlertSettings(
+                        any(AiplatformProviderAccountBalanceAlertSettingsWireRequest.class));
+        ResponseEntity<String> operatorMissing = putWithToken(PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_ENDPOINT,
+                PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_BODY, token);
+        assertThat(operatorMissing.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        JsonNode operatorMissingRoot = objectMapper.readTree(operatorMissing.getBody());
+        assertThat(operatorMissingRoot.path("code").asInt()).isEqualTo(4034);
+        assertThat(operatorMissingRoot.path("message").asText()).isEqualTo("操作者不能为空");
+        assertThat(operatorMissingRoot.path("data").isNull()).isTrue();
+
+        // 收件邮箱格式不对：400 + 4108
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
+                "{\"code\":4108,\"message\":\"收件邮箱格式不对：not-an-email\",\"data\":null}")))
+                .when(aiplatformClient).updateProviderAccountBalanceAlertSettings(
+                        any(AiplatformProviderAccountBalanceAlertSettingsWireRequest.class));
+        ResponseEntity<String> badEmail = putWithToken(PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_ENDPOINT,
+                "{\"recipientEmail\":\"not-an-email\"}", token);
+        assertThat(badEmail.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        JsonNode badEmailRoot = objectMapper.readTree(badEmail.getBody());
+        assertThat(badEmailRoot.path("code").asInt()).isEqualTo(4108);
+        assertThat(badEmailRoot.path("message").asText()).isEqualTo("收件邮箱格式不对：not-an-email");
+        assertThat(badEmailRoot.path("data").isNull()).isTrue();
+
+        // 改阈值账号不存在：404 + 4065
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(404,
+                "{\"code\":4065,\"message\":\"供应商账号不存在\",\"data\":null}")))
+                .when(aiplatformClient).updateProviderAccountBalanceThreshold(eq(PROVIDER_KEY),
+                        any(AiplatformProviderAccountBalanceThresholdWireRequest.class));
+        ResponseEntity<String> notFound = putWithToken(PROVIDER_ACCOUNT_BALANCE_THRESHOLD_ENDPOINT,
+                PROVIDER_ACCOUNT_BALANCE_THRESHOLD_BODY, token);
+        assertThat(notFound.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        JsonNode notFoundRoot = objectMapper.readTree(notFound.getBody());
+        assertThat(notFoundRoot.path("code").asInt()).isEqualTo(4065);
+        assertThat(notFoundRoot.path("message").asText()).isEqualTo("供应商账号不存在");
+
+        // 阈值必须大于 0：400 + 4107
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
+                "{\"code\":4107,\"message\":\"余额提醒阈值必须大于 0（元）：0\",\"data\":null}")))
+                .when(aiplatformClient).updateProviderAccountBalanceThreshold(eq(PROVIDER_KEY),
+                        any(AiplatformProviderAccountBalanceThresholdWireRequest.class));
+        ResponseEntity<String> badThreshold = putWithToken(PROVIDER_ACCOUNT_BALANCE_THRESHOLD_ENDPOINT,
+                "{\"threshold\":0}", token);
+        assertThat(badThreshold.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        JsonNode badThresholdRoot = objectMapper.readTree(badThreshold.getBody());
+        assertThat(badThresholdRoot.path("code").asInt()).isEqualTo(4107);
+        assertThat(badThresholdRoot.path("message").asText()).isEqualTo("余额提醒阈值必须大于 0（元）：0");
+    }
+
+    @Test
     @DisplayName("旧码 model-provider:* 四码均不再被 PermissionScanner 注册 → 角色授权拒绝（ADMIN_009 权限不存在，无别名兼容）")
     void given_legacyModelProviderCodes_when_assignPermissions_then_rejectedAsUnregistered() {
         String suffix = uuidSuffix();
@@ -6462,8 +6854,8 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("超管（SUPER_ADMIN 角色、未授予 provider-account 四码）→ 供应商账号七端点 200（框架 bypass 放行）")
-    void given_superAdminWithoutProviderAccountCodes_when_sevenEndpoints_then_200ByBypass() {
+    @DisplayName("超管（SUPER_ADMIN 角色、未授予 provider-account 七码）→ 供应商账号十三端点 200（框架 bypass 放行）")
+    void given_superAdminWithoutProviderAccountCodes_when_thirteenEndpoints_then_200ByBypass() {
         // 超管自包含种子（#144/#145/#147 同款）：不授予任何权限，完全依赖框架
         // AuthorizationBypassResolver 放行——票面验收点名三态「无码 403/有码放行/超管 bypass」
         String token = loginFreshSuperAdmin("aiplapsa");
@@ -6481,6 +6873,21 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(postWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT + "/remote-models", token).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
         assertThat(getWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT + "/traces", token).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        // 余额提醒六口（#151）：三读口复用 read、三新写码——超管 bypass 全放行
+        assertThat(postWithToken(PROVIDER_ACCOUNT_BALANCE_REFRESH_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(PROVIDER_ACCOUNT_BALANCE_ALERTS_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(putWithToken(PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_ENDPOINT,
+                PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_BODY, token).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(PROVIDER_ACCOUNT_BALANCE_ALERT_TRACES_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(putWithToken(PROVIDER_ACCOUNT_BALANCE_THRESHOLD_ENDPOINT,
+                PROVIDER_ACCOUNT_BALANCE_THRESHOLD_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
     }
 

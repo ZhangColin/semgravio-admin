@@ -2,11 +2,21 @@ package com.semgravio.admin.aiplatform.application;
 
 import java.util.List;
 
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProviderAccountBalanceAlertSettingsCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProviderAccountBalanceThresholdCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProviderAccountCreateCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProviderAccountUpdateCommand;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProviderAccountBalanceAlertSettingsResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProviderAccountBalanceAlertTraceResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProviderAccountBalanceAlertsResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProviderAccountResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProviderAccountTraceResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformRemoteModelCatalogResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountBalanceAlertSettingsWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountBalanceAlertSettingsWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountBalanceAlertTraceWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountBalanceAlertsWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountBalanceThresholdWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountCreateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountUpdateWireRequest;
@@ -134,11 +144,98 @@ public class AiplatformProviderAccountAppService {
                 .toList();
     }
 
-    /** wire 行 → 北向行（掩码值与 vendor 忠实透传——admin 不二次处理不尝试解掩、不推导）。 */
+    /**
+     * 立即查询全部可查余额账号（透传 aiplatform，余额提醒写口）——触发上游查询并更新
+     * 余额快照／告警（非幂等只读探测，挂独立写码 balance-refresh）；回执＝刷新后的账号
+     * 清单（行形状同清单，含 8 个余额字段；null 面原样透传不伪装 0/false）。
+     */
+    public List<AiplatformProviderAccountResponse> refreshProviderBalances() {
+        return aiplatformClient.refreshProviderAccountBalances().stream()
+                .map(AiplatformProviderAccountAppService::toProvider)
+                .toList();
+    }
+
+    /**
+     * 页面顶部余额告警读面（透传 aiplatform）——只列低于阈值或已标红的账号（账号键序），
+     * 收件邮箱随包返回（null＝未配置）；纯读。
+     */
+    public AiplatformProviderAccountBalanceAlertsResponse getBalanceAlerts() {
+        return toAlerts(aiplatformClient.getProviderAccountBalanceAlerts());
+    }
+
+    /**
+     * 余额提醒全局设置读面（透传 aiplatform）——收件邮箱（全平台一个，null＝未配置）＋
+     * 最近调整操作者与时刻；阈值在账号行 balanceThreshold，不在此。
+     */
+    public AiplatformProviderAccountBalanceAlertSettingsResponse getBalanceAlertSettings() {
+        return toAlertSettings(aiplatformClient.getProviderAccountBalanceAlertSettings());
+    }
+
+    /**
+     * 改余额提醒收件邮箱（透传 aiplatform，写口）——空＝清空（只提示不发邮件）；格式非法
+     * 400 PRJ_108、缺操作者头 400 PRJ_034 由 provider 拦并透传，BFF 零校验原样出站。
+     */
+    public AiplatformProviderAccountBalanceAlertSettingsResponse updateBalanceAlertSettings(
+            AiplatformProviderAccountBalanceAlertSettingsCommand command) {
+        return toAlertSettings(aiplatformClient.updateProviderAccountBalanceAlertSettings(
+                new AiplatformProviderAccountBalanceAlertSettingsWireRequest(command.recipientEmail())));
+    }
+
+    /**
+     * 余额提醒配置变更留痕读面（透传 aiplatform）——append-only、最近先；阈值变更带账号键、
+     * 收件邮箱变更为 null；id 为 int64 JSON number（BigInteger 承接，不套 TSID 字符串）。
+     */
+    public List<AiplatformProviderAccountBalanceAlertTraceResponse> listBalanceAlertTraces() {
+        return aiplatformClient.listProviderAccountBalanceAlertTraces().stream()
+                .map(AiplatformProviderAccountAppService::toBalanceAlertTrace)
+                .toList();
+    }
+
+    /**
+     * 改单账号低余额阈值（透传 aiplatform，写口）——阈值元、>0（400 PRJ_107，入库两位小数
+     * 归 provider）、账号不存在 404 PRJ_065、缺操作者头 400 PRJ_034 均原样透传；回执＝该账号行。
+     */
+    public AiplatformProviderAccountResponse updateBalanceThreshold(
+            String providerKey, AiplatformProviderAccountBalanceThresholdCommand command) {
+        return toProvider(aiplatformClient.updateProviderAccountBalanceThreshold(providerKey,
+                new AiplatformProviderAccountBalanceThresholdWireRequest(command.threshold())));
+    }
+
+    /** wire 行 → 北向行（掩码值、vendor 与 8 个余额字段忠实透传——null 不伪装 0／false）。 */
     private static AiplatformProviderAccountResponse toProvider(AiplatformProviderAccountWireResponse wire) {
         return new AiplatformProviderAccountResponse(
                 wire.providerKey(), wire.vendor(), wire.baseUrl(), wire.apiKeyMasked(), wire.enabled(),
-                wire.operatorId(), wire.operatorName(), wire.updatedAt());
+                wire.operatorId(), wire.operatorName(), wire.updatedAt(),
+                wire.balanceQueryable(), wire.balanceThreshold(), wire.balanceAmount(),
+                wire.balanceCurrency(), wire.balanceAvailable(), wire.balanceLow(), wire.balanceRed(),
+                wire.balanceCheckedAt());
+    }
+
+    /** wire 告警读面 → 北向告警读面（收件邮箱 null 原样、告警行七字段逐字段镜像）。 */
+    private static AiplatformProviderAccountBalanceAlertsResponse toAlerts(
+            AiplatformProviderAccountBalanceAlertsWireResponse wire) {
+        return new AiplatformProviderAccountBalanceAlertsResponse(
+                wire.recipientEmail(),
+                wire.alerts().stream()
+                        .map(entry -> new AiplatformProviderAccountBalanceAlertsResponse.AlertEntry(
+                                entry.providerKey(), entry.balanceAmount(), entry.balanceCurrency(),
+                                entry.balanceThreshold(), entry.low(), entry.red(), entry.checkedAt()))
+                        .toList());
+    }
+
+    /** wire 设置读面／写回执 → 北向设置读面／写回执（四字段逐字段镜像，null 原样）。 */
+    private static AiplatformProviderAccountBalanceAlertSettingsResponse toAlertSettings(
+            AiplatformProviderAccountBalanceAlertSettingsWireResponse wire) {
+        return new AiplatformProviderAccountBalanceAlertSettingsResponse(
+                wire.recipientEmail(), wire.operatorId(), wire.operatorName(), wire.updatedAt());
+    }
+
+    /** wire 余额提醒留痕行 → 北向留痕行（id BigInteger 数字型别原样、kind code 与 kindName 随行）。 */
+    private static AiplatformProviderAccountBalanceAlertTraceResponse toBalanceAlertTrace(
+            AiplatformProviderAccountBalanceAlertTraceWireResponse wire) {
+        return new AiplatformProviderAccountBalanceAlertTraceResponse(
+                wire.id(), wire.kind(), wire.kindName(), wire.providerKey(),
+                wire.oldValue(), wire.newValue(), wire.operatorId(), wire.operatorName(), wire.createdAt());
     }
 
     /** wire 留痕行 → 北向留痕行（apiKey 快照掩码值与 vendor 新旧值忠实透传）。 */

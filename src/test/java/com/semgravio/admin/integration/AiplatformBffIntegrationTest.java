@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.net.http.HttpHeaders;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -52,6 +53,8 @@ import com.semgravio.admin.aiplatform.application.dto.command.AiplatformBillingM
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformBillingReselectSourceCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformContractActionCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformEdgeModelUpdateCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProviderAccountBalanceAlertSettingsCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProviderAccountBalanceThresholdCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProviderAccountCreateCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProviderAccountUpdateCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformModelConfigCreateCommand;
@@ -133,6 +136,11 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformTimeBreakdo
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialListWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialSummaryWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountBalanceAlertSettingsWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountBalanceAlertSettingsWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountBalanceAlertTraceWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountBalanceAlertsWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountBalanceThresholdWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountCreateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountUpdateWireRequest;
@@ -1174,7 +1182,9 @@ class AiplatformBffIntegrationTest {
     private static AiplatformProviderAccountWireResponse providerAccountWire(String apiKeyMasked) {
         return new AiplatformProviderAccountWireResponse(
                 "volcengine", "volcengine", "https://ark.cn-beijing.volces.com/api/v3", apiKeyMasked, true,
-                "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 2, 15, 20, 0));
+                "700210", "运营·智能体管理员", LocalDateTime.of(2026, 11, 2, 15, 20, 0),
+                true, new BigDecimal("100.0"), new BigDecimal("42.5"), "CNY", true, true, false,
+                LocalDateTime.of(2026, 11, 2, 15, 20, 0));
     }
 
     @Test
@@ -1182,7 +1192,8 @@ class AiplatformBffIntegrationTest {
         when(aiplatformClient.listProviderAccounts()).thenReturn(List.of(
                 new AiplatformProviderAccountWireResponse(
                         "deepseek-2", "deepseek", "https://api.deepseek.com", null, true,
-                        null, null, LocalDateTime.of(2026, 10, 20, 10, 0, 0)),
+                        null, null, LocalDateTime.of(2026, 10, 20, 10, 0, 0),
+                        false, new BigDecimal("100.0"), null, "CNY", null, false, false, null),
                 providerAccountWire("****cd12")));
         when(aiplatformClient.getProviderAccount("volcengine")).thenReturn(providerAccountWire("****cd12"));
 
@@ -1328,6 +1339,214 @@ class AiplatformBffIntegrationTest {
         assertThat(traces.get(2).newApiKeyMasked()).isNull();
         assertThat(traces.get(2).newEnabled()).isNull();
         assertThat(traces.get(2).operatedAt()).isEqualTo(LocalDateTime.of(2026, 11, 1, 9, 30, 0));
+    }
+
+    @Test
+    void given_providerWiresWithBalanceFields_when_listAndDetail_then_eightBalanceFieldsMirroredNullsKept() {
+        when(aiplatformClient.listProviderAccounts()).thenReturn(List.of(
+                new AiplatformProviderAccountWireResponse(
+                        "deepseek-2", "deepseek", "https://api.deepseek.com", null, true,
+                        null, null, LocalDateTime.of(2026, 10, 20, 10, 0, 0),
+                        false, new BigDecimal("100.0"), null, "CNY", null, false, false, null),
+                providerAccountWire("****cd12")));
+        when(aiplatformClient.getProviderAccount("volcengine")).thenReturn(providerAccountWire("****cd12"));
+
+        var providers = providerAccountAppService.listProviders();
+        var detail = providerAccountAppService.getProvider("volcengine");
+
+        // 未查询账号：可空余额字段 null 原样（不伪装 0/false）、balanceQueryable false
+        var unqueried = providers.get(0);
+        assertThat(unqueried.balanceQueryable()).isFalse();
+        assertThat(unqueried.balanceThreshold()).isEqualByComparingTo("100.0");
+        assertThat(unqueried.balanceAmount()).isNull();
+        assertThat(unqueried.balanceCurrency()).isEqualTo("CNY");
+        assertThat(unqueried.balanceAvailable()).isNull();
+        assertThat(unqueried.balanceLow()).isFalse();
+        assertThat(unqueried.balanceRed()).isFalse();
+        assertThat(unqueried.balanceCheckedAt()).isNull();
+        // 已查询账号：八件逐字段映射
+        assertThat(detail.balanceQueryable()).isTrue();
+        assertThat(detail.balanceThreshold()).isEqualByComparingTo("100.0");
+        assertThat(detail.balanceAmount()).isEqualByComparingTo("42.5");
+        assertThat(detail.balanceCurrency()).isEqualTo("CNY");
+        assertThat(detail.balanceAvailable()).isTrue();
+        assertThat(detail.balanceLow()).isTrue();
+        assertThat(detail.balanceRed()).isFalse();
+        assertThat(detail.balanceCheckedAt()).isEqualTo(LocalDateTime.of(2026, 11, 2, 15, 20, 0));
+    }
+
+    @Test
+    void given_balRefreshWire_when_refreshBalances_then_listMappedWithBalanceFields() {
+        when(aiplatformClient.refreshProviderAccountBalances()).thenReturn(List.of(
+                new AiplatformProviderAccountWireResponse(
+                        "deepseek", "deepseek", "https://api.deepseek.com", "****9f2c", true,
+                        "700210", "运营·余额管理员", LocalDateTime.of(2026, 12, 14, 9, 30, 0),
+                        true, new BigDecimal("80.00"), new BigDecimal("42.5"), "CNY", true, true, false,
+                        LocalDateTime.of(2026, 12, 14, 9, 30, 0))));
+
+        var refreshed = providerAccountAppService.refreshProviderBalances();
+
+        assertThat(refreshed).hasSize(1);
+        var row = refreshed.get(0);
+        assertThat(row.providerKey()).isEqualTo("deepseek");
+        assertThat(row.balanceQueryable()).isTrue();
+        assertThat(row.balanceThreshold()).isEqualByComparingTo("80.00");
+        assertThat(row.balanceAmount()).isEqualByComparingTo("42.5");
+        assertThat(row.balanceCurrency()).isEqualTo("CNY");
+        assertThat(row.balanceAvailable()).isTrue();
+        assertThat(row.balanceLow()).isTrue();
+        assertThat(row.balanceRed()).isFalse();
+        assertThat(row.balanceCheckedAt()).isEqualTo(LocalDateTime.of(2026, 12, 14, 9, 30, 0));
+    }
+
+    @Test
+    void given_balanceAlertsWire_when_getBalanceAlerts_then_alertsMappedAndNullRecipientStaysNull() {
+        when(aiplatformClient.getProviderAccountBalanceAlerts()).thenReturn(
+                new AiplatformProviderAccountBalanceAlertsWireResponse(
+                        null,
+                        List.of(new AiplatformProviderAccountBalanceAlertsWireResponse.AlertEntryWire(
+                                "deepseek", new BigDecimal("42.5"), "CNY", new BigDecimal("100.00"),
+                                true, false, LocalDateTime.of(2026, 12, 14, 9, 0, 0)),
+                                new AiplatformProviderAccountBalanceAlertsWireResponse.AlertEntryWire(
+                                        "volcengine", new BigDecimal("0.0"), "CNY", new BigDecimal("50.00"),
+                                        false, true, LocalDateTime.of(2026, 12, 14, 9, 0, 0)))));
+
+        var alerts = providerAccountAppService.getBalanceAlerts();
+
+        // recipientEmail null＝未配置原样透传（不伪装空串）
+        assertThat(alerts.recipientEmail()).isNull();
+        assertThat(alerts.alerts()).hasSize(2);
+        var lowOnly = alerts.alerts().get(0);
+        assertThat(lowOnly.providerKey()).isEqualTo("deepseek");
+        assertThat(lowOnly.balanceAmount()).isEqualByComparingTo("42.5");
+        assertThat(lowOnly.balanceCurrency()).isEqualTo("CNY");
+        assertThat(lowOnly.balanceThreshold()).isEqualByComparingTo("100.00");
+        assertThat(lowOnly.low()).isTrue();
+        assertThat(lowOnly.red()).isFalse();
+        assertThat(lowOnly.checkedAt()).isEqualTo(LocalDateTime.of(2026, 12, 14, 9, 0, 0));
+        assertThat(alerts.alerts().get(1).low()).isFalse();
+        assertThat(alerts.alerts().get(1).red()).isTrue();
+    }
+
+    @Test
+    void given_settingsWires_when_getAndUpdateSettings_then_mappedAndCommandWirePreserved() {
+        var settingsWire = new AiplatformProviderAccountBalanceAlertSettingsWireResponse(
+                "ops@example.com", "700210", "运营·余额管理员",
+                LocalDateTime.of(2026, 12, 14, 9, 30, 0));
+        when(aiplatformClient.getProviderAccountBalanceAlertSettings()).thenReturn(
+                new AiplatformProviderAccountBalanceAlertSettingsWireResponse(
+                        null, null, null, LocalDateTime.of(2026, 12, 14, 9, 30, 0)));
+        when(aiplatformClient.updateProviderAccountBalanceAlertSettings(
+                any(AiplatformProviderAccountBalanceAlertSettingsWireRequest.class))).thenReturn(settingsWire);
+
+        var read = providerAccountAppService.getBalanceAlertSettings();
+        assertThat(read.recipientEmail()).isNull();
+        assertThat(read.operatorId()).isNull();
+        assertThat(read.operatorName()).isNull();
+        assertThat(read.updatedAt()).isEqualTo(LocalDateTime.of(2026, 12, 14, 9, 30, 0));
+
+        var updated = providerAccountAppService.updateBalanceAlertSettings(
+                new AiplatformProviderAccountBalanceAlertSettingsCommand("ops@example.com"));
+        assertThat(updated.recipientEmail()).isEqualTo("ops@example.com");
+        assertThat(updated.operatorId()).isEqualTo("700210");
+        assertThat(updated.operatorName()).isEqualTo("运营·余额管理员");
+        assertThat(updated.updatedAt()).isEqualTo(LocalDateTime.of(2026, 12, 14, 9, 30, 0));
+        verify(aiplatformClient).updateProviderAccountBalanceAlertSettings(
+                new AiplatformProviderAccountBalanceAlertSettingsWireRequest("ops@example.com"));
+
+        // 空串＝清空与 null 缺省肢原样透传到 wire（不代填不归一）
+        providerAccountAppService.updateBalanceAlertSettings(
+                new AiplatformProviderAccountBalanceAlertSettingsCommand(""));
+        verify(aiplatformClient).updateProviderAccountBalanceAlertSettings(
+                new AiplatformProviderAccountBalanceAlertSettingsWireRequest(""));
+        providerAccountAppService.updateBalanceAlertSettings(
+                new AiplatformProviderAccountBalanceAlertSettingsCommand(null));
+        verify(aiplatformClient).updateProviderAccountBalanceAlertSettings(
+                new AiplatformProviderAccountBalanceAlertSettingsWireRequest(null));
+    }
+
+    @Test
+    void given_balanceAlertTraceWires_when_listBalanceAlertTraces_then_numericIdAndKindsMapped() {
+        when(aiplatformClient.listProviderAccountBalanceAlertTraces()).thenReturn(List.of(
+                new AiplatformProviderAccountBalanceAlertTraceWireResponse(
+                        new BigInteger("700300000000002"), 2, "阈值", "deepseek",
+                        "100.00", "80.00", "700210", "运营·余额管理员",
+                        LocalDateTime.of(2026, 12, 14, 9, 30, 0)),
+                new AiplatformProviderAccountBalanceAlertTraceWireResponse(
+                        new BigInteger("700300000000001"), 1, "收件邮箱", null,
+                        null, "ops@example.com", "700100", "运营·平台管理员",
+                        LocalDateTime.of(2026, 12, 14, 9, 0, 0))));
+
+        var traces = providerAccountAppService.listBalanceAlertTraces();
+
+        assertThat(traces).hasSize(2);
+        var threshold = traces.get(0);
+        assertThat(threshold.id()).isEqualTo(new BigInteger("700300000000002"));
+        assertThat(threshold.kind()).isEqualTo(2);
+        assertThat(threshold.kindName()).isEqualTo("阈值");
+        assertThat(threshold.providerKey()).isEqualTo("deepseek");
+        assertThat(threshold.oldValue()).isEqualTo("100.00");
+        assertThat(threshold.newValue()).isEqualTo("80.00");
+        assertThat(threshold.operatorId()).isEqualTo("700210");
+        assertThat(threshold.operatorName()).isEqualTo("运营·余额管理员");
+        assertThat(threshold.createdAt()).isEqualTo(LocalDateTime.of(2026, 12, 14, 9, 30, 0));
+        var email = traces.get(1);
+        assertThat(email.kind()).isEqualTo(1);
+        assertThat(email.kindName()).isEqualTo("收件邮箱");
+        assertThat(email.providerKey()).isNull();
+        assertThat(email.oldValue()).isNull();
+        assertThat(email.newValue()).isEqualTo("ops@example.com");
+    }
+
+    @Test
+    void given_thresholdCommand_when_updateBalanceThreshold_then_wireRequestMappedAndAccountReceiptReturned() {
+        when(aiplatformClient.updateProviderAccountBalanceThreshold(
+                eq("volcengine"), any(AiplatformProviderAccountBalanceThresholdWireRequest.class)))
+                .thenReturn(providerAccountWire("****cd12"));
+
+        var receipt = providerAccountAppService.updateBalanceThreshold("volcengine",
+                new AiplatformProviderAccountBalanceThresholdCommand(new BigDecimal("80.00")));
+
+        ArgumentCaptor<AiplatformProviderAccountBalanceThresholdWireRequest> captor =
+                ArgumentCaptor.forClass(AiplatformProviderAccountBalanceThresholdWireRequest.class);
+        verify(aiplatformClient).updateProviderAccountBalanceThreshold(eq("volcengine"), captor.capture());
+        assertThat(captor.getValue().threshold()).isEqualByComparingTo("80.00");
+        // 回执＝该账号行（含 8 个余额字段）
+        assertThat(receipt.providerKey()).isEqualTo("volcengine");
+        assertThat(receipt.apiKeyMasked()).isEqualTo("****cd12");
+        assertThat(receipt.balanceThreshold()).isEqualByComparingTo("100.0");
+        assertThat(receipt.balanceCheckedAt()).isEqualTo(LocalDateTime.of(2026, 11, 2, 15, 20, 0));
+    }
+
+    @Test
+    void given_prj107AndPrj108FromDownstream_when_balanceWrites_then_errorEnvelopesPassedThrough() {
+        when(aiplatformClient.updateProviderAccountBalanceThreshold(
+                eq("volcengine"), any(AiplatformProviderAccountBalanceThresholdWireRequest.class)))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
+                        "{\"code\":4107,\"message\":\"余额提醒阈值必须大于 0（元）：0\",\"data\":null}")));
+        when(aiplatformClient.updateProviderAccountBalanceAlertSettings(
+                any(AiplatformProviderAccountBalanceAlertSettingsWireRequest.class)))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
+                        "{\"code\":4108,\"message\":\"收件邮箱格式不对：not-an-email\",\"data\":null}")));
+
+        assertThatThrownBy(() -> providerAccountAppService.updateBalanceThreshold("volcengine",
+                new AiplatformProviderAccountBalanceThresholdCommand(BigDecimal.ZERO)))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(400);
+                    assertThat(upstream.envelopeCode()).isEqualTo(4107);
+                    assertThat(upstream.getMessage()).isEqualTo("余额提醒阈值必须大于 0（元）：0");
+                });
+        assertThatThrownBy(() -> providerAccountAppService.updateBalanceAlertSettings(
+                new AiplatformProviderAccountBalanceAlertSettingsCommand("not-an-email")))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(400);
+                    assertThat(upstream.envelopeCode()).isEqualTo(4108);
+                    assertThat(upstream.getMessage()).isEqualTo("收件邮箱格式不对：not-an-email");
+                });
     }
 
     @Test

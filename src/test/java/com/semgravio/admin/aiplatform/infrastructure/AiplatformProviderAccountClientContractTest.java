@@ -1,5 +1,7 @@
 package com.semgravio.admin.aiplatform.infrastructure;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -8,8 +10,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.semgravio.admin.aiplatform.application.AiplatformUpstreamException;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProviderAccountBalanceAlertSettingsCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProviderAccountBalanceThresholdCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProviderAccountCreateCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProviderAccountUpdateCommand;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProviderAccountBalanceAlertTraceResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProviderAccountResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProviderAccountTraceResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformRemoteModelCatalogResponse;
@@ -25,7 +30,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * {@code ProviderAccountUpdateCommand} / {@code ProviderAccount#maskApiKey} / V44 种子 /
  * {@code BackofficeModelCatalogSeamTest} 实值核实）：</p>
  * <ul>
- *   <li>七端点均包 {@code ApiResponse<T>} 信封，按信封反序列化取 {@code .data()}：清单/
+ *   <li>七账号端点＋六余额提醒端点（#151）均包 {@code ApiResponse<T>} 信封，按信封反序列化取 {@code .data()}：清单/
  *       留痕 data 为<strong>裸 List</strong>（通道行/留痕行有界，List 直出不造分页）；
  *       单行/创建/更新回执同形（单对象）；删除回执 {@code ApiResponse<Void>}（data null
  *       ——信封即回执，同生产承接置位口形制）；远端清单拉取回执为单对象（对照结构
@@ -99,7 +104,15 @@ class AiplatformProviderAccountClientContractTest {
                   "enabled": true,
                   "operatorId": null,
                   "operatorName": null,
-                  "updatedAt": "2026-10-20T10:00:00"
+                  "updatedAt": "2026-10-20T10:00:00",
+                  "balanceQueryable": true,
+                  "balanceThreshold": 100.00,
+                  "balanceAmount": null,
+                  "balanceCurrency": "CNY",
+                  "balanceAvailable": null,
+                  "balanceLow": false,
+                  "balanceRed": false,
+                  "balanceCheckedAt": null
                 },
                 {
                   "providerKey": "deepseek-2",
@@ -109,7 +122,15 @@ class AiplatformProviderAccountClientContractTest {
                   "enabled": true,
                   "operatorId": "700210",
                   "operatorName": "运营·智能体管理员",
-                  "updatedAt": "2026-11-02T15:20:00"
+                  "updatedAt": "2026-11-02T15:20:00",
+                  "balanceQueryable": false,
+                  "balanceThreshold": 100.00,
+                  "balanceAmount": null,
+                  "balanceCurrency": "CNY",
+                  "balanceAvailable": null,
+                  "balanceLow": false,
+                  "balanceRed": false,
+                  "balanceCheckedAt": null
                 },
                 {
                   "providerKey": "volcengine",
@@ -119,7 +140,15 @@ class AiplatformProviderAccountClientContractTest {
                   "enabled": true,
                   "operatorId": null,
                   "operatorName": null,
-                  "updatedAt": "2026-10-20T10:00:00"
+                  "updatedAt": "2026-10-20T10:00:00",
+                  "balanceQueryable": true,
+                  "balanceThreshold": 50.00,
+                  "balanceAmount": 42.5,
+                  "balanceCurrency": "CNY",
+                  "balanceAvailable": true,
+                  "balanceLow": true,
+                  "balanceRed": false,
+                  "balanceCheckedAt": "2026-11-02T15:20:00"
                 }
               ],
               "requestId": "req-mp1a2b",
@@ -144,7 +173,15 @@ class AiplatformProviderAccountClientContractTest {
                 "enabled": true,
                 "operatorId": "700210",
                 "operatorName": "运营·智能体管理员",
-                "updatedAt": "2026-11-02T15:20:00"
+                "updatedAt": "2026-11-02T15:20:00",
+                "balanceQueryable": true,
+                "balanceThreshold": 100.0,
+                "balanceAmount": 42.5,
+                "balanceCurrency": "CNY",
+                "balanceAvailable": true,
+                "balanceLow": true,
+                "balanceRed": false,
+                "balanceCheckedAt": "2026-11-02T15:20:00"
               },
               "requestId": "req-mp3c4d",
               "errors": null
@@ -321,6 +358,109 @@ class AiplatformProviderAccountClientContractTest {
             }
             """;
 
+    /** 余额告警读面（#151 镜像 provider #723）：收件邮箱随包＋两告警行（低余额不红／标红不低）。 */
+    private static final String BALANCE_ALERTS_ENVELOPE = """
+            {
+              "code": 0,
+              "message": "ok",
+              "data": {
+                "recipientEmail": "ops@example.com",
+                "alerts": [
+                  {
+                    "providerKey": "deepseek",
+                    "balanceAmount": 42.5,
+                    "balanceCurrency": "CNY",
+                    "balanceThreshold": 100.00,
+                    "low": true,
+                    "red": false,
+                    "checkedAt": "2026-12-14T09:00:00"
+                  },
+                  {
+                    "providerKey": "volcengine",
+                    "balanceAmount": 0.0,
+                    "balanceCurrency": "CNY",
+                    "balanceThreshold": 50.00,
+                    "low": false,
+                    "red": true,
+                    "checkedAt": "2026-12-14T09:00:00"
+                  }
+                ]
+              },
+              "requestId": "req-bal1a2",
+              "errors": null
+            }
+            """;
+
+    /** 余额提醒全局设置读面／写口回执：收件邮箱＋最近调整操作者两肢＋时刻。 */
+    private static final String BALANCE_ALERT_SETTINGS_ENVELOPE = """
+            {
+              "code": 0,
+              "message": "ok",
+              "data": {
+                "recipientEmail": "ops@example.com",
+                "operatorId": "700210",
+                "operatorName": "运营·余额管理员",
+                "updatedAt": "2026-12-14T09:30:00"
+              },
+              "requestId": "req-bal3c4",
+              "errors": null
+            }
+            """;
+
+    /** 余额提醒全局设置读面（未配置态）：recipientEmail 与最近调整操作者全部 null——如实透传不伪装空串。 */
+    private static final String BALANCE_ALERT_SETTINGS_NULL_ENVELOPE = """
+            {
+              "code": 0,
+              "message": "ok",
+              "data": {
+                "recipientEmail": null,
+                "operatorId": null,
+                "operatorName": null,
+                "updatedAt": "2026-12-14T09:30:00"
+              },
+              "requestId": "req-bal5d6",
+              "errors": null
+            }
+            """;
+
+    /**
+     * 余额提醒配置变更留痕（裸 List，最近先）：首条阈值变更（kind=2，带 providerKey、
+     * old/new 值）＋次条收件邮箱变更（kind=1，providerKey null、oldValue null）——id 为
+     * int64 JSON number（不套 TSID 字符串）。
+     */
+    private static final String BALANCE_ALERT_TRACES_ENVELOPE = """
+            {
+              "code": 0,
+              "message": "ok",
+              "data": [
+                {
+                  "id": 700300000000002,
+                  "kind": 2,
+                  "kindName": "阈值",
+                  "providerKey": "deepseek",
+                  "oldValue": "100.00",
+                  "newValue": "80.00",
+                  "operatorId": "700210",
+                  "operatorName": "运营·余额管理员",
+                  "createdAt": "2026-12-14T09:30:00"
+                },
+                {
+                  "id": 700300000000001,
+                  "kind": 1,
+                  "kindName": "收件邮箱",
+                  "providerKey": null,
+                  "oldValue": null,
+                  "newValue": "ops@example.com",
+                  "operatorId": "700100",
+                  "operatorName": "运营·平台管理员",
+                  "createdAt": "2026-12-14T09:00:00"
+                }
+              ],
+              "requestId": "req-bal7e8",
+              "errors": null
+            }
+            """;
+
     /** 通道不存在：HTTP 404 + 信封 code=4065（PRJ_065，域码 4——单行/更新/删除/拉取/留痕同语义）。 */
     private static final String PRJ_065_ERROR_ENVELOPE = """
             {
@@ -372,6 +512,28 @@ class AiplatformProviderAccountClientContractTest {
               "message": "操作者不能为空",
               "data": null,
               "requestId": "req-mpq7r8",
+              "errors": null
+            }
+            """;
+
+    /** 余额提醒阈值必须大于 0（元）：HTTP 400 + 信封 code=4107（PRJ_107）。 */
+    private static final String PRJ_107_ERROR_ENVELOPE = """
+            {
+              "code": 4107,
+              "message": "余额提醒阈值必须大于 0（元）：0",
+              "data": null,
+              "requestId": "req-bal107x",
+              "errors": null
+            }
+            """;
+
+    /** 收件邮箱格式不对：HTTP 400 + 信封 code=4108（PRJ_108）。 */
+    private static final String PRJ_108_ERROR_ENVELOPE = """
+            {
+              "code": 4108,
+              "message": "收件邮箱格式不对：not-an-email",
+              "data": null,
+              "requestId": "req-bal108x",
               "errors": null
             }
             """;
@@ -446,6 +608,15 @@ class AiplatformProviderAccountClientContractTest {
         assertThat(deepseek.operatorId()).isNull();
         assertThat(deepseek.operatorName()).isNull();
         assertThat(deepseek.updatedAt()).isEqualTo("2026-10-20T10:00:00");
+        // 余额字段八件：尚未查询的账号 null 如实绑定不伪装 0/false
+        assertThat(deepseek.balanceQueryable()).isTrue();
+        assertThat(deepseek.balanceThreshold()).isEqualByComparingTo("100.00");
+        assertThat(deepseek.balanceAmount()).isNull();
+        assertThat(deepseek.balanceCurrency()).isEqualTo("CNY");
+        assertThat(deepseek.balanceAvailable()).isNull();
+        assertThat(deepseek.balanceLow()).isFalse();
+        assertThat(deepseek.balanceRed()).isFalse();
+        assertThat(deepseek.balanceCheckedAt()).isNull();
 
         // 同供应商多账号行：vendor（deepseek）≠ providerKey（deepseek-2）——归一供应商原样
         // 透传，admin 不从 providerKey 推导
@@ -454,6 +625,7 @@ class AiplatformProviderAccountClientContractTest {
         assertThat(secondAccount.vendor()).isEqualTo("deepseek");
         assertThat(secondAccount.baseUrl()).isEqualTo("https://api.deepseek.com/beta");
         assertThat(secondAccount.apiKeyMasked()).isEqualTo("****9f2c");
+        assertThat(secondAccount.balanceQueryable()).isFalse();
 
         // 已配置通道：apiKeyMasked 掩码形照 provider 实值绑定（尾 4 位——不二次处理不尝试解掩）
         var volcengine = providers.get(2);
@@ -462,6 +634,15 @@ class AiplatformProviderAccountClientContractTest {
         assertThat(volcengine.baseUrl()).isEqualTo("https://ark.cn-beijing.volces.com/api/v3");
         assertThat(volcengine.apiKeyMasked()).isEqualTo("****cd12");
         assertThat(volcengine.enabled()).isTrue();
+        // 已查询账号八件全绑定（数值 JSON number 绑定 BigDecimal，可空 Boolean 装箱 true）
+        assertThat(volcengine.balanceQueryable()).isTrue();
+        assertThat(volcengine.balanceThreshold()).isEqualByComparingTo("50.00");
+        assertThat(volcengine.balanceAmount()).isEqualByComparingTo("42.5");
+        assertThat(volcengine.balanceCurrency()).isEqualTo("CNY");
+        assertThat(volcengine.balanceAvailable()).isTrue();
+        assertThat(volcengine.balanceLow()).isTrue();
+        assertThat(volcengine.balanceRed()).isFalse();
+        assertThat(volcengine.balanceCheckedAt()).isEqualTo("2026-11-02T15:20:00");
     }
 
     // ========== 单行读面（GET /provider-accounts/{providerKey}：providerKey 路径参数透传）==========
@@ -497,6 +678,15 @@ class AiplatformProviderAccountClientContractTest {
         assertThat(provider.operatorId()).isEqualTo("700210");
         assertThat(provider.operatorName()).isEqualTo("运营·智能体管理员");
         assertThat(provider.updatedAt()).isEqualTo("2026-11-02T15:20:00");
+        // 余额字段八件（#151）：阈值/余额/可用/低阈值/标红/查询时刻全绑定
+        assertThat(provider.balanceQueryable()).isTrue();
+        assertThat(provider.balanceThreshold()).isEqualByComparingTo("100.0");
+        assertThat(provider.balanceAmount()).isEqualByComparingTo("42.5");
+        assertThat(provider.balanceCurrency()).isEqualTo("CNY");
+        assertThat(provider.balanceAvailable()).isTrue();
+        assertThat(provider.balanceLow()).isTrue();
+        assertThat(provider.balanceRed()).isFalse();
+        assertThat(provider.balanceCheckedAt()).isEqualTo("2026-11-02T15:20:00");
     }
 
     // ========== 创建（POST /provider-accounts：五件命令体——vendor 归一供应商、apiKey 收全量、enabled 装箱）==========
@@ -562,6 +752,15 @@ class AiplatformProviderAccountClientContractTest {
         assertThat(receipt.providerKey()).isEqualTo("volcengine");
         assertThat(receipt.apiKeyMasked()).isEqualTo("****cd12");
         assertThat(receipt.updatedAt()).isEqualTo("2026-11-02T15:20:00");
+        // 创建回执同形含 8 余额字段
+        assertThat(receipt.balanceQueryable()).isTrue();
+        assertThat(receipt.balanceThreshold()).isEqualByComparingTo("100.0");
+        assertThat(receipt.balanceAmount()).isEqualByComparingTo("42.5");
+        assertThat(receipt.balanceCurrency()).isEqualTo("CNY");
+        assertThat(receipt.balanceAvailable()).isTrue();
+        assertThat(receipt.balanceLow()).isTrue();
+        assertThat(receipt.balanceRed()).isFalse();
+        assertThat(receipt.balanceCheckedAt()).isEqualTo("2026-11-02T15:20:00");
     }
 
     // ========== 更新（PUT /provider-accounts/{providerKey}：vendor 居首四件命令体，缺省肢＝保持现值，wire 保真）==========
@@ -622,10 +821,19 @@ class AiplatformProviderAccountClientContractTest {
                 new AiplatformProviderAccountUpdateCommand(null,
                         "https://ark.cn-beijing.volces.com/api/v3", null, null));
 
-        // 回执＝写入后读面（与 GET 同形——provider 落库后重读同一视图）：vendor 随行、八件全绑定
+        // 回执＝写入后读面（与 GET 同形——provider 落库后重读同一视图）：vendor 随行、十六件全绑定
         assertThat(receipt.vendor()).isEqualTo("volcengine");
         assertThat(receipt.apiKeyMasked()).isEqualTo("****cd12");
         assertThat(receipt.operatorId()).isEqualTo("700210");
+        // 更新回执同形含 8 余额字段（全形）
+        assertThat(receipt.balanceQueryable()).isTrue();
+        assertThat(receipt.balanceThreshold()).isEqualByComparingTo("100.0");
+        assertThat(receipt.balanceAmount()).isEqualByComparingTo("42.5");
+        assertThat(receipt.balanceCurrency()).isEqualTo("CNY");
+        assertThat(receipt.balanceAvailable()).isTrue();
+        assertThat(receipt.balanceLow()).isTrue();
+        assertThat(receipt.balanceRed()).isFalse();
+        assertThat(receipt.balanceCheckedAt()).isEqualTo("2026-11-02T15:20:00");
     }
 
     // ========== 删除（DELETE /provider-accounts/{providerKey}：DELETE 动词＋无请求体）==========
@@ -812,7 +1020,196 @@ class AiplatformProviderAccountClientContractTest {
         assertThat(legacy.newApiKeyMasked()).isEqualTo(deleted.oldApiKeyMasked());
     }
 
-    // ========== 错误族透传（PRJ_065/067/069/087/034/072/076/077 数字业务码，不映射）==========
+    // ========== 余额提醒域（#151 镜像 provider aiplatform #723：六操作＋账号行 8 余额字段）==========
+
+    @Test
+    void given_balanceReminderWires_when_refreshBalances_then_wireUrlAndRefreshedListMirrored() {
+        String[] wireUrl = new String[1];
+        String[] wireBody = new String[1];
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
+                PROVIDERS_ENVELOPE, wireUrl, wireBody);
+
+        List<AiplatformProviderAccountResponse> refreshed = appService.refreshProviderBalances();
+
+        // 刷新动作非资源创建——provider 路由原形 POST、无请求体；回执＝刷新后的账号清单
+        assertThat(wireUrl[0]).isEqualTo(
+                "http://stub-aiplatform/api/backoffice/provider-accounts/balances/refresh");
+        assertThat(wireBody[0]).isNull();
+        assertThat(refreshed).hasSize(3);
+        // 刷新回执含余额字段：已查询账号全形、未查询账号 null 不伪装
+        assertThat(refreshed.get(2).providerKey()).isEqualTo("volcengine");
+        assertThat(refreshed.get(2).balanceQueryable()).isTrue();
+        assertThat(refreshed.get(2).balanceThreshold()).isEqualByComparingTo("50.00");
+        assertThat(refreshed.get(2).balanceAmount()).isEqualByComparingTo("42.5");
+        assertThat(refreshed.get(2).balanceCurrency()).isEqualTo("CNY");
+        assertThat(refreshed.get(2).balanceAvailable()).isTrue();
+        assertThat(refreshed.get(2).balanceLow()).isTrue();
+        assertThat(refreshed.get(2).balanceRed()).isFalse();
+        assertThat(refreshed.get(2).balanceCheckedAt()).isEqualTo("2026-11-02T15:20:00");
+        assertThat(refreshed.get(0).balanceAmount()).isNull();
+        assertThat(refreshed.get(0).balanceAvailable()).isNull();
+        assertThat(refreshed.get(0).balanceCheckedAt()).isNull();
+    }
+
+    @Test
+    void given_balanceAlertsEnvelope_when_getBalanceAlerts_then_wireUrlAndAlertEntriesMirrored() {
+        String[] wireUrl = new String[1];
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
+                BALANCE_ALERTS_ENVELOPE, wireUrl, new String[1]);
+
+        var alerts = appService.getBalanceAlerts();
+
+        // 只列低于阈值或已标红账号；收件邮箱随包
+        assertThat(wireUrl[0]).isEqualTo(
+                "http://stub-aiplatform/api/backoffice/provider-accounts/balance-alerts");
+        assertThat(alerts.recipientEmail()).isEqualTo("ops@example.com");
+        assertThat(alerts.alerts()).hasSize(2);
+        var lowOnly = alerts.alerts().get(0);
+        assertThat(lowOnly.providerKey()).isEqualTo("deepseek");
+        assertThat(lowOnly.balanceAmount()).isEqualByComparingTo("42.5");
+        assertThat(lowOnly.balanceCurrency()).isEqualTo("CNY");
+        assertThat(lowOnly.balanceThreshold()).isEqualByComparingTo("100.00");
+        assertThat(lowOnly.low()).isTrue();
+        assertThat(lowOnly.red()).isFalse();
+        assertThat(lowOnly.checkedAt()).isEqualTo("2026-12-14T09:00:00");
+        var redOnly = alerts.alerts().get(1);
+        assertThat(redOnly.providerKey()).isEqualTo("volcengine");
+        assertThat(redOnly.balanceAmount()).isEqualByComparingTo("0.0");
+        assertThat(redOnly.low()).isFalse();
+        assertThat(redOnly.red()).isTrue();
+    }
+
+    @Test
+    void given_balanceAlertSettingsEnvelope_when_getSettings_then_wireUrlAndSettingsMirrored() {
+        String[] wireUrl = new String[1];
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
+                BALANCE_ALERT_SETTINGS_ENVELOPE, wireUrl, new String[1]);
+
+        var settings = appService.getBalanceAlertSettings();
+
+        assertThat(wireUrl[0]).isEqualTo(
+                "http://stub-aiplatform/api/backoffice/provider-accounts/balance-alert-settings");
+        assertThat(settings.recipientEmail()).isEqualTo("ops@example.com");
+        assertThat(settings.operatorId()).isEqualTo("700210");
+        assertThat(settings.operatorName()).isEqualTo("运营·余额管理员");
+        assertThat(settings.updatedAt()).isEqualTo("2026-12-14T09:30:00");
+    }
+
+    @Test
+    void given_unconfiguredSettingsEnvelope_when_getSettings_then_nullsPassedThroughNotDisguised() {
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
+                BALANCE_ALERT_SETTINGS_NULL_ENVELOPE, new String[1], new String[1]);
+
+        var settings = appService.getBalanceAlertSettings();
+
+        // 未配置态 null 原样（不伪装空串/默认操作者）
+        assertThat(settings.recipientEmail()).isNull();
+        assertThat(settings.operatorId()).isNull();
+        assertThat(settings.operatorName()).isNull();
+        assertThat(settings.updatedAt()).isEqualTo("2026-12-14T09:30:00");
+    }
+
+    @Test
+    void given_settingsCommand_when_updateBalanceAlertSettings_then_wireUrlBodyAndReceiptMirrored() throws Exception {
+        String[] wireUrl = new String[1];
+        String[] wireBody = new String[1];
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
+                BALANCE_ALERT_SETTINGS_ENVELOPE, wireUrl, wireBody);
+
+        var receipt = appService.updateBalanceAlertSettings(
+                new AiplatformProviderAccountBalanceAlertSettingsCommand("ops@example.com"));
+
+        assertThat(wireUrl[0]).isEqualTo(
+                "http://stub-aiplatform/api/backoffice/provider-accounts/balance-alert-settings");
+        var body = new ObjectMapper().readTree(wireBody[0]);
+        assertThat(body.fieldNames()).toIterable().containsExactly("recipientEmail");
+        assertThat(body.path("recipientEmail").asText()).isEqualTo("ops@example.com");
+        // 回执同设置读面
+        assertThat(receipt.recipientEmail()).isEqualTo("ops@example.com");
+        assertThat(receipt.operatorId()).isEqualTo("700210");
+        assertThat(receipt.operatorName()).isEqualTo("运营·余额管理员");
+        assertThat(receipt.updatedAt()).isEqualTo("2026-12-14T09:30:00");
+    }
+
+    @Test
+    void given_emptyOrNullRecipientEmail_when_updateBalanceAlertSettings_then_clearedOnWire() throws Exception {
+        String[] wireBody = new String[1];
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
+                BALANCE_ALERT_SETTINGS_NULL_ENVELOPE, new String[1], wireBody);
+
+        // 空串＝清空（只提示不发邮件）原样出站
+        var receipt = appService.updateBalanceAlertSettings(
+                new AiplatformProviderAccountBalanceAlertSettingsCommand(""));
+        var body = new ObjectMapper().readTree(wireBody[0]);
+        assertThat(body.path("recipientEmail").isTextual()).isTrue();
+        assertThat(body.path("recipientEmail").asText()).isEmpty();
+        assertThat(receipt.recipientEmail()).isNull();
+
+        // null 缺省肢出站在场（全局 Jackson 含 null——不省略字段）
+        appService.updateBalanceAlertSettings(
+                new AiplatformProviderAccountBalanceAlertSettingsCommand(null));
+        var nullBody = new ObjectMapper().readTree(wireBody[0]);
+        assertThat(nullBody.has("recipientEmail")).isTrue();
+        assertThat(nullBody.path("recipientEmail").isNull()).isTrue();
+    }
+
+    @Test
+    void given_balanceAlertTracesEnvelope_when_listTraces_then_wireUrlAndNumericIdBound() {
+        String[] wireUrl = new String[1];
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
+                BALANCE_ALERT_TRACES_ENVELOPE, wireUrl, new String[1]);
+
+        List<AiplatformProviderAccountBalanceAlertTraceResponse> traces =
+                appService.listBalanceAlertTraces();
+
+        assertThat(wireUrl[0]).isEqualTo(
+                "http://stub-aiplatform/api/backoffice/provider-accounts/balance-alert-traces");
+        // 裸 List、最近先；id 按平台契约是数字（BigInteger 承接 int64 JSON number，不套 TSID 字符串）
+        assertThat(traces).hasSize(2);
+        var thresholdTrace = traces.get(0);
+        assertThat(thresholdTrace.id()).isEqualTo(new BigInteger("700300000000002"));
+        assertThat(thresholdTrace.kind()).isEqualTo(2);
+        assertThat(thresholdTrace.kindName()).isEqualTo("阈值");
+        assertThat(thresholdTrace.providerKey()).isEqualTo("deepseek");
+        assertThat(thresholdTrace.oldValue()).isEqualTo("100.00");
+        assertThat(thresholdTrace.newValue()).isEqualTo("80.00");
+        assertThat(thresholdTrace.operatorId()).isEqualTo("700210");
+        assertThat(thresholdTrace.operatorName()).isEqualTo("运营·余额管理员");
+        assertThat(thresholdTrace.createdAt()).isEqualTo("2026-12-14T09:30:00");
+
+        var emailTrace = traces.get(1);
+        assertThat(emailTrace.id()).isEqualTo(new BigInteger("700300000000001"));
+        assertThat(emailTrace.kind()).isEqualTo(1);
+        assertThat(emailTrace.kindName()).isEqualTo("收件邮箱");
+        assertThat(emailTrace.providerKey()).isNull();
+        assertThat(emailTrace.oldValue()).isNull();
+        assertThat(emailTrace.newValue()).isEqualTo("ops@example.com");
+        assertThat(emailTrace.createdAt()).isEqualTo("2026-12-14T09:00:00");
+    }
+
+    @Test
+    void given_thresholdCommand_when_updateBalanceThreshold_then_wireUrlBodyAndAccountRowMirrored() throws Exception {
+        String[] wireUrl = new String[1];
+        String[] wireBody = new String[1];
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithStubTransport(
+                PROVIDER_ENVELOPE, wireUrl, wireBody);
+
+        AiplatformProviderAccountResponse receipt = appService.updateBalanceThreshold(
+                PROVIDER_KEY, new AiplatformProviderAccountBalanceThresholdCommand(new BigDecimal("80.00")));
+
+        assertThat(wireUrl[0]).isEqualTo(
+                "http://stub-aiplatform/api/backoffice/provider-accounts/" + PROVIDER_KEY + "/balance-threshold");
+        var body = new ObjectMapper().readTree(wireBody[0]);
+        assertThat(body.fieldNames()).toIterable().containsExactly("threshold");
+        assertThat(body.path("threshold").isNumber()).isTrue();
+        assertThat(body.path("threshold").decimalValue()).isEqualByComparingTo("80.00");
+        // 回执＝该账号行（含 8 个余额字段）
+        assertThat(receipt.providerKey()).isEqualTo(PROVIDER_KEY);
+        assertThat(receipt.balanceThreshold()).isEqualByComparingTo("100.0");
+        assertThat(receipt.balanceQueryable()).isTrue();
+    }
+
+    // ========== 错误族透传（PRJ_065/067/069/087/034/072/076/077/107/108 数字业务码，不映射）==========
 
     @Test
     void given_prj072ErrorEnvelope_when_deleteProvider_then_passThroughWithoutMapping() {
@@ -875,6 +1272,7 @@ class AiplatformProviderAccountClientContractTest {
         assertPrj065Passthrough("delete");
         assertPrj065Passthrough("pullRemoteModels");
         assertPrj065Passthrough("traces");
+        assertPrj065Passthrough("balanceThreshold");
     }
 
     /** 断言 PRJ_065 经指定端点族透传：HTTP 404＋数字业务码 4065＋message 原样。 */
@@ -889,6 +1287,8 @@ class AiplatformProviderAccountClientContractTest {
             case "delete" -> (Runnable) () -> appService.deleteProvider("moonshot");
             case "pullRemoteModels" -> (Runnable) () -> appService.pullRemoteModels("moonshot");
             case "traces" -> (Runnable) () -> appService.listTraces("moonshot");
+            case "balanceThreshold" -> (Runnable) () -> appService.updateBalanceThreshold("moonshot",
+                    new AiplatformProviderAccountBalanceThresholdCommand(new BigDecimal("80.00")));
             default -> throw new IllegalArgumentException("未知端点族: " + endpoint);
         };
 
@@ -959,6 +1359,8 @@ class AiplatformProviderAccountClientContractTest {
         assertPrj034Passthrough("create");
         assertPrj034Passthrough("update");
         assertPrj034Passthrough("delete");
+        assertPrj034Passthrough("balanceAlertSettingsUpdate");
+        assertPrj034Passthrough("balanceThresholdUpdate");
     }
 
     /** 断言 PRJ_034 经三写口透传：HTTP 400＋数字业务码 4034＋message 原样。 */
@@ -973,6 +1375,10 @@ class AiplatformProviderAccountClientContractTest {
             case "update" -> (Runnable) () -> appService.updateProvider("volcengine",
                     new AiplatformProviderAccountUpdateCommand(null, "https://api.moonshot.cn/v1", null, null));
             case "delete" -> (Runnable) () -> appService.deleteProvider("volcengine");
+            case "balanceAlertSettingsUpdate" -> (Runnable) () -> appService.updateBalanceAlertSettings(
+                    new AiplatformProviderAccountBalanceAlertSettingsCommand("ops@example.com"));
+            case "balanceThresholdUpdate" -> (Runnable) () -> appService.updateBalanceThreshold("volcengine",
+                    new AiplatformProviderAccountBalanceThresholdCommand(new BigDecimal("80.00")));
             default -> throw new IllegalArgumentException("未知端点族: " + endpoint);
         };
 
@@ -1019,6 +1425,40 @@ class AiplatformProviderAccountClientContractTest {
                     assertThat(upstream.envelopeCode()).isEqualTo(4087);
                     assertThat(upstream.getMessage()).isEqualTo(
                             "通道 vendor 受控值不合法：DeepSeek（小写字母/数字/连字符，1-50 位、字母数字起止）");
+                });
+    }
+
+    @Test
+    void given_prj107ErrorEnvelope_when_updateBalanceThreshold_then_passThroughWithoutMapping() {
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithErrorTransport(
+                400, PRJ_107_ERROR_ENVELOPE, new String[1]);
+
+        // 阈值须大于 0（元）归 provider 裁决：HTTP 400 + 数字业务码 4107（PRJ_107）+ message 原样
+        assertThatThrownBy(() -> appService.updateBalanceThreshold(PROVIDER_KEY,
+                new AiplatformProviderAccountBalanceThresholdCommand(BigDecimal.ZERO)))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(400);
+                    assertThat(upstream.envelopeCode()).isEqualTo(4107);
+                    assertThat(upstream.getMessage()).isEqualTo("余额提醒阈值必须大于 0（元）：0");
+                });
+    }
+
+    @Test
+    void given_prj108ErrorEnvelope_when_updateBalanceAlertSettings_then_passThroughWithoutMapping() {
+        var appService = AiplatformWireTestSupport.providerAccountAppServiceWithErrorTransport(
+                400, PRJ_108_ERROR_ENVELOPE, new String[1]);
+
+        // 收件邮箱格式归 provider 校验：HTTP 400 + 数字业务码 4108（PRJ_108）+ message 原样
+        assertThatThrownBy(() -> appService.updateBalanceAlertSettings(
+                new AiplatformProviderAccountBalanceAlertSettingsCommand("not-an-email")))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(400);
+                    assertThat(upstream.envelopeCode()).isEqualTo(4108);
+                    assertThat(upstream.getMessage()).isEqualTo("收件邮箱格式不对：not-an-email");
                 });
     }
 }

@@ -2109,11 +2109,13 @@ class AiplatformSpringDocContractIntegrationTest {
                 .path("description").asText(""))
                 .contains("不在远端清单——过时判据");
 
-        // 读面 schema：字段名与声明序＝provider swagger 的 BackofficeProviderAccountResponse 8 件
-        // 精确相等（vendor 紧随 providerKey）；vendor 归一供应商自描述（同供应商多账号行同填）
+        // 读面 schema：字段名与声明序＝provider swagger 的 BackofficeProviderAccountResponse 16 件
+        // 精确相等（vendor 紧随 providerKey；8 个余额字段紧随 updatedAt，序照 #151 运行实例 swagger）
         assertThat(schemas().path("AiplatformProviderAccountResponse").path("properties").fieldNames()).toIterable()
                 .containsExactly("providerKey", "vendor", "baseUrl", "apiKeyMasked", "enabled",
-                        "operatorId", "operatorName", "updatedAt");
+                        "operatorId", "operatorName", "updatedAt",
+                        "balanceQueryable", "balanceThreshold", "balanceAmount", "balanceCurrency",
+                        "balanceAvailable", "balanceLow", "balanceRed", "balanceCheckedAt");
         assertThat(property("AiplatformProviderAccountResponse", "vendor")
                 .path("description").asText(""))
                 .contains("归一供应商")
@@ -2169,6 +2171,163 @@ class AiplatformSpringDocContractIntegrationTest {
         assertThat(paths.has("/api/admin/aiplatform/model-providers/{providerKey}")).isFalse();
         assertThat(paths.has("/api/admin/aiplatform/model-providers/{providerKey}/remote-models")).isFalse();
         assertThat(paths.has("/api/admin/aiplatform/model-providers/{providerKey}/traces")).isFalse();
+    }
+
+    @Test
+    @DisplayName("swagger 契约：供应商账号余额提醒六端点＋账号行 8 余额字段＋余额提醒 schema（#151，镜像 provider #723）"
+            + "——路径×方法/描述自描述/错误码/字段声明序/JSON 类型（traces.id 数字 int64）逐字对齐")
+    void given_providerAccountBalanceEndpoints_when_inspectApiDocs_then_shapesMirrorProvider() throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+        String base = "/api/admin/aiplatform/provider-accounts";
+
+        // 六端点动词：refresh post、alerts get、settings get+put、traces get、threshold put（GET-only/动词核对）
+        JsonNode refresh = paths.path(base + "/balances/refresh");
+        assertThat(refresh.isMissingNode()).isFalse();
+        assertThat(refresh.fieldNames()).toIterable().containsExactly("post");
+        assertThat(refresh.path("post").path("summary").asText(""))
+                .contains("立即查询全部可查余额的账号").contains("刷新后账号清单回执");
+        assertThat(refresh.path("post").path("description").asText(""))
+                .contains("GET /provider-accounts")
+                .contains("8 个余额字段")
+                .contains("非幂等只读探测")
+                .contains("provider-account:balance-refresh")
+                .contains("零留痕");
+        assertThat(refresh.path("post").path("requestBody").isMissingNode()).isTrue();
+
+        JsonNode alerts = paths.path(base + "/balance-alerts");
+        assertThat(alerts.fieldNames()).toIterable().containsExactly("get");
+        assertThat(alerts.path("get").path("summary").asText(""))
+                .contains("页面顶部余额告警读面").contains("低于阈值或已标红");
+        assertThat(alerts.path("get").path("description").asText(""))
+                .contains("账号键序")
+                .contains("recipientEmail")
+                .contains("balanceThreshold")
+                .contains("checkedAt")
+                .contains("provider-account:read");
+
+        JsonNode settings = paths.path(base + "/balance-alert-settings");
+        assertThat(settings.fieldNames()).toIterable().containsExactly("get", "put");
+        assertThat(settings.path("get").path("summary").asText(""))
+                .contains("余额提醒全局设置读面").contains("收件邮箱全平台一个");
+        assertThat(settings.path("get").path("description").asText(""))
+                .contains("recipientEmail")
+                .contains("null＝未配置")
+                .contains("balanceThreshold");
+        JsonNode settingsPut = settings.path("put");
+        assertThat(settingsPut.path("summary").asText(""))
+                .contains("改余额提醒收件邮箱").contains("留痕");
+        assertThat(settingsPut.path("description").asText(""))
+                .contains("{recipientEmail}")
+                .contains("空／null＝清空")
+                .contains("只提示不发邮件")
+                .contains("幂等回执零写入")
+                .contains("append-only")
+                .contains("/balance-alert-traces")
+                .contains("X-User-Id/X-User-Name")
+                .contains("PRJ_034").contains("4034")
+                .contains("PRJ_108").contains("4108")
+                .contains("provider-account:balance-alert-settings");
+        assertThat(settingsPut.path("requestBody").path("content").path("application/json")
+                .path("schema").path("$ref").asText())
+                .endsWith("/AiplatformProviderAccountBalanceAlertSettingsCommand");
+
+        JsonNode traces = paths.path(base + "/balance-alert-traces");
+        assertThat(traces.fieldNames()).toIterable().containsExactly("get");
+        assertThat(traces.path("get").path("summary").asText(""))
+                .contains("余额提醒配置变更留痕").contains("最近先");
+        assertThat(traces.path("get").path("description").asText(""))
+                .contains("append-only")
+                .contains("kind 为数字 code")
+                .contains("1 收件邮箱")
+                .contains("2 阈值")
+                .contains("id 按平台契约是数字型别")
+                .contains("int64 JSON number")
+                .contains("不套其他域 TSID 字符串")
+                .contains("provider-account:read");
+
+        JsonNode threshold = paths.path(base + "/{providerKey}/balance-threshold");
+        assertThat(threshold.fieldNames()).toIterable().containsExactly("put");
+        assertThat(threshold.path("put").path("summary").asText(""))
+                .contains("改单账号低余额阈值").contains("留痕");
+        assertThat(threshold.path("put").path("description").asText(""))
+                .contains("{threshold}")
+                .contains("大于 0")
+                .contains("两位小数")
+                .contains("幂等回执零写入")
+                .contains("回执＝该账号行")
+                .contains("PRJ_065").contains("4065")
+                .contains("PRJ_107").contains("4107")
+                .contains("PRJ_034").contains("4034")
+                .contains("provider-account:balance-threshold");
+        assertThat(threshold.path("put").path("requestBody").path("content").path("application/json")
+                .path("schema").path("$ref").asText())
+                .endsWith("/AiplatformProviderAccountBalanceThresholdCommand");
+        assertThat(pathParameter(threshold.path("put"), "providerKey").path("type").asText())
+                .isEqualTo("string");
+
+        // 账号行 16 件：8 余额字段声明序与 JSON 类型逐字对齐 provider swagger
+        assertPropertyOrder("AiplatformProviderAccountResponse",
+                "providerKey", "vendor", "baseUrl", "apiKeyMasked", "enabled",
+                "operatorId", "operatorName", "updatedAt",
+                "balanceQueryable", "balanceThreshold", "balanceAmount", "balanceCurrency",
+                "balanceAvailable", "balanceLow", "balanceRed", "balanceCheckedAt");
+        assertPropertyType("AiplatformProviderAccountResponse", "balanceQueryable", "boolean", "");
+        assertPropertyType("AiplatformProviderAccountResponse", "balanceThreshold", "number", "");
+        assertPropertyType("AiplatformProviderAccountResponse", "balanceAmount", "number", "");
+        assertPropertyType("AiplatformProviderAccountResponse", "balanceCurrency", "string", "");
+        assertPropertyType("AiplatformProviderAccountResponse", "balanceAvailable", "boolean", "");
+        assertPropertyType("AiplatformProviderAccountResponse", "balanceLow", "boolean", "");
+        assertPropertyType("AiplatformProviderAccountResponse", "balanceRed", "boolean", "");
+        assertPropertyType("AiplatformProviderAccountResponse", "balanceCheckedAt", "string", "date-time");
+        // null 面不伪装自描述（尚未查询 null 不伪装 0/false）
+        assertThat(property("AiplatformProviderAccountResponse", "balanceAmount")
+                .path("description").asText(""))
+                .contains("null＝尚未查询").contains("不伪装 0");
+        assertThat(property("AiplatformProviderAccountResponse", "balanceAvailable")
+                .path("description").asText(""))
+                .contains("null＝尚未查询").contains("不伪装 false");
+        assertThat(property("AiplatformProviderAccountResponse", "balanceCheckedAt")
+                .path("description").asText(""))
+                .contains("null＝尚未查询");
+
+        // 告警读面 schema：recipientEmail＋alerts（元素 AlertEntry 七件精确序）
+        assertPropertyOrder("AiplatformProviderAccountBalanceAlertsResponse", "recipientEmail", "alerts");
+        assertPropertyOrder("AlertEntry", "providerKey", "balanceAmount", "balanceCurrency",
+                "balanceThreshold", "low", "red", "checkedAt");
+        assertPropertyType("AlertEntry", "balanceAmount", "number", "");
+        assertPropertyType("AlertEntry", "balanceCurrency", "string", "");
+        assertPropertyType("AlertEntry", "balanceThreshold", "number", "");
+        assertPropertyType("AlertEntry", "low", "boolean", "");
+        assertPropertyType("AlertEntry", "red", "boolean", "");
+        assertPropertyType("AlertEntry", "checkedAt", "string", "date-time");
+
+        // 设置读面 schema：四件精确序
+        assertPropertyOrder("AiplatformProviderAccountBalanceAlertSettingsResponse",
+                "recipientEmail", "operatorId", "operatorName", "updatedAt");
+        assertPropertyType("AiplatformProviderAccountBalanceAlertSettingsResponse", "updatedAt",
+                "string", "date-time");
+
+        // 余额提醒配置留痕 schema：九件精确序；id 数字型别 int64（不套 Long→字符串口径）
+        assertPropertyOrder("AiplatformProviderAccountBalanceAlertTraceResponse",
+                "id", "kind", "kindName", "providerKey", "oldValue", "newValue",
+                "operatorId", "operatorName", "createdAt");
+        assertPropertyType("AiplatformProviderAccountBalanceAlertTraceResponse", "id", "integer", "int64");
+        assertPropertyType("AiplatformProviderAccountBalanceAlertTraceResponse", "kind", "integer", "int32");
+        assertPropertyType("AiplatformProviderAccountBalanceAlertTraceResponse", "kindName", "string", "");
+        assertPropertyType("AiplatformProviderAccountBalanceAlertTraceResponse", "providerKey", "string", "");
+        assertPropertyType("AiplatformProviderAccountBalanceAlertTraceResponse", "oldValue", "string", "");
+        assertPropertyType("AiplatformProviderAccountBalanceAlertTraceResponse", "newValue", "string", "");
+        assertPropertyType("AiplatformProviderAccountBalanceAlertTraceResponse", "createdAt",
+                "string", "date-time");
+        assertThat(property("AiplatformProviderAccountBalanceAlertTraceResponse", "id")
+                .path("description").asText(""))
+                .contains("int64 JSON number")
+                .contains("不套其它域 TSID 字符串");
+
+        // 命令体 schema：设置 {recipientEmail}、阈值 {threshold number}
+        assertPropertyOrder("AiplatformProviderAccountBalanceAlertSettingsCommand", "recipientEmail");
+        assertPropertyOrder("AiplatformProviderAccountBalanceThresholdCommand", "threshold");
+        assertPropertyType("AiplatformProviderAccountBalanceThresholdCommand", "threshold", "number", "");
     }
 
     @Test

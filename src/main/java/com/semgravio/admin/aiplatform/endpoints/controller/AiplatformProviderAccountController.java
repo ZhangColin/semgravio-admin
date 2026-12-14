@@ -3,8 +3,13 @@ package com.semgravio.admin.aiplatform.endpoints.controller;
 import java.util.List;
 
 import com.semgravio.admin.aiplatform.application.AiplatformProviderAccountAppService;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProviderAccountBalanceAlertSettingsCommand;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProviderAccountBalanceThresholdCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProviderAccountCreateCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProviderAccountUpdateCommand;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProviderAccountBalanceAlertSettingsResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProviderAccountBalanceAlertTraceResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProviderAccountBalanceAlertsResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProviderAccountResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProviderAccountTraceResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformRemoteModelCatalogResponse;
@@ -25,8 +30,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * AI 平台供应商账号控制器——BFF 供应商账号域七端点（issue #110 B1，spec #101 B 批，镜像
- * provider aiplatform #367 账号 CRUD＋留痕 / #368 远端清单拉取的
+ * AI 平台供应商账号控制器——BFF 供应商账号域十三端点（issue #110 B1，spec #101 B 批，
+ * 镜像 provider aiplatform #367 账号 CRUD＋留痕 / #368 远端清单拉取；issue #150 随
+ * aiplatform #724 路径/类全链改名；issue #151 镜像 aiplatform #723 余额提醒六口的
  * {@code BackofficeProviderAccountController}）。
  *
  * <p>北向路径逐字镜像 aiplatform {@code /api/backoffice/provider-accounts/**}（前缀换
@@ -37,22 +43,28 @@ import org.springframework.web.bind.annotation.RestController;
  * <strong>apiKey 全链只写不读明文</strong>：写口收全量原样出站；读面与留痕快照 provider
  * 已掩码（尾 4 位）——admin 忠实透传掩码值，不二次处理不尝试解掩。错误经
  * {@code AiplatformUpstreamErrorAdvice} 原样透传（如 404 PRJ_065→4065、409 PRJ_067→
- * 4067、400 PRJ_069/087/034/076→4069/4087/4034/4076、409 PRJ_072→4072、502 PRJ_077→4077）。</p>
+ * 4067、400 PRJ_069/087/034/076/107/108→4069/4087/4034/4076/4107/4108、409 PRJ_072→
+ * 4072、502 PRJ_077→4077）。</p>
  *
- * <p>权限码（spec #101 B 批，V23 已一次记账——本票落账号四码）：读
- * {@code provider-account:read} 一码挂读面四端点（清单/单行/远端清单拉取/留痕读面——
- * remote-models 是只读探测不动库，勾选入库复用配置创建写口、权限在彼处自然拦截；
- * traces 复用 read）；写 {@code provider-account:create/update/delete} 三码——读写分权、
- * 每写操作一码惯例（最小授权）。写口操作者身份由框架 {@code OpenApiClient} 自动透传
- * {@code X-User-Id/X-User-Name} 出站头（写操作必留痕，缺头由 provider 域面守卫
- * PRJ_034 拦，admin 不拦）。</p>
+ * <p>权限码（spec #101 B 批，V23 已一次记账——本票落账号四码；#151 余额提醒三写码）：
+ * 读 {@code provider-account:read} 一码挂七读端点（清单/单行/远端清单拉取/账号留痕
+ * 与余额告警读面/余额提醒设置读面/余额提醒配置留痕读面——remote-models 是只读探测
+ * 不动库，勾选入库复用配置创建写口、权限在彼处自然拦截；traces 复用 read）；写
+ * {@code provider-account:create/update/delete} 三码——读写分权、每写操作一码惯例
+ * （最小授权）；余额提醒另三写码 {@code provider-account:balance-refresh}（POST
+ * balances/refresh 触发上游查询并更新余额快照／告警，非幂等只读探测）、
+ * {@code provider-account:balance-alert-settings}（PUT balance-alert-settings）、
+ * {@code provider-account:balance-threshold}（PUT {providerKey}/balance-threshold），
+ * 三读口复用 read、与账号四码互不串。写口操作者身份由框架 {@code OpenApiClient}
+ * 自动透传 {@code X-User-Id/X-User-Name} 出站头（写操作必留痕，缺头由 provider 域面
+ * 守卫 PRJ_034 拦，admin 不拦）。</p>
  *
  * @since 0.1.0
  */
 @RestController
 @RequestMapping("/api/admin/aiplatform/provider-accounts")
 @Validated
-@Tag(name = "Admin Aiplatform Provider Account", description = "AI 平台 · 供应商账号维护（CRUD＋apiKey 掩码＋远端清单拉取＋变更留痕）")
+@Tag(name = "Admin Aiplatform Provider Account", description = "AI 平台 · 供应商账号维护（CRUD＋apiKey 掩码＋远端清单拉取＋变更留痕＋余额提醒）")
 public class AiplatformProviderAccountController {
 
     private final AiplatformProviderAccountAppService providerAccountAppService;
@@ -221,5 +233,121 @@ public class AiplatformProviderAccountController {
     public ApiResponse<List<AiplatformProviderAccountTraceResponse>> traces(
             @PathVariable String providerKey) {
         return ApiResponse.ok(providerAccountAppService.listTraces(providerKey));
+    }
+
+    @PostMapping("/balances/refresh")
+    @RequireAuth
+    @RequirePermission(
+            value = "admin:aiplatform:provider-account:balance-refresh",
+            name = "AI 平台 / 供应商账号余额刷新",
+            scope = AdminScopes.ADMIN
+    )
+    @Operation(summary = "立即查询全部可查余额的账号（刷新后账号清单回执）——透传 aiplatform",
+            description = "对每个有余额查询接口的供应商账号真拉一次余额（DeepSeek GET "
+                    + "/user/balance），更新账号行快照；低于阈值按规则发提醒邮件（同一次低余额"
+                    + "每天最多一封）。单个账号查询失败只记日志、保留上一次快照。定时任务每小时走"
+                    + "同一段逻辑。回执＝刷新后的账号清单（余额字段同 GET /provider-accounts——"
+                    + "8 个余额字段全形覆盖，null 面不伪装 0/false）。纯运营读动作零留痕，但"
+                    + "触发上游查询并更新余额快照／告警，<strong>非幂等只读探测</strong>（不与 "
+                    + "remote-models 同列），挂独立写码 <strong>provider-account:balance-refresh"
+                    + "</strong>。HTTP <strong>POST</strong> 动词（动作非资源创建，provider 路由"
+                    + "原形），无请求体。未登录 401 UNAUTHORIZED。")
+    public ApiResponse<List<AiplatformProviderAccountResponse>> refreshBalances() {
+        return ApiResponse.ok(providerAccountAppService.refreshProviderBalances());
+    }
+
+    @GetMapping("/balance-alerts")
+    @RequireAuth
+    @RequirePermission(
+            value = "admin:aiplatform:provider-account:read",
+            name = "AI 平台 / 供应商账号查看",
+            scope = AdminScopes.ADMIN
+    )
+    @Operation(summary = "页面顶部余额告警读面（低于阈值或已标红）——透传 aiplatform",
+            description = "只列低于阈值或已标红的账号（账号键序）；收件邮箱随包返回"
+                    + "（recipientEmail，null＝未配置）。告警行＝{ providerKey, balanceAmount, "
+                    + "balanceCurrency, balanceThreshold, low, red, checkedAt }——low＝当前是否"
+                    + "低于阈值、red＝是否已标红（余额不足失败或账户不可用，充值回升后自动"
+                    + "恢复）。账号行完整清单（含未告警账号与余额明细）走 GET /provider-accounts。"
+                    + "纯读，挂 provider-account:read 复用。")
+    public ApiResponse<AiplatformProviderAccountBalanceAlertsResponse> balanceAlerts() {
+        return ApiResponse.ok(providerAccountAppService.getBalanceAlerts());
+    }
+
+    @GetMapping("/balance-alert-settings")
+    @RequireAuth
+    @RequirePermission(
+            value = "admin:aiplatform:provider-account:read",
+            name = "AI 平台 / 供应商账号查看",
+            scope = AdminScopes.ADMIN
+    )
+    @Operation(summary = "余额提醒全局设置读面（收件邮箱全平台一个）——透传 aiplatform",
+            description = "收件邮箱（recipientEmail，全平台一个，null＝未配置）与最近调整操作者"
+                    + "两肢／时刻（operatorId/operatorName/updatedAt，null＝种子/迁移写入）；"
+                    + "阈值不在这里——每账号各一个，见账号行的 balanceThreshold。纯读，挂 "
+                    + "provider-account:read 复用。")
+    public ApiResponse<AiplatformProviderAccountBalanceAlertSettingsResponse> balanceAlertSettings() {
+        return ApiResponse.ok(providerAccountAppService.getBalanceAlertSettings());
+    }
+
+    @PutMapping("/balance-alert-settings")
+    @RequireAuth
+    @RequirePermission(
+            value = "admin:aiplatform:provider-account:balance-alert-settings",
+            name = "AI 平台 / 供应商账号余额提醒设置",
+            scope = AdminScopes.ADMIN
+    )
+    @Operation(summary = "改余额提醒收件邮箱（全平台一个；留痕）——透传 aiplatform",
+            description = "请求体 <strong>{recipientEmail}</strong>（空／null＝清空，只提示不发"
+                    + "邮件）；值无动＝幂等回执零写入；变更落 append-only 留痕（GET "
+                    + "/balance-alert-traces 可查）。回执同设置读面。X-User-Id/X-User-Name 必"
+                    + "留痕——缺头 400 <strong>PRJ_034</strong>（数字业务码 4034）；收件邮箱格式"
+                    + "不对 400 <strong>PRJ_108</strong>（数字业务码 4108）——均归 provider 裁决，"
+                    + "admin 零校验原样透传。挂独立写码 <strong>provider-account:balance-alert-"
+                    + "settings</strong>。HTTP <strong>PUT</strong> 动词。")
+    public ApiResponse<AiplatformProviderAccountBalanceAlertSettingsResponse> updateBalanceAlertSettings(
+            @RequestBody AiplatformProviderAccountBalanceAlertSettingsCommand command) {
+        return ApiResponse.ok(providerAccountAppService.updateBalanceAlertSettings(command));
+    }
+
+    @GetMapping("/balance-alert-traces")
+    @RequireAuth
+    @RequirePermission(
+            value = "admin:aiplatform:provider-account:read",
+            name = "AI 平台 / 供应商账号查看",
+            scope = AdminScopes.ADMIN
+    )
+    @Operation(summary = "余额提醒配置变更留痕（阈值与收件邮箱，最近先）——透传 aiplatform",
+            description = "append-only：每次实际变更一条（阈值带账号键 providerKey、收件邮箱"
+                    + "带 null），含前后值 oldValue/newValue、操作者与时刻 createdAt；值无动的"
+                    + "幂等写不落痕。元素＝{ id, kind, kindName, providerKey, oldValue, newValue, "
+                    + "operatorId, operatorName, createdAt }——kind 为数字 code（1 收件邮箱／"
+                    + "2 阈值）、kindName 中文名随行。<strong>id 按平台契约是数字型别</strong>"
+                    + "（int64 JSON number，不套其他域 TSID 字符串惯例）。最近先。纯读，挂 "
+                    + "provider-account:read 复用。")
+    public ApiResponse<List<AiplatformProviderAccountBalanceAlertTraceResponse>> balanceAlertTraces() {
+        return ApiResponse.ok(providerAccountAppService.listBalanceAlertTraces());
+    }
+
+    @PutMapping("/{providerKey}/balance-threshold")
+    @RequireAuth
+    @RequirePermission(
+            value = "admin:aiplatform:provider-account:balance-threshold",
+            name = "AI 平台 / 供应商账号余额阈值维护",
+            scope = AdminScopes.ADMIN
+    )
+    @Operation(summary = "改单账号低余额阈值（元；留痕）——透传 aiplatform",
+            description = "请求体 <strong>{threshold}</strong>（元，须大于 0；入库保留两位小数"
+                    + "——舍入归 provider）；值无动＝幂等回执零写入，变更落 append-only 留痕。"
+                    + "回执＝该账号行（与 GET 同形，含 8 个余额字段，balanceThreshold 为新值）。"
+                    + "账号不存在 404 <strong>PRJ_065</strong>（数字业务码 4065）；阈值非正 400 "
+                    + "<strong>PRJ_107</strong>（4107）；X-User-Id/X-User-Name 必留痕——缺头 400 "
+                    + "<strong>PRJ_034</strong>（4034）——均归 provider 裁决并原样透传。挂独立写码 "
+                    + "<strong>provider-account:balance-threshold</strong>。HTTP <strong>PUT"
+                    + "</strong> 动词。")
+    public ApiResponse<AiplatformProviderAccountResponse> updateBalanceThreshold(
+            @PathVariable String providerKey,
+            @RequestBody AiplatformProviderAccountBalanceThresholdCommand command) {
+        return ApiResponse.ok(providerAccountAppService.updateBalanceThreshold(providerKey, command));
     }
 }

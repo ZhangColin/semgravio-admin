@@ -22,6 +22,11 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingManu
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingReselectSourceWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformEdgeModelConfigWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformEdgeModelUpdateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountBalanceAlertSettingsWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountBalanceAlertSettingsWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountBalanceAlertTraceWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountBalanceAlertsWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountBalanceThresholdWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountCreateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountUpdateWireRequest;
@@ -380,6 +385,19 @@ public class AiplatformClient {
             new TypeReference<>() {};
 
     private static final TypeReference<ApiResponse<Void>> PROVIDER_ACCOUNT_VOID_TYPEREF =
+            new TypeReference<>() {};
+
+    // 供应商账号余额提醒域（#151 镜像 aiplatform #723）：刷新回执＝账号行裸 List（同清单，
+    // 复用 PROVIDER_ACCOUNT_LIST_TYPEREF）、阈值回执＝单账号行（复用 PROVIDER_ACCOUNT_TYPEREF）；
+    // 告警读面/设置读面与写回执＝单对象；配置留痕＝裸 List（append-only 最近先，id 为 int64
+    // JSON number 用 BigInteger 承接避免全局 Long→ToStringSerializer）
+    private static final TypeReference<ApiResponse<AiplatformProviderAccountBalanceAlertsWireResponse>> PROVIDER_ACCOUNT_BALANCE_ALERTS_TYPEREF =
+            new TypeReference<>() {};
+
+    private static final TypeReference<ApiResponse<AiplatformProviderAccountBalanceAlertSettingsWireResponse>> PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_TYPEREF =
+            new TypeReference<>() {};
+
+    private static final TypeReference<ApiResponse<List<AiplatformProviderAccountBalanceAlertTraceWireResponse>>> PROVIDER_ACCOUNT_BALANCE_ALERT_TRACE_LIST_TYPEREF =
             new TypeReference<>() {};
 
     // 模型配置域（#554 改名＋#370 深度思考开关，issue #138——父 spec #137 阶段 1，整体替换 #111 B2
@@ -3103,6 +3121,153 @@ public class AiplatformClient {
         try {
             ApiResponse<List<AiplatformProviderAccountTraceWireResponse>> resp =
                     openApiClient.get(url, PROVIDER_ACCOUNT_TRACE_LIST_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 立即查询全部可查余额账号（透传 aiplatform，余额提醒写口）——对每个有余额查询接口的
+     * 供应商账号真拉一次余额，更新账号行快照并按规则发提醒邮件（单个账号失败只记日志、
+     * 保留上一次快照）；定时任务每小时走同一段逻辑。回执＝刷新后的账号清单（余额字段同
+     * GET /provider-accounts）。纯运营读动作零留痕，但触发上游查询并更新余额快照／告警
+     * （非幂等只读探测）——挂独立权限码 {@code provider-account:balance-refresh}。
+     *
+     * <p>对接 aiplatform {@code POST /api/backoffice/provider-accounts/balances/refresh}
+     * （#723）：无请求体（null body 发空 body，同 remote-models 拉取先例），返回
+     * {@code ApiResponse<List<BackofficeProviderAccountResponse>>}（裸 List，含 8 个余额
+     * 字段）。</p>
+     *
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（不做映射）
+     */
+    public List<AiplatformProviderAccountWireResponse> refreshProviderAccountBalances() {
+        String url = baseUrl + "/api/backoffice/provider-accounts/balances/refresh";
+        log.debug("AiplatformClient.refreshProviderAccountBalances: {}", url);
+        try {
+            ApiResponse<List<AiplatformProviderAccountWireResponse>> resp =
+                    openApiClient.post(url, null, PROVIDER_ACCOUNT_LIST_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 页面顶部余额告警读面（透传 aiplatform）——只列低于阈值或已标红的账号（账号键序），
+     * 收件邮箱随包返回（null＝未配置）。纯读。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/provider-accounts/balance-alerts}（#723）：
+     * 返回 {@code ApiResponse<BackofficeProviderBalanceAlertsResponse>}（单对象，alerts 嵌套
+     * 行七件）。</p>
+     *
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（不做映射）
+     */
+    public AiplatformProviderAccountBalanceAlertsWireResponse getProviderAccountBalanceAlerts() {
+        String url = baseUrl + "/api/backoffice/provider-accounts/balance-alerts";
+        log.debug("AiplatformClient.getProviderAccountBalanceAlerts: {}", url);
+        try {
+            ApiResponse<AiplatformProviderAccountBalanceAlertsWireResponse> resp =
+                    openApiClient.get(url, PROVIDER_ACCOUNT_BALANCE_ALERTS_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 余额提醒全局设置读面（透传 aiplatform）——收件邮箱（全平台一个，null＝未配置）与
+     * 最近调整操作者／时刻；阈值不在这里（每账号各一个，见账号行 balanceThreshold）。纯读。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/provider-accounts/balance-alert-settings}
+     * （#723）：返回 {@code ApiResponse<BackofficeProviderBalanceAlertSettingsResponse>}。</p>
+     *
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（不做映射）
+     */
+    public AiplatformProviderAccountBalanceAlertSettingsWireResponse getProviderAccountBalanceAlertSettings() {
+        String url = baseUrl + "/api/backoffice/provider-accounts/balance-alert-settings";
+        log.debug("AiplatformClient.getProviderAccountBalanceAlertSettings: {}", url);
+        try {
+            ApiResponse<AiplatformProviderAccountBalanceAlertSettingsWireResponse> resp =
+                    openApiClient.get(url, PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 改余额提醒收件邮箱（透传 aiplatform，写口）——空值＝清空（只提示不发邮件）；值无动
+     * 幂等回执零写入；变更落 append-only 留痕（GET /balance-alert-traces 可查）。操作者
+     * 身份经框架自动带 {@code X-User-Id/X-User-Name} 头（缺头 400 PRJ_034）；邮箱格式非法
+     * 400 PRJ_108——均原样透传。
+     *
+     * <p>对接 aiplatform {@code PUT /api/backoffice/provider-accounts/balance-alert-settings}
+     * （#723）：请求体 {@code {recipientEmail}} 逐字镜像
+     * {@code ProviderBalanceAlertSettingsCommand}（null／空出站在场＝清空），返回
+     * {@code ApiResponse<BackofficeProviderBalanceAlertSettingsResponse>}（回执同读面）。</p>
+     *
+     * @param command 收件邮箱修改命令体
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 PRJ_034/108 等，不做映射）
+     */
+    public AiplatformProviderAccountBalanceAlertSettingsWireResponse updateProviderAccountBalanceAlertSettings(
+            AiplatformProviderAccountBalanceAlertSettingsWireRequest command) {
+        String url = baseUrl + "/api/backoffice/provider-accounts/balance-alert-settings";
+        log.debug("AiplatformClient.updateProviderAccountBalanceAlertSettings: {}", url);
+        try {
+            ApiResponse<AiplatformProviderAccountBalanceAlertSettingsWireResponse> resp =
+                    openApiClient.put(url, command, PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 余额提醒配置变更留痕读面（透传 aiplatform）——append-only、最近先：每次实际变更一条
+     * （阈值带账号键、收件邮箱带 null），含前后值、操作者与时刻；值无动的幂等写不落痕。
+     * {@code id} 按平台契约是 int64 JSON number（不套其他域 TSID 字符串惯例）。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/provider-accounts/balance-alert-traces}
+     * （#723）：返回 {@code ApiResponse<List<BackofficeProviderBalanceAlertTraceResponse>>}
+     * （裸 List）。</p>
+     *
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（不做映射）
+     */
+    public List<AiplatformProviderAccountBalanceAlertTraceWireResponse> listProviderAccountBalanceAlertTraces() {
+        String url = baseUrl + "/api/backoffice/provider-accounts/balance-alert-traces";
+        log.debug("AiplatformClient.listProviderAccountBalanceAlertTraces: {}", url);
+        try {
+            ApiResponse<List<AiplatformProviderAccountBalanceAlertTraceWireResponse>> resp =
+                    openApiClient.get(url, PROVIDER_ACCOUNT_BALANCE_ALERT_TRACE_LIST_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 改单账号低余额阈值（透传 aiplatform，写口）——阈值单位元、须大于 0（400 PRJ_107）、
+     * 入库保留两位小数；值无动＝幂等回执零写入；变更落 append-only 留痕。账号不存在 404
+     * PRJ_065；操作者经框架透传头留痕（缺头 400 PRJ_034）。回执＝该账号行（与 GET 同形，
+     * 含余额字段）。
+     *
+     * <p>对接 aiplatform
+     * {@code PUT /api/backoffice/provider-accounts/{providerKey}/balance-threshold}（#723）：
+     * 请求体 {@code {threshold}} 逐字镜像 {@code ProviderBalanceThresholdCommand}
+     * （BigDecimal 明文小数），返回 {@code ApiResponse<BackofficeProviderAccountResponse>}。</p>
+     *
+     * @param providerKey 账号键名（字符串路径参数透传不预校验）
+     * @param command     阈值修改命令体
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_065、400 PRJ_107/034 等，不做映射）
+     */
+    public AiplatformProviderAccountWireResponse updateProviderAccountBalanceThreshold(
+            String providerKey, AiplatformProviderAccountBalanceThresholdWireRequest command) {
+        String url = baseUrl + "/api/backoffice/provider-accounts/" + encode(providerKey) + "/balance-threshold";
+        log.debug("AiplatformClient.updateProviderAccountBalanceThreshold: {}", url);
+        try {
+            ApiResponse<AiplatformProviderAccountWireResponse> resp =
+                    openApiClient.put(url, command, PROVIDER_ACCOUNT_TYPEREF);
             return resp.data();
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);
