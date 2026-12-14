@@ -38,7 +38,7 @@ import com.cartisan.web.response.PageResponse;
  *   <li>合同六态 {@code status} Integer code + {@code statusName} 中文名（BaseEnum 约定，
  *       provider 出 JSON number）：1=准备中 2=待核对与签署 3=签署进行中 4=签署完成
  *       5=签署失败或过期 6=已撤回或作废——admin Integer code 直通不建 typed enum
- *       （provider 枚举非本应用领域枚举，对齐 tokenKind/deliverableType 先例）。</li>
+ *       （provider 枚举非本应用领域枚举，对齐 billingItem/deliverableType 先例）。</li>
  *   <li>金额 {@code amount} Long（分）→ JSON <strong>string</strong>（cartisan-web 全局
  *       Long→ToStringSerializer 出口口径，同订单域）；{@code version} primitive int →
  *       JSON number；时间 ISO。</li>

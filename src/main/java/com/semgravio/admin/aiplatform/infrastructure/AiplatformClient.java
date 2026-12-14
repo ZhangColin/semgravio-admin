@@ -1717,10 +1717,9 @@ public class AiplatformClient {
      * （token × 事件时点生效单价，币种分桶直读不折算）+ 分模型 + 分智能体（agentKind 裸维度串
      * + agentKindName 随行——aiplatform#186 已落）+ 成本观测切片桶 byBucket（#536：1=获客成本
      * 2=用户费用——按付费状态翻转时点对事件时间戳分桶，未翻转项目全量获客成本桶；按用量产生、
-     * 没用量的桶不出现）。cost 桶含图片生成成本（#288 按张事件张数 ×
-     * 时点生效单价〔tokenKind=6 单价行〕，与 token 成本同桶混算不单列——provider 六档档位展开
-     * 同一换算公式）；按张事件 token 五档为零，不进 total/byModel/byAgentKind 五档分解
-     * （张与 token 并列不混算）。
+     * 没用量的桶不出现）。cost 桶含按张/按次计费项成本（#288/#710：billingItem=6 按张存量、
+     * 7 网页搜索按次——按事件时点生效单价 ÷ 每 N 单位换算，与 token 成本同桶混算不单列）；
+     * 按张/按次事件 token 五档为零，不进 total/byModel/byAgentKind 五档分解（与 token 并列不混算）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/costs/overview}（#161 成本运营）：返回
      * {@code ApiResponse<BackofficeCostOverviewResponse>}。空窗/无数据返回全零 total 与空分桶
@@ -1749,8 +1748,8 @@ public class AiplatformClient {
 
     /**
      * unpriced 全局警示（透传 aiplatform，用量驱动）——窗口内有用量且事件时点无生效单价
-     * 的 (provider, model, 档位) 按档位汇总（只计无价分量——token 档＝token 数、按张档＝张数，
-     * 六档含 6=按张同公式）。静态配价缺口不做（无用量＝
+     * 的 (provider, model, 计费项, 带) 逐项列出（#710 新形含 billingItem/billingItemName/
+     * meteringUnit/quantity，quantity 只计无价分量）。静态配价缺口不做（无用量＝
      * 无实际损失）；据此发现漏配价并及时补价（历史成本不漂移）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/costs/unpriced}（#161）：返回
@@ -1835,9 +1834,11 @@ public class AiplatformClient {
     }
 
     /**
-     * 分页查询单价行清单（透传 aiplatform，含历史行——价史全貌）。tokenKind 六档
-     * （1=输入 … 5=推理 6=按张——#288 按张计价行，unitPrice 即每张单价）；band 时段带两列
-     * （1=峰 2=谷＋bandName 随行，#498/ADR-0044——null＝不区分时段两列同 null，存量/按张行零变动）。
+     * 分页查询单价行清单（透传 aiplatform，含历史行——价史全貌）。billingItem 计费项
+     * （1=输入（缓存未命中） 2=输出 3=输入（缓存命中） 4=缓存写 5=思考〔参考数〕 6=按张〔存量〕
+     * 7=网页搜索——Integer code + billingItemName/meteringUnit 随行；unitPrice 语义为每 unitSize
+     * 个计量单位的价格，unitSize 存量行＝1）；band 时段带两列（1=峰 2=谷＋bandName 随行，
+     * #498/ADR-0044——null＝不区分时段两列同 null，按张/按次项不分时段）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/price-entries}（#160 已冻结）：返回
      * {@code ApiResponse<PageResponse<UnitPriceEntryResponse>>}。provider/model 均为匹配键成分＝
@@ -1874,14 +1875,15 @@ public class AiplatformClient {
 
     /**
      * 原子改价（透传 aiplatform）——单调用关当前行＋开新行（同事务，中途任一守卫失败两行都不动）。
-     * 新行沿用被关行匹配键（含 tokenKind——按张行〔#288 第 6 档〕改价同语义，unitPrice 即每张价；
-     * 含 band 时段带——带是匹配键成分，改价命令不含 band、新行沿用被关行不可漂移，#498）。
+     * 新行沿用被关行匹配键（含 billingItem 计费项；含 band 时段带——带是匹配键成分，改价命令
+     * 不含 band、新行沿用被关行不可漂移，#498）；unitSize 可空＝沿用被关行。
      *
-     * <p>对接 aiplatform {@code POST /api/backoffice/price-entries/{id}/reprice}（#160）：请求体
-     * {@code {unitPrice, currency, effectiveFrom}} 逐字镜像（unitPrice BigDecimal→JSON 明文小数
-     * ——入参侧 number，响应侧读回十进制字符串，两侧类型有意不对称照实各自呈现；
-     * effectiveFrom 可空＝缺省即时、含未来时点＝预发布——预发布与同键同带重叠校验语义由 provider
-     * 承担，BFF 不代填时点不预判），返回 {@code ApiResponse<UnitPriceEntryRepriceResponse>}——
+     * <p>对接 aiplatform {@code POST /api/backoffice/price-entries/{id}/reprice}（#160/#709）：请求体
+     * {@code {unitPrice, unitSize, currency, effectiveFrom}} 逐字镜像（unitPrice BigDecimal→JSON
+     * 明文小数——入参侧 number，响应侧读回十进制字符串，两侧类型有意不对称照实各自呈现；
+     * unitSize 可空 BigInteger→JSON number，null＝沿用被关行；effectiveFrom 可空＝缺省即时、
+     * 含未来时点＝预发布——预发布与同键同带重叠校验语义由 provider 承担，BFF 不代填时点不预判），
+     * 返回 {@code ApiResponse<UnitPriceEntryRepriceResponse>}——
      * {@code {closed, opened}} 双行回执（被关行落 effectiveTo＝新起点且保留其原开行留痕，新行
      * 沿用匹配键、带改价操作者；两行 band 如实回显且相等——新行沿用被关行）。操作者身份经框架
      * {@code OpenApiClient} 自动带
@@ -1890,8 +1892,8 @@ public class AiplatformClient {
      * <p>行不存在（含畸形 id——provider 侧 lenient 解析）404 METER_006（3006）；字段不完整/
      * 单价负数 400 METER_004（3004）；币种非 ISO 4217 400 METER_010（3010）；起点早于被关行起点
      * 400 METER_005（3005）；目标非当前行 409 METER_007（3007）；区间重叠
-     * 409 METER_008（3008）——#498 起语义同步带维度（同键同带同起点拒、不同带不误拒）——
-     * 均原样透传。</p>
+     * 409 METER_008（3008）；unitSize 非正整数 400 METER_019（3019）；参考数计费项不可配价
+     * 400 METER_020（3020）；按次/按张项带时段带 400 METER_022（3022）——均原样透传。</p>
      *
      * @param id      单价行标识（TSID 十进制字符串）
      * @param command 改价命令体（由应用层从北向命令映射而来，字段合法性归 provider 聚合守卫）

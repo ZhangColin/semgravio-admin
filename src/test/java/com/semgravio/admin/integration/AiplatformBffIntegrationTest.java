@@ -2972,6 +2972,12 @@ class AiplatformBffIntegrationTest {
                         List.of(new AiplatformCostOverviewWireResponse.AgentKindUsage(
                                 "naming", null,
                                 new AiplatformTokenUsageWireResponse(1000, 200, 0, 0, 0))),
+                        List.of(
+                                new AiplatformCostOverviewWireResponse.BillingItemUsage(
+                                        1, "输入（缓存未命中）", "token", BigInteger.valueOf(5000),
+                                        Map.of("CNY", new BigDecimal("12.3456"))),
+                                new AiplatformCostOverviewWireResponse.BillingItemUsage(
+                                        7, "网页搜索", "次", BigInteger.valueOf(1200), Map.of())),
                         List.of(new AiplatformCostOverviewWireResponse.ModelBandCost(
                                 "anthropic", "claude-fable-5", 1, "峰",
                                 Map.of("CNY", new BigDecimal("3.0")))),
@@ -3001,6 +3007,22 @@ class AiplatformBffIntegrationTest {
         assertThat(overview.byModel().get(0).tokens().cacheRead()).isEqualTo(300L);
         assertThat(overview.byAgentKind().get(0).agentKind()).isEqualTo("naming");
         assertThat(overview.byAgentKind().get(0).agentKindName()).isNull();
+
+        // byBillingItem（#710 计费项聚合）逐字段映射：billingItem/billingItemName/meteringUnit/
+        // quantity/cost——缺价项 cost 空 Map 不伪装 0（BigInteger quantity 直通）
+        assertThat(overview.byBillingItem()).hasSize(2);
+        var inputItem = overview.byBillingItem().get(0);
+        assertThat(inputItem.billingItem()).isEqualTo(1);
+        assertThat(inputItem.billingItemName()).isEqualTo("输入（缓存未命中）");
+        assertThat(inputItem.meteringUnit()).isEqualTo("token");
+        assertThat(inputItem.quantity()).isEqualTo(BigInteger.valueOf(5000));
+        assertThat(inputItem.cost()).containsEntry("CNY", new BigDecimal("12.3456"));
+        var webSearchItem = overview.byBillingItem().get(1);
+        assertThat(webSearchItem.billingItem()).isEqualTo(7);
+        assertThat(webSearchItem.billingItemName()).isEqualTo("网页搜索");
+        assertThat(webSearchItem.meteringUnit()).isEqualTo("次");
+        assertThat(webSearchItem.quantity()).isEqualTo(BigInteger.valueOf(1200));
+        assertThat(webSearchItem.cost()).isEmpty();
 
         // byModelCost（#499 峰谷维度）：分模型金额按带拆逐字段映射——band Integer code + bandName
         // 随行 + 币种分桶透传；null＝不区分时段分量（按张行恒落此桶）
@@ -3038,22 +3060,33 @@ class AiplatformBffIntegrationTest {
                 .thenReturn(new AiplatformUnpricedUsageWireResponse(
                         from, to,
                         List.of(new AiplatformUnpricedUsageWireResponse.UnpricedTier(
-                                "openai", "gpt-5.2", 1, "输入", null, null, 700),
+                                "openai", "gpt-5.2", 1, "输入（缓存未命中）", "token",
+                                null, null, BigInteger.valueOf(700)),
                                 new AiplatformUnpricedUsageWireResponse.UnpricedTier(
-                                        "imgprov", "qwen-image", 6, "按张", null, null, 3))));
+                                        "imgprov", "qwen-image", 6, "按张", "张",
+                                        null, null, BigInteger.valueOf(3)),
+                                new AiplatformUnpricedUsageWireResponse.UnpricedTier(
+                                        "searchprov", "web-search", 7, "网页搜索", "次",
+                                        null, null, BigInteger.valueOf(1000)))));
 
         AiplatformUnpricedUsageResponse unpriced = costAppService.unpriced(new AiplatformCostQuery(from, to));
 
-        // tokenKind Integer code + tokenKindName + tokens 只计无价分量；按张档（#98 第 6 档）
-        // 直通——tokens 语义对该档＝张数，BFF 零推导零换算
-        assertThat(unpriced.items()).hasSize(2);
-        assertThat(unpriced.items().get(0).tokenKind()).isEqualTo(1);
-        assertThat(unpriced.items().get(0).tokenKindName()).isEqualTo("输入");
-        assertThat(unpriced.items().get(0).tokens()).isEqualTo(700L);
-        assertThat(unpriced.items().get(1).tokenKind()).isEqualTo(6);
-        assertThat(unpriced.items().get(1).tokenKindName()).isEqualTo("按张");
-        assertThat(unpriced.items().get(1).tokens()).isEqualTo(3L);
-        // band/bandName 两列随行如实映射（#499：null＝不区分时段——通道无生效规则行/按张档不受带影响）
+        // #710 新形八件逐字段映射：billingItem/billingItemName/meteringUnit + quantity 只计无价分量；
+        // 按张（存量 6）、网页搜索（7）单位各随 meteringUnit（张/次），BFF 零推导零换算
+        assertThat(unpriced.items()).hasSize(3);
+        assertThat(unpriced.items().get(0).billingItem()).isEqualTo(1);
+        assertThat(unpriced.items().get(0).billingItemName()).isEqualTo("输入（缓存未命中）");
+        assertThat(unpriced.items().get(0).meteringUnit()).isEqualTo("token");
+        assertThat(unpriced.items().get(0).quantity()).isEqualTo(BigInteger.valueOf(700));
+        assertThat(unpriced.items().get(1).billingItem()).isEqualTo(6);
+        assertThat(unpriced.items().get(1).billingItemName()).isEqualTo("按张");
+        assertThat(unpriced.items().get(1).meteringUnit()).isEqualTo("张");
+        assertThat(unpriced.items().get(1).quantity()).isEqualTo(BigInteger.valueOf(3));
+        assertThat(unpriced.items().get(2).billingItem()).isEqualTo(7);
+        assertThat(unpriced.items().get(2).billingItemName()).isEqualTo("网页搜索");
+        assertThat(unpriced.items().get(2).meteringUnit()).isEqualTo("次");
+        assertThat(unpriced.items().get(2).quantity()).isEqualTo(BigInteger.valueOf(1000));
+        // band/bandName 两列随行如实映射（#499：null＝不区分时段——通道无生效规则行/按张、按次项不受带影响）
         assertThat(unpriced.items().get(0).band()).isNull();
         assertThat(unpriced.items().get(0).bandName()).isNull();
         assertThat(unpriced.items().get(1).band()).isNull();
@@ -3129,29 +3162,41 @@ class AiplatformBffIntegrationTest {
                         new AiplatformTokenUsageWireResponse(3000, 1000, 300, 0, 800),
                         Map.of("CNY", new BigDecimal("12.3456")),
                         List.of(new AiplatformProjectCostDetailWireResponse.UnpricedTier(
-                                "openai", "gpt-5.2", 1, "输入", null, null)),
+                                "openai", "gpt-5.2", 1, "输入（缓存未命中）", "token",
+                                null, null, BigInteger.valueOf(700))),
                         List.of(new AiplatformProjectCostDetailWireResponse.ModelUsage(
                                 "anthropic", "claude-fable-5",
                                 new AiplatformTokenUsageWireResponse(3000, 1000, 300, 0, 800))),
                         List.of(new AiplatformProjectCostDetailWireResponse.AgentKindUsage(
                                 "executor", "执行智能体",
-                                new AiplatformTokenUsageWireResponse(3000, 1000, 300, 0, 800)))));
+                                new AiplatformTokenUsageWireResponse(3000, 1000, 300, 0, 800))),
+                        List.of(new AiplatformCostOverviewWireResponse.BillingItemUsage(
+                                1, "输入（缓存未命中）", "token", BigInteger.valueOf(3000),
+                                Map.of("CNY", new BigDecimal("12.3456"))))));
 
         AiplatformProjectCostDetailResponse detail =
                 costAppService.getProjectCostDetail("3829492007654321", new AiplatformCostQuery(from, to));
 
-        // wire → response 逐字段：subject/窗口回显 + unpriced 档位（bySubject 口径无计数）+ 双分解
+        // wire → response 逐字段：subject/窗口回显 + unpriced 计费项（#710 新形八件含 quantity）+
+        // 双分解 + byBillingItem
         assertThat(detail.projectId()).isEqualTo("3829492007654321");
         assertThat(detail.from()).isEqualTo(from);
         assertThat(detail.cost()).containsEntry("CNY", new BigDecimal("12.3456"));
-        assertThat(detail.unpriced().get(0).tokenKind()).isEqualTo(1);
-        assertThat(detail.unpriced().get(0).tokenKindName()).isEqualTo("输入");
+        assertThat(detail.unpriced().get(0).billingItem()).isEqualTo(1);
+        assertThat(detail.unpriced().get(0).billingItemName()).isEqualTo("输入（缓存未命中）");
+        assertThat(detail.unpriced().get(0).meteringUnit()).isEqualTo("token");
+        assertThat(detail.unpriced().get(0).quantity()).isEqualTo(BigInteger.valueOf(700));
         // band/bandName 两列随行如实映射（#499：null＝不区分时段）
         assertThat(detail.unpriced().get(0).band()).isNull();
         assertThat(detail.unpriced().get(0).bandName()).isNull();
         assertThat(detail.byModel().get(0).provider()).isEqualTo("anthropic");
         assertThat(detail.byAgentKind().get(0).agentKind()).isEqualTo("executor");
         assertThat(detail.byAgentKind().get(0).agentKindName()).isEqualTo("执行智能体");
+        assertThat(detail.byBillingItem()).hasSize(1);
+        assertThat(detail.byBillingItem().get(0).billingItem()).isEqualTo(1);
+        assertThat(detail.byBillingItem().get(0).meteringUnit()).isEqualTo("token");
+        assertThat(detail.byBillingItem().get(0).quantity()).isEqualTo(BigInteger.valueOf(3000));
+        assertThat(detail.byBillingItem().get(0).cost()).containsEntry("CNY", new BigDecimal("12.3456"));
     }
 
     // ========== 成本域错误 · 透传不映射 ==========
@@ -3181,18 +3226,26 @@ class AiplatformBffIntegrationTest {
     void given_priceEntryQueryAndPage_when_list_then_wireRequestMappedAndPageEchoedFromProvider() {
         when(aiplatformClient.listPriceEntries(any(), eq(2), eq(50))).thenReturn(new PageResponse<>(List.of(
                 new AiplatformUnitPriceEntryWireResponse(
-                        "3830100002222222", "anthropic", "claude-fable-5", 1, "输入", 1, "峰",
-                        "0.000002", "USD",
+                        "3830100002222222", "anthropic", "claude-fable-5",
+                        1, "输入（缓存未命中）", "token", 1, "峰",
+                        "0.000002", BigInteger.ONE, "USD",
                         Instant.parse("2026-08-01T00:00:00Z"), null, "700160", "运营·单价管理员"),
                 new AiplatformUnitPriceEntryWireResponse(
-                        "3830100001111111", "anthropic", "claude-fable-5", 1, "输入", null, null,
-                        "0.00000132", "USD",
+                        "3830100001111111", "anthropic", "claude-fable-5",
+                        1, "输入（缓存未命中）", "token", null, null,
+                        "0.00000132", BigInteger.ONE, "USD",
                         Instant.parse("2026-07-01T00:00:00Z"), Instant.parse("2026-08-01T00:00:00Z"),
                         null, null),
                 new AiplatformUnitPriceEntryWireResponse(
-                        "3830100004444444", "imgprov", "qwen-image", 6, "按张", null, null,
-                        "0.18", "CNY",
-                        Instant.parse("2026-01-01T00:00:00Z"), null, null, null)), 12, 2, 50));
+                        "3830100004444444", "imgprov", "qwen-image",
+                        6, "按张", "张", null, null,
+                        "0.18", BigInteger.ONE, "CNY",
+                        Instant.parse("2026-01-01T00:00:00Z"), null, null, null),
+                new AiplatformUnitPriceEntryWireResponse(
+                        "3830100005555555", "searchprov", "web-search",
+                        7, "网页搜索", "次", null, null,
+                        "5", BigInteger.valueOf(1000), "CNY",
+                        Instant.parse("2026-01-01T00:00:00Z"), null, null, null)), 13, 2, 50));
 
         PageResponse<AiplatformUnitPriceEntryResponse> page = priceEntryAppService.list(
                 new AiplatformPriceEntryQuery("anthropic", "claude-fable-5"), 2, 50);
@@ -3205,15 +3258,17 @@ class AiplatformBffIntegrationTest {
                 .isEqualTo(new AiplatformPriceEntryListWireRequest("anthropic", "claude-fable-5"));
 
         // 回显取 provider 回报值；wire → response 逐字段——首行当前行（effectiveTo=null、留痕两肢），
-        // 次行历史行（区间两端俱全、存量形制操作者 null），第三行按张档当前行（#98 第 6 档：
-        // tokenKind=6/按张 直通、unitPrice 每张单价十进制串）
-        assertThat(page.total()).isEqualTo(12L);
+        // 次行历史行（区间两端俱全、存量形制操作者 null），第三行按张项（billingItem=6 按张存量、
+        // meteringUnit=张），第四行网页搜索按次项（billingItem=7 网页搜索、meteringUnit=次、unitSize=1000）
+        assertThat(page.total()).isEqualTo(13L);
         assertThat(page.page()).isEqualTo(2);
         assertThat(page.size()).isEqualTo(50);
         var current = page.items().get(0);
         assertThat(current.id()).isEqualTo("3830100002222222");
-        assertThat(current.tokenKind()).isEqualTo(1);
-        assertThat(current.tokenKindName()).isEqualTo("输入");
+        assertThat(current.billingItem()).isEqualTo(1);
+        assertThat(current.billingItemName()).isEqualTo("输入（缓存未命中）");
+        assertThat(current.meteringUnit()).isEqualTo("token");
+        assertThat(current.unitSize()).isEqualTo(BigInteger.ONE);
         assertThat(current.band()).isEqualTo(1);
         assertThat(current.bandName()).isEqualTo("峰");
         assertThat(current.unitPrice()).isEqualTo("0.000002");
@@ -3221,17 +3276,26 @@ class AiplatformBffIntegrationTest {
         assertThat(current.operatorName()).isEqualTo("运营·单价管理员");
         var historical = page.items().get(1);
         assertThat(historical.effectiveTo()).isEqualTo(Instant.parse("2026-08-01T00:00:00Z"));
+        assertThat(historical.unitSize()).isEqualTo(BigInteger.ONE);
         assertThat(historical.band()).isNull();
         assertThat(historical.bandName()).isNull();
         assertThat(historical.operatorId()).isNull();
         var perImage = page.items().get(2);
         assertThat(perImage.provider()).isEqualTo("imgprov");
-        assertThat(perImage.tokenKind()).isEqualTo(6);
-        assertThat(perImage.tokenKindName()).isEqualTo("按张");
+        assertThat(perImage.billingItem()).isEqualTo(6);
+        assertThat(perImage.billingItemName()).isEqualTo("按张");
+        assertThat(perImage.meteringUnit()).isEqualTo("张");
         assertThat(perImage.band()).isNull();
         assertThat(perImage.bandName()).isNull();
         assertThat(perImage.unitPrice()).isEqualTo("0.18");
         assertThat(perImage.currency()).isEqualTo("CNY");
+        var webSearch = page.items().get(3);
+        assertThat(webSearch.provider()).isEqualTo("searchprov");
+        assertThat(webSearch.billingItem()).isEqualTo(7);
+        assertThat(webSearch.billingItemName()).isEqualTo("网页搜索");
+        assertThat(webSearch.meteringUnit()).isEqualTo("次");
+        assertThat(webSearch.unitPrice()).isEqualTo("5");
+        assertThat(webSearch.unitSize()).isEqualTo(BigInteger.valueOf(1000));
     }
 
     // ========== 原子改价 · 命令映射 + closed/opened 双行回执映射 ==========
@@ -3241,35 +3305,46 @@ class AiplatformBffIntegrationTest {
         when(aiplatformClient.repricePriceEntry(eq("3830100002222222"), any())).thenReturn(
                 new AiplatformUnitPriceEntryRepriceWireResponse(
                         new AiplatformUnitPriceEntryWireResponse(
-                                "3830100002222222", "anthropic", "claude-fable-5", 1, "输入", 2, "谷",
-                                "0.000002", "USD",
+                                "3830100002222222", "anthropic", "claude-fable-5",
+                                1, "输入（缓存未命中）", "token", 2, "谷",
+                                "0.000002", BigInteger.ONE, "USD",
                                 Instant.parse("2026-08-01T00:00:00Z"), Instant.parse("2026-09-20T00:00:00Z"),
                                 "700160", "运营·单价管理员"),
                         new AiplatformUnitPriceEntryWireResponse(
-                                "3830100003333333", "anthropic", "claude-fable-5", 1, "输入", 2, "谷",
-                                "0.0000018", "USD",
+                                "3830100003333333", "anthropic", "claude-fable-5",
+                                1, "输入（缓存未命中）", "token", 2, "谷",
+                                "0.0000018", BigInteger.valueOf(1000), "USD",
                                 Instant.parse("2026-09-20T00:00:00Z"), null,
                                 "3829492001234567", "调价运营")));
 
         AiplatformUnitPriceEntryRepriceResponse receipt = priceEntryAppService.reprice(
                 "3830100002222222", new AiplatformPriceEntryRepriceCommand(
-                        new BigDecimal("0.0000018"), "USD", Instant.parse("2026-09-20T00:00:00Z")));
+                        new BigDecimal("0.0000018"), BigInteger.valueOf(1000), "USD",
+                        Instant.parse("2026-09-20T00:00:00Z")));
 
-        // 出站参数：北向命令 → wire 命令体逐字段映射（BigDecimal/Instant 原值；null 不代填）
+        // 出站参数：北向命令 → wire 命令体逐字段映射（unitPrice/unitSize/currency/effectiveFrom 原值）
         ArgumentCaptor<AiplatformPriceEntryRepriceWireRequest> commandCaptor =
                 ArgumentCaptor.forClass(AiplatformPriceEntryRepriceWireRequest.class);
         verify(aiplatformClient).repricePriceEntry(eq("3830100002222222"), commandCaptor.capture());
         assertThat(commandCaptor.getValue()).isEqualTo(new AiplatformPriceEntryRepriceWireRequest(
-                new BigDecimal("0.0000018"), "USD", Instant.parse("2026-09-20T00:00:00Z")));
+                new BigDecimal("0.0000018"), BigInteger.valueOf(1000), "USD",
+                Instant.parse("2026-09-20T00:00:00Z")));
 
         // wire → response 逐字段：closed 落 effectiveTo、保留原开行留痕；opened 新 id、敞口、带改价操作者；
-        // 两行 band=2 谷如实透传（改价新行沿用被关行 band——带是匹配键成分、不在改价命令内不漂移，#498）
+        // 两行 band=2 谷如实透传（改价新行沿用被关行 band——带是匹配键成分、不在改价命令内不漂移，#498）；
+        // billingItem/meteringUnit/unitSize 两行逐字段映射（closed unitSize=1、opened=1000）
         assertThat(receipt.closed().effectiveTo()).isEqualTo(Instant.parse("2026-09-20T00:00:00Z"));
         assertThat(receipt.closed().operatorId()).isEqualTo("700160");
+        assertThat(receipt.closed().billingItem()).isEqualTo(1);
+        assertThat(receipt.closed().meteringUnit()).isEqualTo("token");
+        assertThat(receipt.closed().unitSize()).isEqualTo(BigInteger.ONE);
         assertThat(receipt.closed().band()).isEqualTo(2);
         assertThat(receipt.closed().bandName()).isEqualTo("谷");
         assertThat(receipt.opened().id()).isEqualTo("3830100003333333");
+        assertThat(receipt.opened().billingItem()).isEqualTo(1);
+        assertThat(receipt.opened().billingItemName()).isEqualTo("输入（缓存未命中）");
         assertThat(receipt.opened().unitPrice()).isEqualTo("0.0000018");
+        assertThat(receipt.opened().unitSize()).isEqualTo(BigInteger.valueOf(1000));
         assertThat(receipt.opened().effectiveTo()).isNull();
         assertThat(receipt.opened().band()).isEqualTo(2);
         assertThat(receipt.opened().bandName()).isEqualTo("谷");
@@ -3282,15 +3357,21 @@ class AiplatformBffIntegrationTest {
     void given_deactivateReceipt_when_deactivate_then_singleRowMapped() {
         when(aiplatformClient.deactivatePriceEntry("3830100002222222")).thenReturn(
                 new AiplatformUnitPriceEntryWireResponse(
-                        "3830100002222222", "anthropic", "claude-fable-5", 1, "输入", null, null,
-                        "0.000002", "USD",
+                        "3830100002222222", "anthropic", "claude-fable-5",
+                        1, "输入（缓存未命中）", "token", null, null,
+                        "0.000002", BigInteger.ONE, "USD",
                         Instant.parse("2026-08-01T00:00:00Z"), Instant.parse("2026-09-16T10:30:00Z"),
                         "3829492001234567", "调价运营"));
 
         AiplatformUnitPriceEntryResponse closed = priceEntryAppService.deactivate("3830100002222222");
 
-        // 被关行单行回执：effectiveTo 已落、停用操作者落被关行（唯一落点）；band null＝不区分时段如实透传
+        // 被关行单行回执：effectiveTo 已落、停用操作者落被关行（唯一落点）；band null＝不区分时段如实透传；
+        // billingItem/meteringUnit/unitSize 照实回显
         assertThat(closed.effectiveTo()).isEqualTo(Instant.parse("2026-09-16T10:30:00Z"));
+        assertThat(closed.billingItem()).isEqualTo(1);
+        assertThat(closed.billingItemName()).isEqualTo("输入（缓存未命中）");
+        assertThat(closed.meteringUnit()).isEqualTo("token");
+        assertThat(closed.unitSize()).isEqualTo(BigInteger.ONE);
         assertThat(closed.band()).isNull();
         assertThat(closed.bandName()).isNull();
         assertThat(closed.operatorId()).isEqualTo("3829492001234567");
@@ -3307,7 +3388,8 @@ class AiplatformBffIntegrationTest {
 
         assertThatThrownBy(() -> priceEntryAppService.reprice("3830100002222222",
                 new AiplatformPriceEntryRepriceCommand(
-                        new BigDecimal("0.0000018"), "USD", Instant.parse("2026-09-20T00:00:00Z"))))
+                        new BigDecimal("0.0000018"), BigInteger.valueOf(1000), "USD",
+                        Instant.parse("2026-09-20T00:00:00Z"))))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
                     var upstream = (AiplatformUpstreamException) e;

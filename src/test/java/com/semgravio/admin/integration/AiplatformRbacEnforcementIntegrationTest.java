@@ -393,7 +393,8 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String REPRICE_ENDPOINT = PRICE_ENTRIES_ENDPOINT + "/" + PRICE_ENTRY_ID + "/reprice";
     private static final String DEACTIVATE_ENDPOINT = PRICE_ENTRIES_ENDPOINT + "/" + PRICE_ENTRY_ID + "/deactivate";
     private static final String REPRICE_BODY =
-            "{\"unitPrice\":0.0000018,\"currency\":\"USD\",\"effectiveFrom\":\"2026-09-20T00:00:00Z\"}";
+            "{\"unitPrice\":0.0000018,\"unitSize\":1000,\"currency\":\"USD\","
+                    + "\"effectiveFrom\":\"2026-09-20T00:00:00Z\"}";
     private static final String MATERIAL_READ_PERMISSION = "admin:aiplatform:material:read";
     private static final String MATERIAL_DISABLE_PERMISSION = "admin:aiplatform:material:disable";
     private static final String MATERIAL_ENABLE_PERMISSION = "admin:aiplatform:material:enable";
@@ -1954,6 +1955,12 @@ class AiplatformRbacEnforcementIntegrationTest {
                         List.of(new AiplatformCostOverviewWireResponse.AgentKindUsage(
                                 "naming", null,
                                 new AiplatformTokenUsageWireResponse(1000, 200, 0, 0, 0))),
+                        List.of(
+                                new AiplatformCostOverviewWireResponse.BillingItemUsage(
+                                        1, "输入（缓存未命中）", "token", BigInteger.valueOf(5000),
+                                        Map.of("CNY", new BigDecimal("12.3456"))),
+                                new AiplatformCostOverviewWireResponse.BillingItemUsage(
+                                        7, "网页搜索", "次", BigInteger.valueOf(1200), Map.of())),
                         List.of(new AiplatformCostOverviewWireResponse.ModelBandCost(
                                 "anthropic", "claude-fable-5", 1, "峰",
                                 Map.of("CNY", new BigDecimal("3.0")))),
@@ -1965,9 +1972,11 @@ class AiplatformRbacEnforcementIntegrationTest {
                 .thenReturn(new AiplatformUnpricedUsageWireResponse(
                         costFrom, costTo,
                         List.of(new AiplatformUnpricedUsageWireResponse.UnpricedTier(
-                                "openai", "gpt-5.2", 1, "输入", null, null, 700),
+                                "openai", "gpt-5.2", 1, "输入（缓存未命中）", "token",
+                                null, null, BigInteger.valueOf(700)),
                                 new AiplatformUnpricedUsageWireResponse.UnpricedTier(
-                                        "imgprov", "qwen-image", 6, "按张", null, null, 3))));
+                                        "imgprov", "qwen-image", 6, "按张", "张",
+                                        null, null, BigInteger.valueOf(3)))));
         when(aiplatformClient.listProjectCosts(any(), anyInt(), anyInt())).thenReturn(new PageResponse<>(List.of(
                 new AiplatformProjectCostWireResponse(
                         PROJECT_ID,
@@ -1992,48 +2001,58 @@ class AiplatformRbacEnforcementIntegrationTest {
                         new AiplatformTokenUsageWireResponse(3000, 1000, 300, 0, 800),
                         Map.of("CNY", new BigDecimal("12.3456")),
                         List.of(new AiplatformProjectCostDetailWireResponse.UnpricedTier(
-                                "openai", "gpt-5.2", 1, "输入", null, null)),
+                                "openai", "gpt-5.2", 1, "输入（缓存未命中）", "token",
+                                null, null, BigInteger.valueOf(700))),
                         List.of(new AiplatformProjectCostDetailWireResponse.ModelUsage(
                                 "anthropic", "claude-fable-5",
                                 new AiplatformTokenUsageWireResponse(3000, 1000, 300, 0, 800))),
                         List.of(new AiplatformProjectCostDetailWireResponse.AgentKindUsage(
                                 "executor", "执行智能体",
-                                new AiplatformTokenUsageWireResponse(3000, 1000, 300, 0, 800)))));
+                                new AiplatformTokenUsageWireResponse(3000, 1000, 300, 0, 800))),
+                        List.of(new AiplatformCostOverviewWireResponse.BillingItemUsage(
+                                1, "输入（缓存未命中）", "token", BigInteger.valueOf(3000),
+                                Map.of("CNY", new BigDecimal("12.3456"))))));
         // 单价表域 mock：清单（当前行 + 历史行 + 按张档行〔#98 第 6 档〕）/ 改价双行回执（抓取
         // RequestContext——操作者透传契约证据，同沙箱四动作）/ 停用单行回执
         when(aiplatformClient.listPriceEntries(any(), anyInt(), anyInt())).thenReturn(new PageResponse<>(List.of(
                 new AiplatformUnitPriceEntryWireResponse(
-                        PRICE_ENTRY_ID, "anthropic", "claude-fable-5", 1, "输入", null, null,
-                        "0.000002", "USD",
+                        PRICE_ENTRY_ID, "anthropic", "claude-fable-5",
+                        1, "输入（缓存未命中）", "token", null, null,
+                        "0.000002", BigInteger.ONE, "USD",
                         Instant.parse("2026-08-01T00:00:00Z"), null, "700160", "运营·单价管理员"),
                 new AiplatformUnitPriceEntryWireResponse(
-                        "3830100001111111", "anthropic", "claude-fable-5", 1, "输入", null, null,
-                        "0.00000132", "USD",
+                        "3830100001111111", "anthropic", "claude-fable-5",
+                        1, "输入（缓存未命中）", "token", null, null,
+                        "0.00000132", BigInteger.ONE, "USD",
                         Instant.parse("2026-07-01T00:00:00Z"), Instant.parse("2026-08-01T00:00:00Z"),
                         null, null),
                 new AiplatformUnitPriceEntryWireResponse(
-                        "3830100004444444", "imgprov", "qwen-image", 6, "按张", null, null,
-                        "0.18", "CNY",
+                        "3830100004444444", "imgprov", "qwen-image",
+                        6, "按张", "张", null, null,
+                        "0.18", BigInteger.ONE, "CNY",
                         Instant.parse("2026-01-01T00:00:00Z"), null, null, null)), 12, 2, 20));
         doAnswer(inv -> {
             capture.run();
             return new AiplatformUnitPriceEntryRepriceWireResponse(
                     new AiplatformUnitPriceEntryWireResponse(
-                            PRICE_ENTRY_ID, "anthropic", "claude-fable-5", 1, "输入", null, null,
-                            "0.000002", "USD",
+                            PRICE_ENTRY_ID, "anthropic", "claude-fable-5",
+                            1, "输入（缓存未命中）", "token", null, null,
+                            "0.000002", BigInteger.ONE, "USD",
                             Instant.parse("2026-08-01T00:00:00Z"), Instant.parse("2026-09-20T00:00:00Z"),
                             "700160", "运营·单价管理员"),
                     new AiplatformUnitPriceEntryWireResponse(
-                            "3830100003333333", "anthropic", "claude-fable-5", 1, "输入", null, null,
-                            "0.0000018", "USD",
+                            "3830100003333333", "anthropic", "claude-fable-5",
+                            1, "输入（缓存未命中）", "token", null, null,
+                            "0.0000018", BigInteger.valueOf(1000), "USD",
                             Instant.parse("2026-09-20T00:00:00Z"), null,
                             String.valueOf(priceWriteUserId), priceWriteUserNickname));
         }).when(aiplatformClient).repricePriceEntry(eq(PRICE_ENTRY_ID), any(AiplatformPriceEntryRepriceWireRequest.class));
         doAnswer(inv -> {
             capture.run();
             return new AiplatformUnitPriceEntryWireResponse(
-                    PRICE_ENTRY_ID, "anthropic", "claude-fable-5", 1, "输入", null, null,
-                    "0.000002", "USD",
+                    PRICE_ENTRY_ID, "anthropic", "claude-fable-5",
+                    1, "输入（缓存未命中）", "token", null, null,
+                    "0.000002", BigInteger.ONE, "USD",
                     Instant.parse("2026-08-01T00:00:00Z"), Instant.parse("2026-09-16T10:30:00Z"),
                     String.valueOf(priceWriteUserId), priceWriteUserNickname);
         }).when(aiplatformClient).deactivatePriceEntry(eq(PRICE_ENTRY_ID));
@@ -3638,6 +3657,28 @@ class AiplatformRbacEnforcementIntegrationTest {
         JsonNode agentKind = overviewData.path("byAgentKind").get(0);
         assertThat(agentKind.path("agentKind").asText()).isEqualTo("naming");
         assertThat(agentKind.path("agentKindName").isNull()).isTrue();
+        // byBillingItem（#710 计费项聚合）：billingItem Integer 出 JSON number + billingItemName +
+        // meteringUnit 随行 + quantity 出 JSON number（int64 数字型别）+ cost 币种分桶（缺价项空对象）
+        JsonNode billingItems = overviewData.path("byBillingItem");
+        assertThat(billingItems).hasSize(2);
+        JsonNode inputItem = billingItems.get(0);
+        assertThat(inputItem.path("billingItem").isNumber()).isTrue();
+        assertThat(inputItem.path("billingItem").asInt()).isEqualTo(1);
+        assertThat(inputItem.path("billingItemName").asText()).isEqualTo("输入（缓存未命中）");
+        assertThat(inputItem.path("meteringUnit").asText()).isEqualTo("token");
+        assertThat(inputItem.path("quantity").isNumber()).isTrue();
+        assertThat(inputItem.path("quantity").asLong()).isEqualTo(5000L);
+        assertThat(inputItem.path("cost").path("CNY").asDouble()).isEqualTo(12.3456);
+        JsonNode searchItem = billingItems.get(1);
+        assertThat(searchItem.path("billingItem").isInt()).isTrue();
+        assertThat(searchItem.path("billingItem").asInt()).isEqualTo(7);
+        assertThat(searchItem.path("billingItemName").asText()).isEqualTo("网页搜索");
+        assertThat(searchItem.path("meteringUnit").asText()).isEqualTo("次");
+        assertThat(searchItem.path("quantity").isNumber()).isTrue();
+        assertThat(searchItem.path("quantity").asLong()).isEqualTo(1200L);
+        assertThat(searchItem.path("cost").isObject()).isTrue();
+        assertThat(searchItem.path("cost").size()).isZero();
+
         // byBucket 成本观测切片桶（#536）：bucket 出 JSON number + bucketName 随行 + 该桶五档
         // （JSON 数字）+ 该桶币种分桶（JSON 数字）——未翻转平台全量落获客成本桶、用户费用桶缺席
         assertThat(overviewData.path("byBucket")).hasSize(1);
@@ -3648,21 +3689,29 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(acquisitionBucket.path("tokens").path("input").asLong()).isEqualTo(5000L);
         assertThat(acquisitionBucket.path("cost").path("CNY").asDouble()).isEqualTo(12.3456);
 
-        // unpriced 全局警示：tokenKind Integer code + tokenKindName + tokens 只计无价分量；
-        // 按张档（#98 第 6 档）北向同形——tokenKind 出 JSON number（Integer 非 Long 不走
-        // ToStringSerializer）、tokens 对该档＝张数
+        // unpriced 全局警示（#710 新形八件）：billingItem Integer code + billingItemName + meteringUnit
+        // + band/bandName + quantity 只计无价分量；billingItem 与 quantity 均出 JSON number
+        // （Integer 非 Long 不走 ToStringSerializer；quantity 为 int64 数字型别 BigInteger）
         ResponseEntity<String> unpriced = getWithToken(COSTS_ENDPOINT + "/unpriced" + COST_WINDOW_QUERY, token);
         assertThat(unpriced.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode tier = objectMapper.readTree(unpriced.getBody()).path("data").path("items").get(0);
         assertThat(tier.path("provider").asText()).isEqualTo("openai");
-        assertThat(tier.path("tokenKind").asInt()).isEqualTo(1);
-        assertThat(tier.path("tokenKindName").asText()).isEqualTo("输入");
-        assertThat(tier.path("tokens").asLong()).isEqualTo(700L);
+        assertThat(tier.path("billingItem").isInt()).isTrue();
+        assertThat(tier.path("billingItem").asInt()).isEqualTo(1);
+        assertThat(tier.path("billingItemName").asText()).isEqualTo("输入（缓存未命中）");
+        assertThat(tier.path("meteringUnit").asText()).isEqualTo("token");
+        assertThat(tier.path("quantity").isNumber()).isTrue();
+        assertThat(tier.path("quantity").asLong()).isEqualTo(700L);
+        assertThat(tier.path("tokenKind").isMissingNode()).as("tokenKind 已随计费项改造移除").isTrue();
+        assertThat(tier.path("tokenKindName").isMissingNode()).isTrue();
+        assertThat(tier.path("tokens").isMissingNode()).isTrue();
         JsonNode perImageTier = objectMapper.readTree(unpriced.getBody()).path("data").path("items").get(1);
-        assertThat(perImageTier.path("tokenKind").isInt()).isTrue();
-        assertThat(perImageTier.path("tokenKind").asInt()).isEqualTo(6);
-        assertThat(perImageTier.path("tokenKindName").asText()).isEqualTo("按张");
-        assertThat(perImageTier.path("tokens").asLong()).isEqualTo(3L);
+        assertThat(perImageTier.path("billingItem").isInt()).isTrue();
+        assertThat(perImageTier.path("billingItem").asInt()).isEqualTo(6);
+        assertThat(perImageTier.path("billingItemName").asText()).isEqualTo("按张");
+        assertThat(perImageTier.path("meteringUnit").asText()).isEqualTo("张");
+        assertThat(perImageTier.path("quantity").isNumber()).isTrue();
+        assertThat(perImageTier.path("quantity").asLong()).isEqualTo(3L);
     }
 
     @Test
@@ -3695,15 +3744,27 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(unpricedRow.path("byBucket").get(0).path("cost").isObject()).isTrue();
         assertThat(unpricedRow.path("byBucket").get(0).path("cost").size()).isZero();
 
-        // 单项目下钻：subject 原值回显 + unpriced 档位（bySubject 口径无计数）+ 双分解
+        // 单项目下钻：subject 原值回显 + unpriced 计费项（#710 新形含 quantity/meteringUnit）+
+        // byBillingItem + 双分解
         ResponseEntity<String> detail = getWithToken(
                 COSTS_ENDPOINT + "/projects/" + PROJECT_ID + COST_WINDOW_QUERY, token);
         assertThat(detail.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode detailData = objectMapper.readTree(detail.getBody()).path("data");
         assertThat(detailData.path("projectId").asText()).isEqualTo(PROJECT_ID);
         JsonNode tier = detailData.path("unpriced").get(0);
-        assertThat(tier.path("tokenKind").asInt()).isEqualTo(1);
-        assertThat(tier.path("tokenKindName").asText()).isEqualTo("输入");
+        assertThat(tier.path("billingItem").asInt()).isEqualTo(1);
+        assertThat(tier.path("billingItemName").asText()).isEqualTo("输入（缓存未命中）");
+        assertThat(tier.path("meteringUnit").asText()).isEqualTo("token");
+        assertThat(tier.path("quantity").isNumber()).isTrue();
+        assertThat(tier.path("quantity").asLong()).isEqualTo(700L);
+        assertThat(tier.path("tokenKind").isMissingNode()).isTrue();
+        JsonNode detailBillingItem = detailData.path("byBillingItem").get(0);
+        assertThat(detailBillingItem.path("billingItem").asInt()).isEqualTo(1);
+        assertThat(detailBillingItem.path("billingItemName").asText()).isEqualTo("输入（缓存未命中）");
+        assertThat(detailBillingItem.path("meteringUnit").asText()).isEqualTo("token");
+        assertThat(detailBillingItem.path("quantity").isNumber()).isTrue();
+        assertThat(detailBillingItem.path("quantity").asLong()).isEqualTo(3000L);
+        assertThat(detailBillingItem.path("cost").path("CNY").asDouble()).isEqualTo(12.3456);
         assertThat(detailData.path("byAgentKind").get(0).path("agentKindName").asText()).isEqualTo("执行智能体");
     }
 
@@ -3767,7 +3828,7 @@ class AiplatformRbacEnforcementIntegrationTest {
     // ========== 单价表（admin:aiplatform:price-entry:read）· 权限三态 + 北向出口形状 ==========
 
     @Test
-    @DisplayName("非超管且拥有 admin:aiplatform:price-entry:read → 清单 200，含历史行 + tokenKind/*Name + unitPrice String + 留痕镜像 provider")
+    @DisplayName("非超管且拥有 admin:aiplatform:price-entry:read → 清单 200，含历史行 + billingItem* + meteringUnit + unitSize + unitPrice String + 留痕镜像 provider")
     void given_nonSuperAdminWithPriceEntryRead_when_list_then_200AndShapeMirrorsProvider() throws Exception {
         String token = login(usernameWithReadPermission);
         // provider/model 精确过滤 + 分页 1-based 直传（page=2 无 ±1）
@@ -3780,13 +3841,20 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(data.path("total").asLong()).isEqualTo(12L);
         assertThat(data.path("page").asInt()).isEqualTo(2);
         assertThat(data.path("size").asInt()).isEqualTo(20);
-        // 首行：当前行（effectiveTo 出 JSON null）——tokenKind Integer code + tokenKindName、
-        // unitPrice String 明文小数、操作者留痕两肢
+        // 首行：当前行（effectiveTo 出 JSON null）——billingItem Integer code + billingItemName +
+        // meteringUnit、unitPrice String 明文小数、unitSize JSON number、操作者留痕两肢；
+        // tokenKind/tokenKindName 已随计费项改造彻底移除
         JsonNode current = data.path("items").get(0);
         assertThat(current.path("id").asText()).isEqualTo(PRICE_ENTRY_ID);
-        assertThat(current.path("tokenKind").asInt()).isEqualTo(1);
-        assertThat(current.path("tokenKindName").asText()).isEqualTo("输入");
+        assertThat(current.path("billingItem").isInt()).isTrue();
+        assertThat(current.path("billingItem").asInt()).isEqualTo(1);
+        assertThat(current.path("billingItemName").asText()).isEqualTo("输入（缓存未命中）");
+        assertThat(current.path("meteringUnit").asText()).isEqualTo("token");
         assertThat(current.path("unitPrice").asText()).isEqualTo("0.000002");
+        assertThat(current.path("unitSize").isNumber()).isTrue();
+        assertThat(current.path("unitSize").asLong()).isEqualTo(1L);
+        assertThat(current.path("tokenKind").isMissingNode()).isTrue();
+        assertThat(current.path("tokenKindName").isMissingNode()).isTrue();
         assertThat(current.path("effectiveFrom").asText()).isEqualTo("2026-08-01T00:00:00Z");
         assertThat(current.path("effectiveTo").isNull()).isTrue();
         assertThat(current.path("operatorId").asText()).isEqualTo("700160");
@@ -3795,13 +3863,16 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(historical.path("effectiveTo").asText()).isEqualTo("2026-08-01T00:00:00Z");
         assertThat(historical.path("operatorId").isNull()).isTrue();
         assertThat(historical.path("operatorName").isNull()).isTrue();
-        // 第三行：按张档当前行（#98 第 6 档）——tokenKind 出 JSON number、tokenKindName「按张」、
-        // unitPrice 每张单价 String 十进制串（响应侧口径；改价入参侧 number，两侧有意不对称）
+        // 第三行：按张项当前行（billingItem=6 存量）——billingItem JSON number、billingItemName「按张」、
+        // meteringUnit「张」、unitPrice 每张单价 String 十进制串、unitSize=1
         JsonNode perImage = data.path("items").get(2);
-        assertThat(perImage.path("tokenKind").isInt()).isTrue();
-        assertThat(perImage.path("tokenKind").asInt()).isEqualTo(6);
-        assertThat(perImage.path("tokenKindName").asText()).isEqualTo("按张");
+        assertThat(perImage.path("billingItem").isInt()).isTrue();
+        assertThat(perImage.path("billingItem").asInt()).isEqualTo(6);
+        assertThat(perImage.path("billingItemName").asText()).isEqualTo("按张");
+        assertThat(perImage.path("meteringUnit").asText()).isEqualTo("张");
         assertThat(perImage.path("unitPrice").asText()).isEqualTo("0.18");
+        assertThat(perImage.path("unitSize").isNumber()).isTrue();
+        assertThat(perImage.path("unitSize").asLong()).isEqualTo(1L);
         assertThat(perImage.path("currency").asText()).isEqualTo("CNY");
         assertThat(perImage.path("effectiveTo").isNull()).isTrue();
     }
@@ -3861,9 +3932,17 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(closed.path("id").asText()).isEqualTo(PRICE_ENTRY_ID);
         assertThat(closed.path("effectiveTo").asText()).isEqualTo("2026-09-20T00:00:00Z");
         assertThat(closed.path("operatorId").asText()).isEqualTo("700160");
+        assertThat(closed.path("billingItem").asInt()).isEqualTo(1);
+        assertThat(closed.path("meteringUnit").asText()).isEqualTo("token");
+        assertThat(closed.path("unitSize").asLong()).isEqualTo(1L);
         JsonNode opened = data.path("opened");
         assertThat(opened.path("id").asText()).isEqualTo("3830100003333333");
+        assertThat(opened.path("billingItem").asInt()).isEqualTo(1);
+        assertThat(opened.path("billingItemName").asText()).isEqualTo("输入（缓存未命中）");
+        assertThat(opened.path("meteringUnit").asText()).isEqualTo("token");
         assertThat(opened.path("unitPrice").asText()).isEqualTo("0.0000018");
+        assertThat(opened.path("unitSize").isNumber()).isTrue();
+        assertThat(opened.path("unitSize").asLong()).isEqualTo(1000L);
         assertThat(opened.path("effectiveFrom").asText()).isEqualTo("2026-09-20T00:00:00Z");
         assertThat(opened.path("effectiveTo").isNull()).isTrue();
         // 改价操作者＝登录运营（RequestContext 透传落痕，provider 口径）
@@ -3907,6 +3986,35 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(root.path("code").asInt()).isEqualTo(3008);
         assertThat(root.path("message").asText()).isEqualTo("同匹配键生效区间重叠（跨区间或同起点）");
         assertThat(root.path("data").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("单价表改价下游 METER_019/020/022 → 北向 HTTP 400 + 信封 code=3019/3020/3022 + message 原文（不映射）")
+    void given_meter019And020And022FromDownstream_when_reprice_then_errorEnvelopesPassedThrough() throws Exception {
+        when(aiplatformClient.repricePriceEntry(eq(PRICE_ENTRY_ID), any(AiplatformPriceEntryRepriceWireRequest.class)))
+                .thenThrow(
+                        AiplatformUpstreamException.from(new OpenApiClientException(400,
+                                "{\"code\":3019,\"message\":\"单价计量单位数（每 N 个单位）必须为正整数\",\"data\":null}")),
+                        AiplatformUpstreamException.from(new OpenApiClientException(400,
+                                "{\"code\":3020,\"message\":\"思考与安全审核 token 只记参考数，不单独定价\",\"data\":null}")),
+                        AiplatformUpstreamException.from(new OpenApiClientException(400,
+                                "{\"code\":3022,\"message\":\"按次/按张计费项不分时段，单价行时段带须为空\",\"data\":null}")));
+
+        String token = login(usernameWithPriceWrite);
+        int[] expectedCodes = {3019, 3020, 3022};
+        String[] expectedMessages = {
+                "单价计量单位数（每 N 个单位）必须为正整数",
+                "思考与安全审核 token 只记参考数，不单独定价",
+                "按次/按张计费项不分时段，单价行时段带须为空"};
+        for (int i = 0; i < expectedCodes.length; i++) {
+            ResponseEntity<String> response = postWithToken(REPRICE_ENDPOINT, REPRICE_BODY, token);
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            JsonNode root = objectMapper.readTree(response.getBody());
+            // 信封 code＝数字业务码 METER_019/020/022（3019/3020/3022），message 原文透传不映射
+            assertThat(root.path("code").asInt()).isEqualTo(expectedCodes[i]);
+            assertThat(root.path("message").asText()).isEqualTo(expectedMessages[i]);
+            assertThat(root.path("data").isNull()).isTrue();
+        }
     }
 
     // ========== 知识素材（admin:aiplatform:material:read）· 权限三态 + 北向出口形状 ==========

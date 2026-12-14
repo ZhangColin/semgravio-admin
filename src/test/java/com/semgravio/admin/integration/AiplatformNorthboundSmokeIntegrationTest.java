@@ -57,7 +57,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * loadCount/lastLoadedAt、详情另增 resources scripts/ 资源面（#261 观测面＋#253 漂移补齐；
  * 纯字段无新端点无新权限码，端点计数/码清单不变）、#96 设计能力线 T1——订单域设计资产包
  * 取件第 55 端点〔#140 退役；交付物类型字段对留存〕（镜像 provider #298）、#98 设计能力线 T3——成本域
- * 按张档位（镜像 provider #288，tokenKind 第 6 档＋总览图片计量类描述；纯字段无新端点
+ * 按张档位（镜像 provider #288，后随 #153 计费项改造改称 billingItem 第 6 档存量；纯字段无新端点
  * 无新权限码，端点计数/码清单不变）、#104 合同域 A1——清单/详情/创建重建三端点
  * （55→58）、#105 合同域 A2——六态推进写口 advance/fail/withdraw/void/sign/record
  * 六端点（58→64，35→41 码）、#106 付款核验域 A3——计划详情/节点录入/到账核验/打回/

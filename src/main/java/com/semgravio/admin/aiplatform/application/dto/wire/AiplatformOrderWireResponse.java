@@ -32,7 +32,7 @@ public record AiplatformOrderWireResponse(
 
         /**
          * 交付物类型（#297 下单冻结；#611 收窄为系统单值——存量 1/3 行已收敛为 2=系统）。
-         * Integer code 直通不建 typed enum（provider 枚举非本应用领域枚举，对齐 tokenKind
+         * Integer code 直通不建 typed enum（provider 枚举非本应用领域枚举，对齐 billingItem
          * 先例）——provider 用户面回执同步携带（#298），admin 镜像随行。
          */
         Integer deliverableType,

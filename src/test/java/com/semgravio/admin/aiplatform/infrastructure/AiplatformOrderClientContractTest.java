@@ -42,7 +42,7 @@ import com.cartisan.web.response.PageResponse;
  *       {@code deliverableType} Integer code（2=系统，下单冻结）+ {@code deliverableTypeName}
  *       中文名——provider 三个订单出口 DTO（清单行/详情/写路径用户面回执 OrderResponse）均已配对
  *       携带、位于 statusName 邻位（amount 前），admin 三镜像同步（Integer code 直通不建
- *       typed enum，对齐 tokenKind 先例——provider 枚举非本应用领域枚举）。</li>
+ *       typed enum，对齐 billingItem 先例——provider 枚举非本应用领域枚举）。</li>
  *   <li>清单 {@code status} 多选为<strong>逗号分隔单值</strong>（{@code status=1,5}）——aiplatform
  *       签名协议按 query 参数名去重，重复参数只有末值入签（区别于 payment 的重复参数展开）。</li>
  *   <li>金额 {@code Long}（分）、{@code status} Integer code + {@code statusName} 中文名、

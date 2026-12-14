@@ -11,7 +11,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * <p><strong>刻意不带 bean 校验注解</strong>（照赠送命令先例）：源码缺失/未知 400 BILL_024＝数字业务码
  * 8024、选「账户余额」缺账户定格 400 BILL_009＝8009，全归 provider 裁决。{@code source} 为扣减源
  * Integer code（1=账户余额 2=项目余额）<strong>装箱直通零 typed enum</strong>——provider 枚举非本应用
- * 领域枚举（对齐 deliverableType/tokenKind 先例），缺失 null 出站在场。操作者经框架透传头落痕
+ * 领域枚举（对齐 deliverableType/billingItem 先例），缺失 null 出站在场。操作者经框架透传头落痕
  * （缺头落空 NULL，admin 不拦）。回执＝动作回执六件，其中流水/池/余额三件如实 null。</p>
  *
  * @since 0.1.0

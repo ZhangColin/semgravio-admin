@@ -2,6 +2,7 @@ package com.semgravio.admin.aiplatform.infrastructure;
 
 import java.time.Instant;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 
 import org.junit.jupiter.api.Test;
 
@@ -43,17 +44,21 @@ import com.cartisan.web.response.PageResponse;
  *       （不伪装 0，按张档同口径），其档位在 unpriced 如实呈现。</li>
  *   <li>{@code byModel}/{@code byAgentKind} 分解镜像：byModel＝provider+model+tokens 三字段；
  *       byAgentKind＝agentKind 裸维度串（dims 原值）+ agentKindName 中文名随行（aiplatform#186
- *       已落——主链经智能体配置回解，naming/classify 等辅助标记为 null）+ tokens。</li>
+ *       已落——主链经智能体配置回解，naming/classify 等辅助标记为 null）+ tokens；
+ *       {@code byBillingItem}（#710 计费项改造，issue #153）＝计费项聚合项五件
+ *       billingItem/billingItemName/meteringUnit/quantity/cost（各计费项单位不同，数量只在
+ *       同项内合计含缺价分量，缺价项 cost 为空对象不伪装 0；思考参考数不单列）。</li>
  *   <li>{@code byModelCost}（#499 峰谷维度，ADR-0044 读时归段）＝分模型金额按带拆：
  *       provider+model+band+bandName+cost（cost 为币种分桶 Map）五字段；band Integer code
  *       （1=峰 2=谷）+bandName 随行，null＝不区分时段分量——无规则行通道与按张行恒落此桶；
  *       与全局 cost 同源互补不重叠（各带行币种分桶直加即回全局 cost）。</li>
- *   <li>unpriced 档位：全局警示项带用量计数（tokens long，只计无价分量——token 档＝token 数、
- *       按张档＝张数）；单项目下钻项无计数（bySubject 口径）；tokenKind 为 Integer code
- *       （1=输入 2=输出 3=缓存读 4=缓存写 5=推理 <strong>6=按张</strong>）+ tokenKindName 随附；
- *       两清单各项均加 <strong>band/bandName 两列</strong>（#499：事件时点归带，null＝不区分时段——
- *       通道无生效规则行/按张档不受带影响；峰行有谷行无时谷段分量按 band=2 单列进缺价面，
- *       不伪装 0）。</li>
+ *   <li>unpriced 计费项（#710 计费项改造，issue #153）：全局警示项与项目下钻项同形八件
+ *       provider/model/billingItem/billingItemName/meteringUnit/band/bandName/quantity；
+ *       billingItem 为 Integer code（1=输入（缓存未命中） 2=输出 3=输入（缓存命中） 4=缓存写
+ *       5=思考〔参考数，不出现〕 6=按张 <strong>7=网页搜索</strong>）+ billingItemName 随附＋
+ *       meteringUnit（token／张／次）；quantity 只计无价分量（同计费项部分有价部分无价时
+ *       只计无价部分；单位随计量单位，跨单位不合计）；band/bandName 两列随附（#499：事件
+ *       时点归带，null＝不区分时段——按张/按次项不受带影响）。</li>
  *   <li>项目成本清单排序服务端定死成本降序、全未配价项目排后且 allUnpriced=true；分页 provider clamp
  *       （page≥1、size∈[1,100] 默认 20）行为透传、回显 provider 回报值。</li>
  *   <li>错误透传（数字业务码＝域码 3×1000＋序号）：METER_011→3011（400，无效的成本查询参数）。</li>
@@ -70,6 +75,7 @@ class AiplatformCostClientContractTest {
     /**
      * aiplatform GET /api/backoffice/costs/overview 的真实成功响应形状：窗口回显 + 五档总量 +
      * 双币种成本分桶 + 双模型分解 + 双智能体分解（主链带名、辅助标记 agentKindName=null）+
+     * byBillingItem 计费项聚合三行（#710：token/张/次三种计量单位、含缺价项 cost 空对象）+
      * byModelCost 按带拆三行（#499 峰谷维度：band 1=峰/2=谷 带名随行、null＝不区分时段——
      * 按张行恒落 null 桶）+ byBucket 成本观测切片桶两行（#536：1=获客成本 2=用户费用——
      * 两桶互补不重叠，桶用量/桶成本直加即回 total/cost）。TokenUsage 五档为 JSON 数字
@@ -117,6 +123,14 @@ class AiplatformCostClientContractTest {
                     "tokens": { "input": 1000, "output": 200, "cacheRead": 0, "cacheWrite": 0, "reasoning": 0 }
                   }
                 ],
+                "byBillingItem": [
+                  { "billingItem": 1, "billingItemName": "输入（缓存未命中）", "meteringUnit": "token",
+                    "quantity": 5000, "cost": { "CNY": 6.0, "USD": 1.75 } },
+                  { "billingItem": 6, "billingItemName": "按张", "meteringUnit": "张",
+                    "quantity": 3, "cost": { "CNY": 0.6 } },
+                  { "billingItem": 7, "billingItemName": "网页搜索", "meteringUnit": "次",
+                    "quantity": 1200, "cost": {} }
+                ],
                 "byModelCost": [
                   { "provider": "anthropic", "model": "claude-fable-5", "band": 1, "bandName": "峰",
                     "cost": { "CNY": 3.0 } },
@@ -160,6 +174,7 @@ class AiplatformCostClientContractTest {
                 "cost": { "CNY": 2.5 },
                 "byModel": [],
                 "byAgentKind": [],
+                "byBillingItem": [],
                 "byModelCost": [],
                 "byBucket": [
                   { "bucket": 1, "bucketName": "获客成本",
@@ -174,12 +189,10 @@ class AiplatformCostClientContractTest {
 
     /**
      * aiplatform GET /api/backoffice/costs/unpriced 的真实成功响应形状：窗口回显 + 四档未配价
-     * 档位（tokenKind Integer code + tokenKindName + band/bandName 两列〔#499〕+ tokens 只计
-     * 无价分量，JSON 数字）——前三档 band 落空 null（不区分时段通道/按张档不受带影响），第四档
-     * demo-pro 只配峰行、谷段分量按 band=2/谷 单列进缺价面（峰行有谷行无场景，不伪装 0）；
-     * 前两档 token 档（tokens=token 数），第三档按张档（#288 tokenKind=6，tokens=张数——无生效
-     * 单价的按张分量同公式进警示清单；实值对照 provider {@code MeteringImagePricingTest} fixture
-     * 源码兜底：imgprov/qwen-image 无 IMAGE 行时按张档进 unpriced）。
+     * 计费项（#710 新形八件 provider/model/billingItem/billingItemName/meteringUnit/band/bandName/
+     * quantity）——前三档 band 落空 null（按张项不受带影响），第四档 demo-pro 只配峰行、谷段
+     * 分量按 band=2/谷 单列进缺价面（不伪装 0）；token 计费项 quantity=token 数、按张项
+     * meteringUnit=张 quantity=张数。
      */
     private static final String UNPRICED_ENVELOPE = """
             {
@@ -192,38 +205,42 @@ class AiplatformCostClientContractTest {
                   {
                     "provider": "openai",
                     "model": "gpt-5.2",
-                    "tokenKind": 1,
-                    "tokenKindName": "输入",
+                    "billingItem": 1,
+                    "billingItemName": "输入（缓存未命中）",
+                    "meteringUnit": "token",
                     "band": null,
                     "bandName": null,
-                    "tokens": 700
+                    "quantity": 700
                   },
                   {
                     "provider": "deepseek",
                     "model": "deepseek-v4",
-                    "tokenKind": 5,
-                    "tokenKindName": "推理",
+                    "billingItem": 2,
+                    "billingItemName": "输出",
+                    "meteringUnit": "token",
                     "band": null,
                     "bandName": null,
-                    "tokens": 300
+                    "quantity": 300
                   },
                   {
                     "provider": "imgprov",
                     "model": "qwen-image",
-                    "tokenKind": 6,
-                    "tokenKindName": "按张",
+                    "billingItem": 6,
+                    "billingItemName": "按张",
+                    "meteringUnit": "张",
                     "band": null,
                     "bandName": null,
-                    "tokens": 3
+                    "quantity": 3
                   },
                   {
                     "provider": "demopro",
                     "model": "demo-pro",
-                    "tokenKind": 1,
-                    "tokenKindName": "输入",
+                    "billingItem": 1,
+                    "billingItemName": "输入（缓存未命中）",
+                    "meteringUnit": "token",
                     "band": 2,
                     "bandName": "谷",
-                    "tokens": 100
+                    "quantity": 100
                   }
                 ]
               },
@@ -279,8 +296,9 @@ class AiplatformCostClientContractTest {
 
     /**
      * aiplatform GET /api/backoffice/costs/projects/{projectId} 的真实成功响应形状：subject 原值
-     * 回显 + 窗口回显 + 五档总量 + 成本分桶 + 未配价档位两档（bySubject 口径无 token 计数，
-     * band/bandName 两列随行〔#499〕——openai 档 band 落空、demo-pro 档 band=2/谷）+ 双分解。
+     * 回显 + 窗口回显 + 五档总量 + 成本分桶 + 未配价计费项两档（#710 新形含 quantity/meteringUnit，
+     * band/bandName 两列随行〔#499〕——openai 项 band 落空、demo-pro 项 band=2/谷）+ 双分解 +
+     * byBillingItem 两行（#710）。
      */
     private static final String PROJECT_COST_DETAIL_ENVELOPE = """
             {
@@ -293,10 +311,12 @@ class AiplatformCostClientContractTest {
                 "total": { "input": 3000, "output": 1000, "cacheRead": 300, "cacheWrite": 0, "reasoning": 800 },
                 "cost": { "CNY": 12.3456 },
                 "unpriced": [
-                  { "provider": "openai", "model": "gpt-5.2", "tokenKind": 1, "tokenKindName": "输入",
-                    "band": null, "bandName": null },
-                  { "provider": "demopro", "model": "demo-pro", "tokenKind": 1, "tokenKindName": "输入",
-                    "band": 2, "bandName": "谷" }
+                  { "provider": "openai", "model": "gpt-5.2", "billingItem": 1,
+                    "billingItemName": "输入（缓存未命中）", "meteringUnit": "token",
+                    "band": null, "bandName": null, "quantity": 700 },
+                  { "provider": "demopro", "model": "demo-pro", "billingItem": 1,
+                    "billingItemName": "输入（缓存未命中）", "meteringUnit": "token",
+                    "band": 2, "bandName": "谷", "quantity": 100 }
                 ],
                 "byModel": [
                   {
@@ -311,6 +331,12 @@ class AiplatformCostClientContractTest {
                     "agentKindName": "执行智能体",
                     "tokens": { "input": 3000, "output": 1000, "cacheRead": 300, "cacheWrite": 0, "reasoning": 800 }
                   }
+                ],
+                "byBillingItem": [
+                  { "billingItem": 1, "billingItemName": "输入（缓存未命中）", "meteringUnit": "token",
+                    "quantity": 3000, "cost": { "CNY": 12.3456 } },
+                  { "billingItem": 2, "billingItemName": "输出", "meteringUnit": "token",
+                    "quantity": 1000, "cost": {} }
                 ]
               },
               "requestId": "req-c7d8e",
@@ -392,6 +418,30 @@ class AiplatformCostClientContractTest {
         assertThat(naming.agentKind()).isEqualTo("naming");
         assertThat(naming.agentKindName()).isNull();
 
+        // byBillingItem（#710 计费项聚合）：五件 billingItem/billingItemName/meteringUnit/quantity/cost——
+        // 各计费项单位不同、quantity 只同项内合计（JSON 数字），缺价项 cost 为空对象不伪装 0
+        assertThat(overview.byBillingItem()).hasSize(3);
+        var inputItem = overview.byBillingItem().get(0);
+        assertThat(inputItem.billingItem()).isEqualTo(1);
+        assertThat(inputItem.billingItemName()).isEqualTo("输入（缓存未命中）");
+        assertThat(inputItem.meteringUnit()).isEqualTo("token");
+        assertThat(inputItem.quantity()).isEqualTo(BigInteger.valueOf(5000));
+        assertThat(inputItem.cost())
+                .containsEntry("CNY", new BigDecimal("6.0"))
+                .containsEntry("USD", new BigDecimal("1.75"));
+        var imageItem = overview.byBillingItem().get(1);
+        assertThat(imageItem.billingItem()).isEqualTo(6);
+        assertThat(imageItem.billingItemName()).isEqualTo("按张");
+        assertThat(imageItem.meteringUnit()).isEqualTo("张");
+        assertThat(imageItem.quantity()).isEqualTo(BigInteger.valueOf(3));
+        assertThat(imageItem.cost()).containsEntry("CNY", new BigDecimal("0.6"));
+        var webSearchItem = overview.byBillingItem().get(2);
+        assertThat(webSearchItem.billingItem()).isEqualTo(7);
+        assertThat(webSearchItem.billingItemName()).isEqualTo("网页搜索");
+        assertThat(webSearchItem.meteringUnit()).isEqualTo("次");
+        assertThat(webSearchItem.quantity()).isEqualTo(BigInteger.valueOf(1200));
+        assertThat(webSearchItem.cost()).isEmpty();
+
         // byModelCost（#499 峰谷维度）：分模型金额按带拆——band Integer code（1=峰 2=谷）+bandName
         // 随行，cost 按币种分桶与全局 cost 同源互补不重叠；null＝不区分时段分量（按张行恒落此桶）
         assertThat(overview.byModelCost()).hasSize(3);
@@ -453,6 +503,7 @@ class AiplatformCostClientContractTest {
         assertThat(acquisition.tokens().output()).isEqualTo(200L);
         assertThat(acquisition.cost()).containsEntry("CNY", new BigDecimal("2.5"));
         assertThat(overview.byModel()).isEmpty();
+        assertThat(overview.byBillingItem()).isEmpty();
         assertThat(overview.byModelCost()).isEmpty();
     }
 
@@ -482,30 +533,34 @@ class AiplatformCostClientContractTest {
         assertThat(unpriced.from()).isEqualTo(FROM);
         assertThat(unpriced.to()).isEqualTo(TO);
 
-        // 未配价档位：tokenKind Integer code（1=输入 … 5=推理 6=按张）+ tokenKindName + tokens
-        // 只计无价分量（JSON 数字——primitive long）
+        // 未配价计费项：#710 新形八件 provider/model/billingItem/billingItemName/meteringUnit/
+        // band/bandName/quantity——billingItem Integer code + billingItemName + meteringUnit 随行；
+        // quantity 只计无价分量（JSON 数字，int64）、单位随计量单位
         assertThat(unpriced.items()).hasSize(4);
         var inputTier = unpriced.items().get(0);
         assertThat(inputTier.provider()).isEqualTo("openai");
         assertThat(inputTier.model()).isEqualTo("gpt-5.2");
-        assertThat(inputTier.tokenKind()).isEqualTo(1);
-        assertThat(inputTier.tokenKindName()).isEqualTo("输入");
+        assertThat(inputTier.billingItem()).isEqualTo(1);
+        assertThat(inputTier.billingItemName()).isEqualTo("输入（缓存未命中）");
+        assertThat(inputTier.meteringUnit()).isEqualTo("token");
         assertThat(inputTier.band()).isNull();
         assertThat(inputTier.bandName()).isNull();
-        assertThat(inputTier.tokens()).isEqualTo(700L);
-        var reasoningTier = unpriced.items().get(1);
-        assertThat(reasoningTier.tokenKind()).isEqualTo(5);
-        assertThat(reasoningTier.tokenKindName()).isEqualTo("推理");
-        assertThat(reasoningTier.tokens()).isEqualTo(300L);
-        // 按张档（#288 第 6 档实值）：未配价的按张分量同公式进警示清单——tokens 语义对该档＝
-        // 张数（窗口内按张事件 images 汇总，Integer code 直通零枚举改造）
+        assertThat(inputTier.quantity()).isEqualTo(BigInteger.valueOf(700));
+        var outputTier = unpriced.items().get(1);
+        assertThat(outputTier.billingItem()).isEqualTo(2);
+        assertThat(outputTier.billingItemName()).isEqualTo("输出");
+        assertThat(outputTier.meteringUnit()).isEqualTo("token");
+        assertThat(outputTier.quantity()).isEqualTo(BigInteger.valueOf(300));
+        // 按张项（billingItem=6 存量）：未配价的按张分量同公式进警示清单——meteringUnit＝张、
+        // quantity＝张数
         var perImageTier = unpriced.items().get(2);
         assertThat(perImageTier.provider()).isEqualTo("imgprov");
         assertThat(perImageTier.model()).isEqualTo("qwen-image");
-        assertThat(perImageTier.tokenKind()).isEqualTo(6);
-        assertThat(perImageTier.tokenKindName()).isEqualTo("按张");
-        assertThat(perImageTier.tokens()).isEqualTo(3L);
-        // band 列随档位如实透传：按张档不受带影响落空 null（不伪装 0/不臆造归带）
+        assertThat(perImageTier.billingItem()).isEqualTo(6);
+        assertThat(perImageTier.billingItemName()).isEqualTo("按张");
+        assertThat(perImageTier.meteringUnit()).isEqualTo("张");
+        assertThat(perImageTier.quantity()).isEqualTo(BigInteger.valueOf(3));
+        // band 列随档位如实透传：按张项不受带影响落空 null（不伪装 0/不臆造归带）
         assertThat(perImageTier.band()).isNull();
         assertThat(perImageTier.bandName()).isNull();
         // 峰行有谷行无场景（#499 缺价带维）：谷段分量按 band=2/谷 单列进缺价面——不伪装 0、
@@ -513,10 +568,11 @@ class AiplatformCostClientContractTest {
         var valleyTier = unpriced.items().get(3);
         assertThat(valleyTier.provider()).isEqualTo("demopro");
         assertThat(valleyTier.model()).isEqualTo("demo-pro");
-        assertThat(valleyTier.tokenKind()).isEqualTo(1);
+        assertThat(valleyTier.billingItem()).isEqualTo(1);
+        assertThat(valleyTier.meteringUnit()).isEqualTo("token");
         assertThat(valleyTier.band()).isEqualTo(2);
         assertThat(valleyTier.bandName()).isEqualTo("谷");
-        assertThat(valleyTier.tokens()).isEqualTo(100L);
+        assertThat(valleyTier.quantity()).isEqualTo(BigInteger.valueOf(100));
     }
 
     // ========== 项目成本清单（成本降序分页 + allUnpriced 标记 + 1-based 回显）==========
@@ -615,20 +671,37 @@ class AiplatformCostClientContractTest {
         assertThat(detail.total().cacheRead()).isEqualTo(300L);
         assertThat(detail.cost()).containsEntry("CNY", new BigDecimal("12.3456"));
 
-        // 未配价档位（bySubject 口径无 token 计数——档位用量汇总走全局 unpriced 端点）；
-        // band/bandName 两列随行如实透传（#499：null＝不区分时段、band=2＝谷段分量单列——
-        // 与全局 unpriced 端点同口径）
+        // 未配价计费项（#710 新形八件，与全局 unpriced 同形——含 quantity 无价数量与 meteringUnit）；
+        // band/bandName 两列随行如实透传（#499：null＝不区分时段、band=2＝谷段分量单列）
         assertThat(detail.unpriced()).hasSize(2);
         var tier = detail.unpriced().get(0);
         assertThat(tier.provider()).isEqualTo("openai");
-        assertThat(tier.tokenKind()).isEqualTo(1);
-        assertThat(tier.tokenKindName()).isEqualTo("输入");
+        assertThat(tier.model()).isEqualTo("gpt-5.2");
+        assertThat(tier.billingItem()).isEqualTo(1);
+        assertThat(tier.billingItemName()).isEqualTo("输入（缓存未命中）");
+        assertThat(tier.meteringUnit()).isEqualTo("token");
         assertThat(tier.band()).isNull();
         assertThat(tier.bandName()).isNull();
+        assertThat(tier.quantity()).isEqualTo(BigInteger.valueOf(700));
         var valleyTier = detail.unpriced().get(1);
         assertThat(valleyTier.provider()).isEqualTo("demopro");
+        assertThat(valleyTier.billingItem()).isEqualTo(1);
+        assertThat(valleyTier.meteringUnit()).isEqualTo("token");
         assertThat(valleyTier.band()).isEqualTo(2);
         assertThat(valleyTier.bandName()).isEqualTo("谷");
+        assertThat(valleyTier.quantity()).isEqualTo(BigInteger.valueOf(100));
+
+        // byBillingItem（#710）逐字段映射：量与计量单位＋已配价金额同全局总览口径（缺价项空对象）
+        assertThat(detail.byBillingItem()).hasSize(2);
+        var inputItem = detail.byBillingItem().get(0);
+        assertThat(inputItem.billingItem()).isEqualTo(1);
+        assertThat(inputItem.billingItemName()).isEqualTo("输入（缓存未命中）");
+        assertThat(inputItem.meteringUnit()).isEqualTo("token");
+        assertThat(inputItem.quantity()).isEqualTo(BigInteger.valueOf(3000));
+        assertThat(inputItem.cost()).containsEntry("CNY", new BigDecimal("12.3456"));
+        var outputItem = detail.byBillingItem().get(1);
+        assertThat(outputItem.billingItem()).isEqualTo(2);
+        assertThat(outputItem.cost()).isEmpty();
 
         // 双分解：byModel（provider+model）/ byAgentKind（裸维度串 + 中文名随行）
         assertThat(detail.byModel()).hasSize(1);

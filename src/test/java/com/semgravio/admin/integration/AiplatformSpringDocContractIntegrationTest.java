@@ -107,10 +107,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *       数字码与「缺头落空 NULL」须在 api-docs 在场；北向六个 schema（回执 6／赠送 4／手动
  *       充值 6／余额调整 4／扣减源 2／调参 1 件）字段名、声明序与 JSON 类型逐字对齐 provider
  *       swagger。</li>
- *   <li>按张档位第 6 档自描述（issue #98 镜像 aiplatform #288，#95 设计能力线 T3）：单价行
- *       tokenKind 六档枚举（6=按张——开行/改价/停用对六档同一套语义）＋成本总览图片生成成本
- *       到场路径（cost 桶同桶混算、张不进五档分解——张与 token 并列不混算）＋unpriced 按张档
- *       （tokens＝张数）须在 api-docs 在场；北向 schema 的 tokenKind 同步自描述。</li>
+ *   <li>计费项改造自描述（issue #153 镜像 aiplatform #709/#710，父 spec #149 阶段 4）：单价行
+ *       billingItem 七项枚举（1=输入（缓存未命中）…5=思考…6=按张 7=网页搜索）＋billingItemName/
+ *       meteringUnit/unitSize 自描述，tokenKind/tokenKindName 不在场；改价命令体含可空 unitSize
+ *       （int64 数字型别）＋METER_019/020/022 错误码入描述；成本总览/项目下钻 byBillingItem
+ *       五件（缺价项 cost 空对象不伪装 0）＋unpriced 新形八件（quantity 替 tokens、含
+ *       meteringUnit）须在 api-docs 在场；北向 schema 字段声明序与 JSON 类型逐字对齐 provider
+ *       swagger。</li>
  *   <li>合同域三端点 @Operation 描述镜像（issue #104，spec #102 A 批 A1——镜像 aiplatform
  *       #336）：清单（六态枚举＋四维检索＋TSID 倒序定死）、详情（三段承接全量面——「需更新」
  *       派生标志/范围快照冻结面/PRD 确认版全文冗余拷贝/append-only 动作时间线）、创建重建
@@ -298,60 +301,118 @@ class AiplatformSpringDocContractIntegrationTest {
     }
 
     @Test
-    @DisplayName("swagger 契约：按张档位第 6 档自描述（#98 镜像 aiplatform #288）——tokenKind 六档＋总览图片生成成本到场路径")
-    void given_perImageTier_when_readSchemasAndOperations_then_perImageTierDocumented() throws Exception {
-        // 单价行 tokenKind：六档枚举自描述（1-5 token 档＋6=按张——#288 图片生成按张计价档，
-        // 开行/改价/停用对六档同一套语义），Integer code 直通零 typed enum（tokenKindName 中文名随行）
-        JsonNode tokenKind = property("AiplatformUnitPriceEntryResponse", "tokenKind");
-        assertThat(tokenKind.path("description").asText(""))
-                .as("tokenKind 应自描述六档（含 6=按张，#288）")
-                .contains("1=输入")
-                .contains("6=按张")
-                .contains("同一套语义");
-        assertThat(exampleText(tokenKind))
-                .as("tokenKind 应附示例")
-                .isNotBlank();
+    @DisplayName("swagger 契约：计费项改造自描述（#153 镜像 aiplatform #709/#710）——billingItem 七项/unitSize/meteringUnit＋byBillingItem/unpriced 新形＋METER_019/020/022")
+    void given_billingItemSurfaces_when_readSchemasAndOperations_then_billingItemsSelfDescribed() throws Exception {
+        // 单价行 schema 15 件：billingItem/billingItemName/meteringUnit 替换 tokenKind/tokenKindName，
+        // unitSize 紧跟 unitPrice 之后（声明序与 JSON 类型逐字对齐 provider swagger）
+        assertPropertyOrder("AiplatformUnitPriceEntryResponse",
+                "id", "provider", "model",
+                "billingItem", "billingItemName", "meteringUnit",
+                "band", "bandName", "unitPrice", "unitSize",
+                "currency", "effectiveFrom", "effectiveTo", "operatorId", "operatorName");
+        assertPropertyType("AiplatformUnitPriceEntryResponse", "billingItem", "integer", "int32");
+        assertPropertyType("AiplatformUnitPriceEntryResponse", "billingItemName", "string", "");
+        assertPropertyType("AiplatformUnitPriceEntryResponse", "meteringUnit", "string", "");
+        assertPropertyType("AiplatformUnitPriceEntryResponse", "unitPrice", "string", "");
+        assertPropertyType("AiplatformUnitPriceEntryResponse", "unitSize", "integer", "int64");
+        assertThat(schemas().path("AiplatformUnitPriceEntryResponse").path("properties").has("tokenKind"))
+                .as("tokenKind 已随计费项改造移除").isFalse();
+        assertThat(schemas().path("AiplatformUnitPriceEntryResponse").path("properties").has("tokenKindName"))
+                .as("tokenKindName 已随计费项改造移除").isFalse();
 
-        // 时段带 band：#498/ADR-0044 峰谷 2/4——1=峰 2=谷、null＝不区分时段自描述（带是匹配键
-        // 成分、改价新行沿用被关行不可漂移），Integer code 直通零 typed enum（bandName 随行）
+        // billingItem：七项计费项枚举自描述（1=输入（缓存未命中）…5=思考〔参考数〕6=按张 7=网页搜索）
+        JsonNode billingItem = property("AiplatformUnitPriceEntryResponse", "billingItem");
+        assertThat(billingItem.path("description").asText(""))
+                .as("billingItem 应自描述七项计费项（含 7=网页搜索）")
+                .contains("1=输入（缓存未命中）")
+                .contains("5=思考")
+                .contains("6=按张")
+                .contains("7=网页搜索");
+        assertThat(exampleText(billingItem)).as("billingItem 应附示例").isNotBlank();
+        // meteringUnit 与 unitSize 自描述与示例
+        assertThat(property("AiplatformUnitPriceEntryResponse", "meteringUnit")
+                .path("description").asText(""))
+                .contains("token").contains("张").contains("次");
+        JsonNode unitSize = property("AiplatformUnitPriceEntryResponse", "unitSize");
+        assertThat(unitSize.path("description").asText(""))
+                .as("unitSize 应自描述每 N 个计量单位、存量行＝1")
+                .contains("每 N 个计量单位")
+                .contains("存量行＝1");
+        assertThat(exampleText(unitSize)).as("unitSize 应附示例").isNotBlank();
+
+        // unitPrice：响应侧 string、语义每 N 个计量单位的价格——说明＋示例在场
+        JsonNode unitPrice = property("AiplatformUnitPriceEntryResponse", "unitPrice");
+        assertThat(unitPrice.path("description").asText(""))
+                .contains("每 N 个计量单位的价格")
+                .contains("string");
+        assertThat(exampleText(unitPrice)).isNotBlank();
+
+        // 时段带 band：#498/ADR-0044——1=峰 2=谷、null＝不区分时段自描述；bandName 随行列在场
         JsonNode band = property("AiplatformUnitPriceEntryResponse", "band");
         assertThat(band.path("description").asText(""))
                 .as("band 应自描述时段带（1=峰 2=谷、null＝不区分时段，#498）")
                 .contains("1=峰")
                 .contains("2=谷")
                 .contains("不区分时段");
-        assertThat(exampleText(band))
-                .as("band 应附示例")
-                .isNotBlank();
-        // bandName 中文名随行列在场（null＝不区分时段两列同 null 落空）
+        assertThat(exampleText(band)).as("band 应附示例").isNotBlank();
         assertThat(property("AiplatformUnitPriceEntryResponse", "bandName").isMissingNode())
                 .as("AiplatformUnitPriceEntryResponse 应含 bandName 随行列")
                 .isFalse();
 
+        // 改价命令体四件：{unitPrice, unitSize, currency, effectiveFrom}——unitSize int64 可空
+        assertPropertyOrder("AiplatformPriceEntryRepriceCommand",
+                "unitPrice", "unitSize", "currency", "effectiveFrom");
+        assertPropertyType("AiplatformPriceEntryRepriceCommand", "unitPrice", "number", "");
+        assertPropertyType("AiplatformPriceEntryRepriceCommand", "unitSize", "integer", "int64");
+        assertThat(property("AiplatformPriceEntryRepriceCommand", "unitSize")
+                .path("description").asText(""))
+                .contains("沿用被关行")
+                .contains("正整数");
+
         JsonNode paths = apiDocs().path("paths");
 
-        // 单价行清单 @Operation：六档枚举在场＋unitPrice 档位单价语义（token 档每 token/按张档每张）
+        // 单价行清单 @Operation：新计费项字段在场，旧 tokenKind 口径不在场
         JsonNode entries = paths.path("/api/admin/aiplatform/price-entries").path("get");
         assertThat(entries.isMissingNode()).as("api-docs 应含单价行清单端点").isFalse();
         assertThat(entries.path("description").asText(""))
-                .contains("6=按张")
-                .contains("每张");
+                .contains("billingItem")
+                .contains("7=网页搜索")
+                .contains("meteringUnit")
+                .contains("unitSize")
+                .contains("每 unitSize 个计量单位的价格")
+                .doesNotContain("tokenKind");
 
-        // 成本总览 @Operation：图片生成成本到场路径在场——cost 桶同桶混算（按张×时点生效单价，
-        // 与 token 成本不单列）＋张不进 total/byModel/byAgentKind 五档分解（张与 token 并列不混算）
+        // 原子改价 @Operation：unitSize 可空语义＋新错误码 METER_019/020/022 数字码在场
+        JsonNode reprice = paths.path("/api/admin/aiplatform/price-entries/{id}/reprice").path("post");
+        assertThat(reprice.isMissingNode()).as("api-docs 应含单价改价端点").isFalse();
+        assertThat(reprice.path("description").asText(""))
+                .contains("billingItem")
+                .contains("unitSize")
+                .contains("沿用被关行")
+                .contains("METER_019").contains("3019")
+                .contains("METER_020").contains("3020")
+                .contains("METER_022").contains("3022");
+
+        // 成本总览 @Operation：byBillingItem 口径在场（各计费项单位不同、缺价项 cost 空对象不伪装 0）
         JsonNode overview = paths.path("/api/admin/aiplatform/costs/overview").path("get");
         assertThat(overview.isMissingNode()).as("api-docs 应含成本总览端点").isFalse();
         assertThat(overview.path("description").asText(""))
-                .contains("图片生成成本")
-                .contains("按张")
-                .contains("并列不混算");
+                .contains("byBillingItem")
+                .contains("meteringUnit")
+                .contains("token/张/次")
+                .contains("缺价项 cost 为空对象不伪装 0")
+                .doesNotContain("tokenKind");
 
-        // unpriced @Operation：六档枚举在场（按张档未配价同公式进警示，tokens 对该档＝张数）
+        // unpriced @Operation：新形八件（billingItem/billingItemName/meteringUnit/quantity）在场
         JsonNode unpriced = paths.path("/api/admin/aiplatform/costs/unpriced").path("get");
         assertThat(unpriced.isMissingNode()).as("api-docs 应含 unpriced 端点").isFalse();
         assertThat(unpriced.path("description").asText(""))
-                .contains("6=按张")
-                .contains("张数");
+                .contains("billingItem")
+                .contains("7=网页搜索")
+                .contains("meteringUnit")
+                .contains("quantity")
+                .contains("int64")
+                .doesNotContain("tokenKind");
     }
 
     @Test
@@ -1504,12 +1565,14 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("2=用户费用")
                 .contains("没用量的桶不出现");
 
-        // 总览 schema：字段名与声明序＝provider swagger 的 BackofficeCostOverviewResponse 8 件
-        // （byBucket 居尾）；项目成本行 schema：BackofficeProjectCostResponse 5 件（byBucket 居尾）
-        assertThat(schemas().path("AiplatformCostOverviewResponse").path("properties").fieldNames()).toIterable()
-                .containsExactly("from", "to", "total", "cost", "byModel", "byAgentKind", "byModelCost", "byBucket");
-        assertThat(schemas().path("AiplatformProjectCostResponse").path("properties").fieldNames()).toIterable()
-                .containsExactly("projectId", "total", "cost", "allUnpriced", "byBucket");
+        // 总览 schema：字段名与声明序＝provider swagger 的 BackofficeCostOverviewResponse 9 件
+        // （byBillingItem 居 byAgentKind 与 byModelCost 之间、byBucket 居尾）；项目成本行 schema：
+        // BackofficeProjectCostResponse 5 件（byBucket 居尾）
+        assertPropertyOrder("AiplatformCostOverviewResponse",
+                "from", "to", "total", "cost", "byModel", "byAgentKind",
+                "byBillingItem", "byModelCost", "byBucket");
+        assertPropertyOrder("AiplatformProjectCostResponse",
+                "projectId", "total", "cost", "allUnpriced", "byBucket");
 
         // 桶项 schema：与 provider 的 BucketCost 同名同形 4 件（bucket/bucketName/tokens/cost）；
         // 桶码自描述、五档用量引用总览同款 TokenUsage、桶成本币种分桶且无价分量为空对象
@@ -1535,6 +1598,52 @@ class AiplatformSpringDocContractIntegrationTest {
                     .contains("2=用户费用")
                     .contains("没用量的桶不出现");
         }
+    }
+
+    @Test
+    @DisplayName("swagger 契约：成本观测计费项聚合与 unpriced 新形（#153 镜像 aiplatform #710）——byBillingItem 五件＋UnpricedTier 八件逐字对齐 provider")
+    void given_costBillingItemSurfaces_when_readSchemas_then_fieldsAndTypesMirrorProvider() throws Exception {
+        // BillingItemUsage（总览/项目下钻共用）：五件 billingItem/billingItemName/meteringUnit/quantity/cost
+        assertPropertyOrder("BillingItemUsage",
+                "billingItem", "billingItemName", "meteringUnit", "quantity", "cost");
+        assertPropertyType("BillingItemUsage", "billingItem", "integer", "int32");
+        assertPropertyType("BillingItemUsage", "billingItemName", "string", "");
+        assertPropertyType("BillingItemUsage", "meteringUnit", "string", "");
+        assertPropertyType("BillingItemUsage", "quantity", "integer", "int64");
+        assertPropertyType("BillingItemUsage", "cost", "object", "");
+        assertThat(property("BillingItemUsage", "quantity").path("description").asText(""))
+                .contains("只同项内合计");
+        assertThat(property("BillingItemUsage", "cost").path("description").asText(""))
+                .contains("缺价项为空对象")
+                .contains("不伪装 0");
+        assertThat(exampleText(property("BillingItemUsage", "cost"))).isNotBlank();
+
+        // UnpricedTier（全局警示/项目下钻同形）：八件 provider/model/billingItem/billingItemName/
+        // meteringUnit/band/bandName/quantity（quantity 替旧 tokens）
+        assertPropertyOrder("UnpricedTier",
+                "provider", "model", "billingItem", "billingItemName", "meteringUnit",
+                "band", "bandName", "quantity");
+        assertPropertyType("UnpricedTier", "billingItem", "integer", "int32");
+        assertPropertyType("UnpricedTier", "meteringUnit", "string", "");
+        assertPropertyType("UnpricedTier", "band", "integer", "int32");
+        assertPropertyType("UnpricedTier", "quantity", "integer", "int64");
+        assertThat(schemas().path("UnpricedTier").path("properties").has("tokens"))
+                .as("UnpricedTier 旧 tokens 字段已随计费项改造移除").isFalse();
+        assertThat(schemas().path("UnpricedTier").path("properties").has("tokenKind")).isFalse();
+
+        // 项目下钻 schema：9 件（byBillingItem 居尾、unpriced 复用 UnpricedTier）
+        assertPropertyOrder("AiplatformProjectCostDetailResponse",
+                "projectId", "from", "to", "total", "cost", "unpriced",
+                "byModel", "byAgentKind", "byBillingItem");
+        assertThat(property("AiplatformProjectCostDetailResponse", "byBillingItem")
+                .path("description").asText(""))
+                .contains("缺价项 cost 为空对象不伪装 0");
+        assertThat(property("AiplatformCostOverviewResponse", "byBillingItem")
+                .path("description").asText(""))
+                .contains("缺价项 cost 为空对象不伪装 0");
+        assertThat(property("AiplatformUnpricedUsageResponse", "items")
+                .path("items").path("$ref").asText())
+                .endsWith("/UnpricedTier");
     }
 
     @Test
