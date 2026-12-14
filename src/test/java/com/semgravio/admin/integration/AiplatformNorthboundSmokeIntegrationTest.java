@@ -96,10 +96,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * 菜单叶 320/330 随 V29 种入），两条腿：</p>
  * <ul>
  *   <li><b>swagger 全量可见</b>：拉 {@code /v3/api-docs}（springdoc 真实输出），与反射扫描
- *       二十二个 controller 的映射注解派生的期望集<b>精确相等</b>（前缀 {@code /api/admin/aiplatform}
+ *       二十五个 controller 的映射注解派生的期望集<b>精确相等</b>（前缀 {@code /api/admin/aiplatform}
  *       下既不缺端点也不多端点，方法逐一路径一致——退场六路径自然不在集内）——admin-web 按
  *       api-docs 对接（spec #62 user story 35）的前提被钉死。期望集源自代码本身（单一事实源），
- *       端点计数 110 显式断言。</li>
+ *       端点计数 130 显式断言。</li>
  *   <li><b>权限注解与权限码清单一致</b>：每个北向映射方法恰一个 {@code @RequirePermission}；
  *       distinct 权限码集合 == 权限码清单（spec #62 十九码 + spec #79 技能线十一码
  *       read/install/disable/enable/uninstall/assign/update＋agent-config:read/update
@@ -133,7 +133,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class AiplatformNorthboundSmokeIntegrationTest {
 
-    /** spec #62 + #79 技能线 T1–T6 + #93 观测扩展（纯字段不加端点）+ #104 合同域 A1（清单/详情/创建重建三端点）+ #105 合同域 A2（六态推进六写口）+ #106 付款核验域 A3（计划详情/节点录入/核验/打回/凭证二进制五端点）+ #107 生产承接域 A4（详情/整组更新/两态推进/需用户补充四端点）+ #108 订单域 A5（范围录入写口一端点）+ #110 供应商账号域 B1（通道 CRUD＋远端清单拉取＋留痕七端点）+ #138 模型配置域（配置 CRUD＋留痕六端点——#137 阶段 1 替换 #111 模型档位域 B2 六端点，同数）+ #139 候选队列（模型配置子资源 /model-configs/{configKey}/candidates 清单/增/改/删/留痕五端点——#137 阶段 2，aiplatform #559；两读端点复用 model-config:read、三写口各一码，无菜单叶）+ #112 agent-configs 档位化与边缘点 B3（边缘调用点读/写/留痕三端点——复用 agent-config 两码零新码）+ #124 沉淀草稿「数据标注」域（标注队列/详情/激活/拒绝/改标签五端点——aiplatform #464 采集层人审口，知识域第二面）+ #128「资源面」（资源大盘 overview＋手动清扫 sweep 两端点——aiplatform #489 #473/ADR-0045 资源回收通道观测与手动处置面）+ #129「一键回收」（projects/{id}/reclaim＋workspaces/{id}/reclaim 两端点同形回执——aiplatform #490 #473/ADR-0045，动刀类各一独立写码）+ #130「时段规则」（time-band-rules 清单/开行/原子改窗/停用四端点——aiplatform #497／ADR-0044 峰谷 1/4，一单 N 窗口＝一个版本，三写口各一码）− #140 退场包（对接 aiplatform #660 第 1 节／#638／#611：技能草稿面 4＋指派预检 1＋设计资产包取件 1 六端点拆除，108→102——原 #90 预检、#92 草稿审核面、#96 design-package 三组退场）+ #144 账户运营（billing 赠送/手动充值录入/余额调整/扣减源调整/计费运营参数调整五写口——#137 阶段 7，aiplatform #535；每写口一码，零读面无菜单叶）+ #145 飞轮/知识（flywheel-stats 飞轮三个数统计单读口＋knowledge-retrievals 命中留痕清单与 knowledge-health 向量服务健康两读口——#137 阶段 8，aiplatform #643/#639；flywheel:read 一码、knowledge:read 两读口共用一码）+ #147 生成过程统计（run-records/projects/{projectId} 逐场列表＋daily/errors/time-breakdown/distributions/signals 五聚合口六端点——镜像 aiplatform #677/#682/#683；run-records:read 一码六口共用，菜单叶 340 随 V30 种入）+ #151 供应商账号余额提醒（balances/refresh post＋balance-alerts get＋balance-alert-settings get+put＋balance-alert-traces get＋{providerKey}/balance-threshold put 六端点——镜像 aiplatform #723；三新写码 provider-account:balance-refresh/balance-alert-settings/balance-threshold，三读口复用 provider-account:read，账号行 +8 余额字段，无新叶）+ #156 工具面生成内核行＋槽位写口（PUT /agent-tools/{slot}/{toolName} 新端点，镜像 aiplatform #721；旧 PUT /agent-tools/{toolName} 保留等价 main，两路径共用 agent-tool:toggle 零新码，GET 清单改 main＋executor 两行，无新码/叶/controller/迁移）+ #157 审核记录计数（GET /safety-records/weekly-counts 单读口，镜像 aiplatform #715；safety-record:read 一读码，V33 种叶 360）：二十一域 130 端点 = 订单 7 + 项目 10 + 沙箱 7 + 成本 4 + 单价表 3 + 素材 5 + 技能 10 + 智能体配置 6 + 工具面 3 + 账号 1 + 合同 9 + 付款 5 + 生产承接 4 + 供应商账号 13 + 模型配置 6 + 候选队列 5 + 数据标注 5 + 资源面 2 + 时段规则 4 + 账户运营 5 + 飞轮 1 + 知识观测 2 + 生成过程统计 6 + 能力配置 6 + 审核记录计数 1。 */
+    /** spec #62 + #79 技能线 T1–T6 + #93 观测扩展（纯字段不加端点）+ #104 合同域 A1（清单/详情/创建重建三端点）+ #105 合同域 A2（六态推进六写口）+ #106 付款核验域 A3（计划详情/节点录入/核验/打回/凭证二进制五端点）+ #107 生产承接域 A4（详情/整组更新/两态推进/需用户补充四端点）+ #108 订单域 A5（范围录入写口一端点）+ #110 供应商账号域 B1（通道 CRUD＋远端清单拉取＋留痕七端点）+ #138 模型配置域（配置 CRUD＋留痕六端点——#137 阶段 1 替换 #111 模型档位域 B2 六端点，同数）+ #139 候选队列（模型配置子资源 /model-configs/{configKey}/candidates 清单/增/改/删/留痕五端点——#137 阶段 2，aiplatform #559；两读端点复用 model-config:read、三写口各一码，无菜单叶）+ #112 agent-configs 档位化与边缘点 B3（边缘调用点读/写/留痕三端点——复用 agent-config 两码零新码）+ #124 沉淀草稿「数据标注」域（标注队列/详情/激活/拒绝/改标签五端点——aiplatform #464 采集层人审口，知识域第二面）+ #128「资源面」（资源大盘 overview＋手动清扫 sweep 两端点——aiplatform #489 #473/ADR-0045 资源回收通道观测与手动处置面）+ #129「一键回收」（projects/{id}/reclaim＋workspaces/{id}/reclaim 两端点同形回执——aiplatform #490 #473/ADR-0045，动刀类各一独立写码）+ #130「时段规则」（time-band-rules 清单/开行/原子改窗/停用四端点——aiplatform #497／ADR-0044 峰谷 1/4，一单 N 窗口＝一个版本，三写口各一码）− #140 退场包（对接 aiplatform #660 第 1 节／#638／#611：技能草稿面 4＋指派预检 1＋设计资产包取件 1 六端点拆除，108→102——原 #90 预检、#92 草稿审核面、#96 design-package 三组退场）+ #144 账户运营（billing 赠送/手动充值录入/余额调整/扣减源调整/计费运营参数调整五写口——#137 阶段 7，aiplatform #535；每写口一码，零读面无菜单叶）+ #145 飞轮/知识（flywheel-stats 飞轮三个数统计单读口＋knowledge-retrievals 命中留痕清单与 knowledge-health 向量服务健康两读口——#137 阶段 8，aiplatform #643/#639；flywheel:read 一码、knowledge:read 两读口共用一码）+ #147 生成过程统计（run-records/projects/{projectId} 逐场列表＋daily/errors/time-breakdown/distributions/signals 五聚合口六端点——镜像 aiplatform #677/#682/#683；run-records:read 一码六口共用，菜单叶 340 随 V30 种入）+ #149 批次（#150 供应商账号改名——北向路径/权限码改名＋V31 叶 270 改名，零端点增减；#152 能力配置新域六端点＋四码＋V32 叶 350；#153 计费项改造——单价表/成本纯字段换；#154 模型配置输入模态——纯字段；#155 智能体配置内容安全开关＋生成上限——纯字段）+ #151 供应商账号余额提醒（balances/refresh post＋balance-alerts get＋balance-alert-settings get+put＋balance-alert-traces get＋{providerKey}/balance-threshold put 六端点——镜像 aiplatform #723；三新写码 provider-account:balance-refresh/balance-alert-settings/balance-threshold，三读口复用 provider-account:read，账号行 +8 余额字段，无新叶）+ #156 工具面生成内核行＋槽位写口（PUT /agent-tools/{slot}/{toolName} 新端点，镜像 aiplatform #721；旧 PUT /agent-tools/{toolName} 保留等价 main，两路径共用 agent-tool:toggle 零新码，GET 清单改 main＋executor 两行，无新码/叶/controller/迁移）+ #157 审核记录计数（GET /safety-records/weekly-counts 单读口，镜像 aiplatform #715；safety-record:read 一读码，V33 种叶 360）：二十五域 130 端点 = 订单 7 + 项目 10 + 沙箱 7 + 成本 4 + 单价表 3 + 素材 5 + 技能 10 + 智能体配置 6 + 工具面 3 + 账号 1 + 合同 9 + 付款 5 + 生产承接 4 + 供应商账号 13 + 模型配置 6 + 候选队列 5 + 数据标注 5 + 资源面 2 + 时段规则 4 + 账户运营 5 + 飞轮 1 + 知识观测 2 + 生成过程统计 6 + 能力配置 6 + 审核记录计数 1。 */
     private static final int EXPECTED_ENDPOINT_COUNT = 130;
 
     private static final String ROUTE_PREFIX = "/api/admin/aiplatform";
@@ -488,7 +488,7 @@ class AiplatformNorthboundSmokeIntegrationTest {
     }
 
     /**
-     * 反射扫描二十二个 controller 的映射注解，派生「路径 → HTTP 方法集」期望集
+     * 反射扫描二十五个 controller 的映射注解，派生「路径 → HTTP 方法集」期望集
      * （类级 + 方法级 {@code @RequestMapping} 合并；路径取首个值——本包约定每方法单路径）。
      */
     private static Map<String, Set<String>> deriveFromControllers() {
