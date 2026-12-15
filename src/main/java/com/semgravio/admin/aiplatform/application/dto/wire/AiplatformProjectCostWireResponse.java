@@ -6,8 +6,8 @@ import java.util.Map;
 
 /**
  * aiplatform 项目成本清单行的 wire 镜像——与 aiplatform {@code BackofficeProjectCostResponse}
- * （#164 成本运营；#536 增行内 byBucket）字段同构：窗口内该项目的总量 + 平台成本（币种分桶）
- * + 全未配价标注 + 成本观测切片桶。
+ * （#164 成本运营；#536 增行内 byBucket；#710 计费项改造不改本行字段——issue #153 追平）
+ * 字段同构：窗口内该项目的总量 + 平台成本（币种分桶）+ 全未配价标注 + 成本观测切片桶。
  *
  * <p>用量驱动：窗口内无用量的项目不出现在清单；{@code allUnpriced} = 有用量但无任何已配价分量
  * ——清单排后标注（成本标量缺失不伪装 0），明细走单项目下钻端点。{@code byBucket} 行内两桶

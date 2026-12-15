@@ -27,10 +27,13 @@ import org.springframework.stereotype.Service;
  * 智能体）／404 PRJ_064（4064——边缘面只有四点）。modelConfigKey 语义＝模型配置语义键
  * （ADR-0031）；写口配置键即时校验（缺行 400 PRJ_074＝4074、停用 400 PRJ_075＝4075）归
  * provider 裁决。PUT 全量语义（请求体即覆盖态终态）；覆盖清空回落枚举/代码默认、同值重写
- * 幂等不落痕、回滚＝留痕旧值快照写回等语义全在 provider 侧，admin 零判断。写口操作者经
- * 框架 {@code RequestContext}→{@code X-User-Id/X-User-Name} 自动透传落痕（配置变更必留痕，
- * 缺头由 provider 域面守卫 PRJ_034＝4034 拦，admin 不拦）；错误经 {@link AiplatformClient}
- * 统一翻译为 {@link AiplatformUpstreamException} 原样透传，本层不 try/catch。</p>
+ * 幂等不落痕、回滚＝留痕旧值快照写回等语义全在 provider 侧，admin 零判断。内容安全审核
+ * 开关（#714）与生成上限三件（#669，小数 400 PRJ_093＝4093）自 issue #155 起同组 DTO 补齐；
+ * PUT 全量写高风险——缺省值会改写状态，调用方需先读后写、全量携带当前值，BFF 不服务端回填。
+ * 写口操作者经框架 {@code RequestContext}→{@code X-User-Id/X-User-Name} 自动透传落痕
+ * （配置变更必留痕，缺头由 provider 域面守卫 PRJ_034＝4034 拦，admin 不拦）；错误经
+ * {@link AiplatformClient} 统一翻译为 {@link AiplatformUpstreamException} 原样透传，本层不
+ * try/catch。</p>
  *
  * @since 0.1.0
  */
@@ -53,13 +56,18 @@ public class AiplatformAgentConfigAppService {
 
     /**
      * 智能体配置全量写——PUT 全量语义：请求体即该智能体覆盖态终态（覆盖两件 null/缺省/纯
-     * 空白＝清空覆盖回落枚举默认；开关缺省 true＝开）。回执与 GET 同形。
+     * 空白＝清空覆盖回落枚举默认；工具两开关与内容安全审核开关缺省 true＝开；生成上限三件
+     * null／缺省＝清空覆盖回落代码缺省、非正＝显式不限；小数 400 PRJ_093 原样透传）。
+     * <strong>缺省值会改写状态</strong>——调用方需先读后写、全量携带当前值，BFF 不做服务端
+     * 回填。回执与 GET 同形。
      */
     public AiplatformAgentConfigResponse updateConfig(String agentKey, AiplatformAgentConfigUpdateCommand command) {
         return toConfig(aiplatformClient.updateAgentConfig(agentKey,
                 new AiplatformAgentConfigUpdateWireRequest(
                         command.systemPrompt(), command.modelConfigKey(),
-                        command.webSearchEnabled(), command.fetchUrlEnabled())));
+                        command.webSearchEnabled(), command.fetchUrlEnabled(),
+                        command.safetyCheckEnabled(),
+                        command.roundsLimit(), command.durationLimitMinutes(), command.promptTokensLimit())));
     }
 
     /**
@@ -106,6 +114,12 @@ public class AiplatformAgentConfigAppService {
                 wire.systemPromptOverridden(), wire.modelConfigKeyOverridden(),
                 wire.defaultSystemPrompt(), wire.defaultModelConfigKey(),
                 wire.webSearchEnabled(), wire.fetchUrlEnabled(),
+                wire.safetyCheckEnabled(),
+                wire.roundsLimit(), wire.durationLimitMinutes(), wire.promptTokensLimit(),
+                wire.roundsLimitOverridden(), wire.durationLimitMinutesOverridden(),
+                wire.promptTokensLimitOverridden(),
+                wire.defaultRoundsLimit(), wire.defaultDurationLimitMinutes(),
+                wire.defaultPromptTokensLimit(),
                 wire.operatorId(), wire.operatorName(), wire.updatedAt());
     }
 
@@ -114,8 +128,12 @@ public class AiplatformAgentConfigAppService {
                 wire.id(),
                 wire.oldSystemPrompt(), wire.oldModelConfigKey(),
                 wire.oldWebSearchEnabled(), wire.oldFetchUrlEnabled(),
+                wire.oldSafetyCheckEnabled(),
+                wire.oldRoundsLimit(), wire.oldDurationLimitMinutes(), wire.oldPromptTokensLimit(),
                 wire.newSystemPrompt(), wire.newModelConfigKey(),
                 wire.newWebSearchEnabled(), wire.newFetchUrlEnabled(),
+                wire.newSafetyCheckEnabled(),
+                wire.newRoundsLimit(), wire.newDurationLimitMinutes(), wire.newPromptTokensLimit(),
                 wire.operatorId(), wire.operatorName(), wire.operatedAt());
     }
 

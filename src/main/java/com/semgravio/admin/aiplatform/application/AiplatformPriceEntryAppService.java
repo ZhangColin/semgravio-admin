@@ -43,10 +43,12 @@ public class AiplatformPriceEntryAppService {
     /**
      * 单价行清单（透传 aiplatform，含历史行——价史全貌）——provider/model 精确等值过滤
      * （可缺省＝全量行）；排序服务端定死＝生效起点倒序（新段在前）；effectiveTo 为 null 即
-     * 当前行。行带操作者两列（最近管理动作留痕；存量行/种子脚本种入行落 null）。tokenKind
-     * 六档（1=输入 … 5=推理 6=按张——#288 按张计价行，unitPrice 即每张单价；Integer code
-     * 直通零 typed enum，tokenKindName 中文名随行）；band 时段带两列（1=峰 2=谷＋bandName
-     * 随行，#498/ADR-0044——null＝不区分时段两列同 null，存量/按张行零变动）。
+     * 当前行。行带操作者两列（最近管理动作留痕；存量行/种子脚本种入行落 null）。billingItem
+     * 计费项（1=输入（缓存未命中） 2=输出 3=输入（缓存命中） 4=缓存写 5=思考〔参考数〕
+     * 6=按张〔存量〕 7=网页搜索——Integer code 直通零 typed enum，billingItemName/meteringUnit
+     * 随行；unitPrice 为每 unitSize 个计量单位的价格、unitSize 存量行＝1）；band 时段带两列
+     * （1=峰 2=谷＋bandName 随行，#498/ADR-0044——null＝不区分时段两列同 null，按张/按次行
+     * 不分时段）。
      */
     public PageResponse<AiplatformUnitPriceEntryResponse> list(AiplatformPriceEntryQuery query,
                                                                int page, int size) {
@@ -61,17 +63,20 @@ public class AiplatformPriceEntryAppService {
 
     /**
      * 原子改价（透传 aiplatform）——单调用关当前行＋开新行（同事务，中途任一守卫失败两行都不动）。
-     * 新行沿用被关行匹配键（含 tokenKind——按张行〔#288 第 6 档〕改价同语义，unitPrice 即每张价；
-     * 含 band 时段带——带是匹配键成分、不在改价命令内、不随改价漂移，#498）。
-     * effectiveFrom 可空＝缺省即时、含未来时点＝预发布（对齐供应商凌晨调价，窗口前旧价仍生效）；
-     * 预发布与同键同带重叠校验语义归 provider。回执 {@code {closed, opened}} 双行（被关行保留
-     * 原开行留痕，新行带改价操作者，两行 band 如实回显且相等——新行沿用被关行）。
+     * 新行沿用被关行匹配键（含 billingItem——计费项是匹配键成分、不改价漂移；含 band 时段带
+     * ——带是匹配键成分、不在改价命令内、不随改价漂移，#498）。unitSize 可空＝沿用被关行
+     * （正整数，非正归 provider METER_019）；参考数计费项不可配价 METER_020、按次/按张项带
+     * 时段带 METER_022 等错误信封原样透传。effectiveFrom 可空＝缺省即时、含未来时点＝预发布
+     * （对齐供应商凌晨调价，窗口前旧价仍生效）；预发布与同键同带重叠校验语义归 provider。
+     * 回执 {@code {closed, opened}} 双行（被关行保留原开行留痕，新行带改价操作者，两行 band
+     * 如实回显且相等——新行沿用被关行）。
      */
     public AiplatformUnitPriceEntryRepriceResponse reprice(String id,
                                                            AiplatformPriceEntryRepriceCommand command) {
         AiplatformUnitPriceEntryRepriceWireResponse receipt = aiplatformClient.repricePriceEntry(id,
                 new AiplatformPriceEntryRepriceWireRequest(
-                        command.unitPrice(), command.currency(), command.effectiveFrom()));
+                        command.unitPrice(), command.unitSize(), command.currency(),
+                        command.effectiveFrom()));
         return new AiplatformUnitPriceEntryRepriceResponse(toEntry(receipt.closed()), toEntry(receipt.opened()));
     }
 
@@ -86,9 +91,11 @@ public class AiplatformPriceEntryAppService {
 
     private static AiplatformUnitPriceEntryResponse toEntry(AiplatformUnitPriceEntryWireResponse wire) {
         return new AiplatformUnitPriceEntryResponse(
-                wire.id(), wire.provider(), wire.model(), wire.tokenKind(), wire.tokenKindName(),
+                wire.id(), wire.provider(), wire.model(),
+                wire.billingItem(), wire.billingItemName(), wire.meteringUnit(),
                 wire.band(), wire.bandName(),
-                wire.unitPrice(), wire.currency(), wire.effectiveFrom(), wire.effectiveTo(),
+                wire.unitPrice(), wire.unitSize(), wire.currency(),
+                wire.effectiveFrom(), wire.effectiveTo(),
                 wire.operatorId(), wire.operatorName());
     }
 }

@@ -3,8 +3,8 @@ package com.semgravio.admin.aiplatform.application.dto.command;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * AI 平台模型供应商通道创建北向命令——运营人员提交的「新建接入通道」意图，逐字镜像
- * aiplatform {@code ModelProviderCreateCommand}（#367 通道落库，spec #364-T3，ADR-0031，
+ * AI 平台供应商账号创建北向命令——运营人员提交的「新建接入账号」意图，逐字镜像
+ * aiplatform {@code ProviderAccountCreateCommand}（#367 账号落库，spec #364-T3，ADR-0031，
  * issue #110 B1，spec #101 B 批；vendor 随 issue #142 对接 aiplatform #559）。键名（＝协议
  * 路由前缀）随体携带：已存在 409 PRJ_067＝数字业务码 4067，baseUrl 必填 400 PRJ_069＝4069
  * ——均由 provider 聚合守卫裁决，错误信封原样透传。
@@ -15,7 +15,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * providerKey 同值（显式值的受控值校验 400 PRJ_087 亦归 provider——BFF 不从 providerKey
  * 推导、不代填、不预校验）；
  * {@code apiKey} 写收<strong>全量值</strong>（写面唯一明文入口——null/空白＝暂不配置，
- * 通道行落空 key，装配按 PRJ_063 明确报错不静默兜底）；{@code enabled} 为
+ * 账号行落空 key，装配按 PRJ_063 明确报错不静默兜底）；{@code enabled} 为
  * <strong>Boolean 装箱</strong>（与 provider 命令同型）：缺省＝null 透传＝provider 缺省
  * true（启用）——若用原生 boolean，北向缺省会被绑定层落成 false（停用），语义反了。
  * 操作者身份不在命令体——经框架 {@code RequestContext}→{@code X-User-Id/X-User-Name}
@@ -23,11 +23,11 @@ import io.swagger.v3.oas.annotations.media.Schema;
  *
  * @since 0.1.0
  */
-public record AiplatformModelProviderCreateCommand(
+public record AiplatformProviderAccountCreateCommand(
 
-        /** 通道键名＝协议路由前缀（模型串「前缀:实际模型名」的前缀腿；OpenAI 兼容通道统一接，SDK 内置前缀走原生 provider） */
-        @Schema(description = "通道键名＝协议路由前缀（模型串「前缀:实际模型名」的前缀腿；"
-                + "OpenAI 兼容通道统一接，SDK 内置前缀走原生 provider）", example = "volcengine")
+        /** 账号键名＝协议路由前缀（模型串「前缀:实际模型名」的前缀腿；OpenAI 兼容账号统一接，SDK 内置前缀走原生 provider） */
+        @Schema(description = "账号键名＝协议路由前缀（模型串「前缀:实际模型名」的前缀腿；"
+                + "OpenAI 兼容账号统一接，SDK 内置前缀走原生 provider）", example = "volcengine")
         String providerKey,
 
         /** 归一供应商（受控值：小写字母/数字/连字符 1-50 位、字母数字起止；缺省 null＝provider 落 providerKey 同值） */
@@ -37,8 +37,8 @@ public record AiplatformModelProviderCreateCommand(
                 + "deepseek/deepseek-2 同填 deepseek）", example = "deepseek")
         String vendor,
 
-        /** 通道 baseUrl（必填——创建上下文注入 SDK，覆盖依赖库默认地址；缺省 400 PRJ_069） */
-        @Schema(description = "通道 baseUrl（创建上下文注入 SDK，覆盖依赖库默认地址；"
+        /** 账号 baseUrl（必填——创建上下文注入 SDK，覆盖依赖库默认地址；缺省 400 PRJ_069） */
+        @Schema(description = "账号 baseUrl（创建上下文注入 SDK，覆盖依赖库默认地址；"
                 + "必填——缺省 400 PRJ_069＝数字业务码 4069）",
                 example = "https://ark.cn-beijing.volces.com/api/v3")
         String baseUrl,
@@ -49,8 +49,8 @@ public record AiplatformModelProviderCreateCommand(
                 + "不静默兜底）")
         String apiKey,
 
-        /** 启用态（装箱——缺省 null＝provider 缺省 true 启用；停用＝引用该通道的装配明确报错） */
-        @Schema(description = "启用态（缺省 true＝启用；停用＝引用该通道的装配明确报错，"
+        /** 启用态（装箱——缺省 null＝provider 缺省 true 启用；停用＝引用该账号的装配明确报错） */
+        @Schema(description = "启用态（缺省 true＝启用；停用＝引用该账号的装配明确报错，"
                 + "不静默换道）")
         Boolean enabled
 ) {

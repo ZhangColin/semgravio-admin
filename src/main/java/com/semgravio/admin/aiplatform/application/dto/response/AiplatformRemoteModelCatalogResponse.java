@@ -41,12 +41,13 @@ public record AiplatformRemoteModelCatalogResponse(
 ) {
 
     /**
-     * 单条远端模型：模型 ID（入库即此值）＋辨识字段＋已入库配置键（空＝建议入库）。
+     * 单条远端模型：模型 ID（入库即此值）＋辨识字段＋支持输入模态＋已入库配置键（空＝建议入库）。
      *
      * @param modelId           模型 ID（入库即此值——配置创建的 modelName 填此）
      * @param name              展示名
      * @param status            上游状态如实转述（方舟：无 status＝活跃、Shutdown/Retiring＝下架/退场中）
      * @param domain            领域（辨识字段，上游有则出）
+     * @param inputModalities   支持输入模态（#711：供应商给了就预填，未给为空数组——空＝当作不支持）
      * @param trackedConfigKeys 已入库配置键清单（空＝远端有库里无——建议入库）
      */
     public record RemoteModelEntry(
@@ -68,6 +69,11 @@ public record AiplatformRemoteModelCatalogResponse(
             /** 领域（辨识字段，上游有则出） */
             @Schema(description = "领域（辨识字段，上游有则出）")
             String domain,
+
+            /** 支持输入模态（#711：供应商给了就预填，未给为空数组——空＝当作不支持） */
+            @Schema(description = "支持输入模态（#711：供应商给了就预填，未给为空数组——"
+                    + "空＝未填＝当作不支持）")
+            List<String> inputModalities,
 
             /** 已入库配置键清单（空＝远端有库里无——建议入库） */
             @Schema(description = "已入库配置键清单（空＝远端有库里无——建议入库；勾选入库"

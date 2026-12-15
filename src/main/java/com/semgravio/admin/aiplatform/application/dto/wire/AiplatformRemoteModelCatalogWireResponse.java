@@ -26,12 +26,13 @@ public record AiplatformRemoteModelCatalogWireResponse(
         List<StaleConfigWireResponse> staleConfigs
 ) {
 
-    /** 单条远端模型：模型 ID（入库即此值）＋辨识字段＋已入库配置键（空＝建议入库）。 */
+    /** 单条远端模型：模型 ID（入库即此值）＋辨识字段＋支持输入模态＋已入库配置键（空＝建议入库）。 */
     public record RemoteModelEntryWireResponse(
             String modelId,
             String name,
             String status,
             String domain,
+            List<String> inputModalities,
             List<String> trackedConfigKeys
     ) {
     }

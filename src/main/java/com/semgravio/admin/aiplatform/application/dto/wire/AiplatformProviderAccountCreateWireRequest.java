@@ -1,8 +1,8 @@
 package com.semgravio.admin.aiplatform.application.dto.wire;
 
 /**
- * aiplatform 模型供应商通道创建命令体的 wire 镜像——与 aiplatform
- * {@code ModelProviderCreateCommand}（#367 通道落库）字段同构：键名（＝协议路由前缀）
+ * aiplatform 供应商账号创建命令体的 wire 镜像——与 aiplatform
+ * {@code ProviderAccountCreateCommand}（#367 账号落库）字段同构：键名（＝协议路由前缀）
  * 随体、vendor 归一供应商（缺省＝providerKey 同值，由 provider 落定——BFF 不代填）、
  * baseUrl 必填、apiKey 写收全量值（null/空白＝暂不配置）、enabled 缺省 true。
  *
@@ -14,11 +14,11 @@ package com.semgravio.admin.aiplatform.application.dto.wire;
  *
  * @param providerKey 键名＝协议路由前缀（volcengine/deepseek 等）
  * @param vendor      归一供应商（null＝provider 落 providerKey 同值）
- * @param baseUrl     通道 baseUrl（必填）
+ * @param baseUrl     账号 baseUrl（必填）
  * @param apiKey      凭证全量值（null/空白＝暂不配置）
  * @param enabled     启用态（缺省 true）
  */
-public record AiplatformModelProviderCreateWireRequest(
+public record AiplatformProviderAccountCreateWireRequest(
         String providerKey,
         String vendor,
         String baseUrl,

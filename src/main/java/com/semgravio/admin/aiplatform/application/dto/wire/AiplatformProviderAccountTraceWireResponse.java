@@ -3,8 +3,8 @@ package com.semgravio.admin.aiplatform.application.dto.wire;
 import java.time.LocalDateTime;
 
 /**
- * aiplatform 模型供应商通道变更留痕 wire 响应行——与 aiplatform
- * {@code BackofficeModelProviderTraceResponse}（#367 通道留痕）字段同构：一次实际
+ * aiplatform 供应商账号变更留痕 wire 响应行——与 aiplatform
+ * {@code BackofficeProviderAccountTraceResponse}（#367 账号留痕）字段同构：一次实际
  * 变更的前后全量值快照＋操作者＋时刻，按时间倒序（最近先）。append-only——留痕不随
  * 任何动作删除（创建痕 old 全 null、删除痕 new 全 null，跨行存活）。
  *
@@ -27,7 +27,7 @@ import java.time.LocalDateTime;
  * @param operatorName    变更操作者名（直读展示）
  * @param operatedAt      变更动作时刻
  */
-public record AiplatformModelProviderTraceWireResponse(
+public record AiplatformProviderAccountTraceWireResponse(
         String id,
         String oldVendor,
         String oldBaseUrl,

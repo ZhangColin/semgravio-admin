@@ -68,7 +68,9 @@ public class AiplatformModelConfigController {
     )
     @Operation(summary = "配置清单读面（绑定下拉数据源）——透传 aiplatform",
             description = "全部配置行按语义键序：语义键/实际模型名/所属通道/显示名/"
-                    + "启用态/深度思考开关＋最近写者。<strong>enabled=true 键集＝绑定改配置"
+                    + "启用态/深度思考开关/支持输入模态（inputModalities：string[]，如 "
+                    + "[\"text\",\"image\"]；空数组＝未填＝当作不支持看图）＋最近写者。"
+                    + "<strong>enabled=true 键集＝绑定改配置"
                     + "（agent-configs 面 PUT）的即时校验放行值域</strong>——admin-web 绑定下拉"
                     + "即以本清单为数据源（停用配置在下拉中如实呈现停用态提示，非过滤——已停用"
                     + "不可作新绑定〔400 PRJ_075〕、既有绑定装配明确报错〔PRJ_061〕）。语义键"
@@ -106,10 +108,12 @@ public class AiplatformModelConfigController {
             description = "新建配置：语义键随体（已存在 409 <strong>PRJ_068</strong>＝"
                     + "数字业务码 4068——语义键唯一，改既有档走 PUT）；所属通道必须已有行"
                     + "（400 <strong>PRJ_071</strong>＝4071——<strong>先建通道再挂配置</strong>，"
-                    + "通道面 POST /model-providers）；实际模型名必填（400 <strong>PRJ_070"
+                    + "账号面 POST /provider-accounts）；实际模型名必填（400 <strong>PRJ_070"
                     + "</strong>＝4070）；显示名可空（＝回落语义键）；enabled 缺省 true、"
                     + "thinkingEnabled 缺省 false（显式关——两肢 Boolean 装箱，null 出站在场＝"
-                    + "provider 缺省）。创建即落痕（old 全 null）。<strong>「勾选入库」复用本写口"
+                    + "provider 缺省）；inputModalities 可带（支持输入模态，如 "
+                    + "[\"text\",\"image\"]；未填/空数组＝当作不支持看图）。创建即落痕"
+                    + "（old 全 null）。<strong>「勾选入库」复用本写口"
                     + "</strong>（远端清单拉取的建议入库条：modelName 填所选条目 modelId、语义键"
                     + "人工命名——运营命名与模型版本解耦）。新供应商接入＝建通道行＋配置行两步。"
                     + "X-User-Id/X-User-Name 透传头必留痕（缺头 400 <strong>PRJ_034</strong>"
@@ -131,7 +135,9 @@ public class AiplatformModelConfigController {
                     + "</strong>（displayName 可空＝清显示名回落语义键）；enabled/thinkingEnabled "
                     + "<strong>缺省＝保持现值</strong>（停用配置换模型名/换通道不被意外复启、开"
                     + "思考的配置换模型名不被意外关，显式 true/false 才翻转——缺省肢在 wire 请求体"
-                    + "上保真，可空肢 null 在场＝保持现值，不臆造默认值）。<strong>深度思考开关"
+                    + "上保真，可空肢 null 在场＝保持现值，不臆造默认值）；inputModalities "
+                    + "<strong>null／缺省＝保持现值、显式空数组＝清空为不支持</strong>（两态在 wire "
+                    + "请求体上可区分、原样出站不归一）。<strong>深度思考开关"
                     + "</strong>（#370）跟配置/模型走：改完下一轮命令构建即生效——通道指纹含 "
                     + "thinking 腿，新值＝新模型实例，进行中 run 不定格；开态影响首轮延迟/质量/"
                     + "token，细测后按档开启。<strong>升模型版本</strong>（方舟名带日期后缀、季度级"
@@ -177,8 +183,9 @@ public class AiplatformModelConfigController {
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "配置变更留痕读面（历史可查，回滚依据）——透传 aiplatform",
-            description = "该配置全部变更留痕按时间倒序（最近先）：前后全量值快照（五件对"
-                    + "：通道/实际模型名/显示名/启用态/深度思考开关）＋操作者＋时刻；创建痕 old "
+            description = "该配置全部变更留痕按时间倒序（最近先）：前后全量值快照（六件对"
+                    + "：通道/实际模型名/显示名/启用态/深度思考开关/支持输入模态 "
+                    + "inputModalities）＋操作者＋时刻；创建痕 old "
                     + "全 null、删除痕 new 全 null、newDisplayName null＝本次清空回落语义键；"
                     + "append-only 跨行存活——行删除后留痕仍可读（<strong>留痕读面不要求行"
                     + "存在</strong>——未知键空清单 200 非 404，空清单＝从未有行，行读面负责 404 "

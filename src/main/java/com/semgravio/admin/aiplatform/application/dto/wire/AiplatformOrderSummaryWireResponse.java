@@ -41,7 +41,7 @@ public record AiplatformOrderSummaryWireResponse(
 
         /**
          * 交付物类型（#297 下单冻结；#611 收窄为系统单值——交付物取件走 /{id}/source-package）。
-         * Integer code 直通不建 typed enum（provider 枚举非本应用领域枚举，对齐 tokenKind 先例）。
+         * Integer code 直通不建 typed enum（provider 枚举非本应用领域枚举，对齐 billingItem 先例）。
          */
         Integer deliverableType,
 

@@ -45,11 +45,12 @@ public class AiplatformCostAppService {
     /**
      * 平台成本全局总览（透传 aiplatform）——全平台跨项目观测模型开销构成：五档总量 + 平台成本
      * （币种分桶直读不折算）+ 分模型 + 分智能体（agentKind 裸维度串 + agentKindName 随行）
+     * + 按计费项 byBillingItem（#710：每项量与计量单位＋已配价金额，缺价项 cost 空对象不伪装 0）
      * + 分模型金额按带拆 + 成本观测切片桶 byBucket（1=获客成本 2=用户费用，按用量产生、
      * 没用量的桶不出现）。
-     * 空窗/无数据返回全零 total 与空分桶，不是错误。cost 桶含图片生成成本（#288 按张事件张数 ×
-     * 时点生效单价，与 token 成本同桶混算不单列）；按张事件 token 五档为零，不进五档分解
-     * （张与 token 并列不混算）。
+     * 空窗/无数据返回全零 total 与空分桶，不是错误。cost 桶含按张/按次计费项成本
+     * （billingItem=6 按张存量、7 网页搜索按次——按事件时点生效单价 ÷ 每 N 单位换算，与 token
+     * 成本同桶混算不单列）；按张/按次事件 token 五档为零，不进五档分解（与 token 并列不混算）。
      */
     public AiplatformCostOverviewResponse overview(AiplatformCostQuery query) {
         return toOverview(aiplatformClient.getCostOverview(toWindow(query)));
@@ -57,8 +58,9 @@ public class AiplatformCostAppService {
 
     /**
      * unpriced 全局警示（透传 aiplatform，用量驱动）——窗口内有用量且时点无生效单价的
-     * (provider, model, 档位) 按档位汇总（只计无价分量——token 档＝token 数、按张档＝张数，
-     * 六档含 6=按张）；据此发现漏配价及时补价（历史成本不漂移）。
+     * (provider, model, 计费项, 带) 逐项列出（#710 新形：billingItem/billingItemName/
+     * meteringUnit/quantity，quantity 只计无价分量，单位随计量单位、跨单位不合计）；据此发现
+     * 漏配价及时补价（历史成本不漂移）。
      */
     public AiplatformUnpricedUsageResponse unpriced(AiplatformCostQuery query) {
         return toUnpriced(aiplatformClient.getUnpricedUsage(toWindow(query)));
@@ -82,8 +84,9 @@ public class AiplatformCostAppService {
     }
 
     /**
-     * 单项目成本下钻（透传 aiplatform）——byModel/byAgentKind 分解 + 未配价档位（与 cost 互补
-     * 不重叠）；projectId 为计量 subject 原值（无用量/查无此号＝全零空态，非 404）。
+     * 单项目成本下钻（透传 aiplatform）——byModel/byAgentKind 分解 + 按计费项 byBillingItem +
+     * 未配价计费项（#710 新形含 quantity/meteringUnit，与 cost 互补不重叠）；projectId 为计量
+     * subject 原值（无用量/查无此号＝全零空态，非 404）。
      */
     public AiplatformProjectCostDetailResponse getProjectCostDetail(String projectId,
                                                                     AiplatformCostQuery query) {
@@ -101,6 +104,8 @@ public class AiplatformCostAppService {
                         .map(AiplatformCostAppService::toModelUsage).toList(),
                 wire.byAgentKind() == null ? null : wire.byAgentKind().stream()
                         .map(AiplatformCostAppService::toAgentKindUsage).toList(),
+                wire.byBillingItem() == null ? null : wire.byBillingItem().stream()
+                        .map(AiplatformCostAppService::toBillingItemUsage).toList(),
                 wire.byModelCost() == null ? null : wire.byModelCost().stream()
                         .map(AiplatformCostAppService::toModelBandCost).toList(),
                 wire.byBucket() == null ? null : wire.byBucket().stream()
@@ -130,7 +135,9 @@ public class AiplatformCostAppService {
                 wire.byModel() == null ? null : wire.byModel().stream()
                         .map(AiplatformCostAppService::toDetailModelUsage).toList(),
                 wire.byAgentKind() == null ? null : wire.byAgentKind().stream()
-                        .map(AiplatformCostAppService::toDetailAgentKindUsage).toList());
+                        .map(AiplatformCostAppService::toDetailAgentKindUsage).toList(),
+                wire.byBillingItem() == null ? null : wire.byBillingItem().stream()
+                        .map(AiplatformCostAppService::toBillingItemUsage).toList());
     }
 
     private static AiplatformTokenUsageResponse toTokens(AiplatformTokenUsageWireResponse wire) {
@@ -153,15 +160,24 @@ public class AiplatformCostAppService {
     private static AiplatformUnpricedUsageResponse.UnpricedTier toUnpricedTier(
             AiplatformUnpricedUsageWireResponse.UnpricedTier wire) {
         return new AiplatformUnpricedUsageResponse.UnpricedTier(
-                wire.provider(), wire.model(), wire.tokenKind(), wire.tokenKindName(),
-                wire.band(), wire.bandName(), wire.tokens());
+                wire.provider(), wire.model(),
+                wire.billingItem(), wire.billingItemName(), wire.meteringUnit(),
+                wire.band(), wire.bandName(), wire.quantity());
     }
 
     private static AiplatformProjectCostDetailResponse.UnpricedTier toDetailTier(
             AiplatformProjectCostDetailWireResponse.UnpricedTier wire) {
         return new AiplatformProjectCostDetailResponse.UnpricedTier(
-                wire.provider(), wire.model(), wire.tokenKind(), wire.tokenKindName(),
-                wire.band(), wire.bandName());
+                wire.provider(), wire.model(),
+                wire.billingItem(), wire.billingItemName(), wire.meteringUnit(),
+                wire.band(), wire.bandName(), wire.quantity());
+    }
+
+    private static AiplatformCostOverviewResponse.BillingItemUsage toBillingItemUsage(
+            AiplatformCostOverviewWireResponse.BillingItemUsage wire) {
+        return new AiplatformCostOverviewResponse.BillingItemUsage(
+                wire.billingItem(), wire.billingItemName(), wire.meteringUnit(),
+                wire.quantity(), wire.cost());
     }
 
     private static AiplatformCostOverviewResponse.ModelBandCost toModelBandCost(
