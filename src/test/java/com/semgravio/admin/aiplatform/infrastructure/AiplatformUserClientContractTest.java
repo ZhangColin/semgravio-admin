@@ -200,7 +200,9 @@ class AiplatformUserClientContractTest {
                   {
                     "id": "3829492007654321",
                     "name": "英语学习助手",
-                    "ownerExternalId": "auth0|65f2c8a1",
+                    "ownerAccountId": "1001",
+                    "ownerKind": 1,
+                    "ownerKindName": "账号",
                     "ownerDisplayName": "文野",
                     "type": 1,
                     "typeName": "官网",
@@ -209,7 +211,10 @@ class AiplatformUserClientContractTest {
                     "archived": false,
                     "createdAt": "2026-09-10T14:20:00",
                     "updatedAt": "2026-09-14T18:30:00",
-                    "keepRunning": false
+                    "keepRunning": false,
+                    "previewUrl": "http://10001.localhost/",
+                    "containerStatus": 5,
+                    "containerStatusName": "运行中"
                   }
                 ],
                 "total": "1",
@@ -237,6 +242,8 @@ class AiplatformUserClientContractTest {
         AiplatformProjectSummaryResponse row = page.items().get(0);
         assertThat(row.id()).isEqualTo("3829492007654321");
         assertThat(row.name()).isEqualTo("英语学习助手");
+        assertThat(row.ownerAccountId()).isEqualTo("1001");
+        assertThat(row.ownerKind()).isEqualTo(1);
         assertThat(row.ownerDisplayName()).isEqualTo("文野");
         assertThat(row.status()).isEqualTo(1);
         assertThat(row.statusName()).isEqualTo("进行中");

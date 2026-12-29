@@ -81,8 +81,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class AiplatformNorthboundSmokeIntegrationTest {
 
-    /** 25 controller × 路径×方法去重后 = 139 端点（134 − 旧扣减源混合路径 ＋ 六新端点）。 */
-    private static final int EXPECTED_ENDPOINT_COUNT = 139;
+    /** 25 controller × 路径×方法去重后 = 140 端点（139 ＋ 保持运行操作记录读口，issue #164）。 */
+    private static final int EXPECTED_ENDPOINT_COUNT = 140;
 
     private static final String ROUTE_PREFIX = "/api/admin/aiplatform";
 
@@ -180,8 +180,8 @@ class AiplatformNorthboundSmokeIntegrationTest {
     }
 
     @Test
-    @DisplayName("swagger 冒烟：/v3/api-docs 中 aiplatform 139 端点全量可见（与 controller 映射精确相等），旧路径不在场")
-    void given_openApiDocs_when_fetch_then_all139AiplatformEndpointsVisible() throws Exception {
+    @DisplayName("swagger 冒烟：/v3/api-docs 中 aiplatform 140 端点全量可见（与 controller 映射精确相等），旧路径不在场")
+    void given_openApiDocs_when_fetch_then_all140AiplatformEndpointsVisible() throws Exception {
         ResponseEntity<String> response = restTemplate.getForEntity(
                 "http://localhost:" + port + "/v3/api-docs", String.class);
         assertThat(response.getStatusCode()).as("api-docs 应可匿名拉取：%s", response.getBody())
@@ -190,7 +190,7 @@ class AiplatformNorthboundSmokeIntegrationTest {
         Map<String, Set<String>> expected = deriveFromControllers();
         int endpointPairCount = expected.values().stream().mapToInt(Set::size).sum();
         assertThat(endpointPairCount)
-                .as("二十五 controller 映射（路径×方法）对应为 139 端点（134 − 旧扣减源混合路径 ＋ 六新端点）")
+                .as("二十五 controller 映射（路径×方法）对应为 140 端点（139 ＋ 项目保持运行操作记录读口）")
                 .isEqualTo(EXPECTED_ENDPOINT_COUNT);
 
         JsonNode paths = objectMapper.readTree(response.getBody()).path("paths");
@@ -240,6 +240,9 @@ class AiplatformNorthboundSmokeIntegrationTest {
                 ROUTE_PREFIX + "/billing/params/{paramKey}",
                 ROUTE_PREFIX + "/projects/{projectId}/billing",
                 ROUTE_PREFIX + "/projects/{projectId}/billing/deduction-source");
+        // 项目保持运行操作记录读口在场（#164）
+        assertThat(actualAiplatformPaths).contains(
+                ROUTE_PREFIX + "/projects/{id}/keep-running-actions");
 
         // 逐路径断言 HTTP 方法一致（get/post/put/delete 逐一路径对齐）
         for (Map.Entry<String, Set<String>> entry : expected.entrySet()) {

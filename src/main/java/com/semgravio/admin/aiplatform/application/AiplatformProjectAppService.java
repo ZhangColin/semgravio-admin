@@ -5,6 +5,7 @@ import java.util.List;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformKeepRunningToggleCommand;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformProjectQuery;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformConversationEntryResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformKeepRunningActionResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformOrderBriefResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformPrdResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProjectDetailResponse;
@@ -16,6 +17,7 @@ import com.semgravio.admin.aiplatform.application.dto.response.AiplatformReclaim
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformVersionDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformVersionResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformConversationEntryWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKeepRunningActionWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKeepRunningToggleWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformOrderBriefWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPrdWireResponse;
@@ -59,14 +61,16 @@ public class AiplatformProjectAppService {
     }
 
     /**
-     * 项目清单（五维检索，透传 aiplatform）——状态三档单选（1=进行中 3=已归档，缺省＝全部、
-     * 归档项目缺省含）/创建时间区间/externalId/projectId 精确/keepRunning 开关筛选，新项目在前
-     * （provider 定死 TSID 倒序）。
+     * 项目清单（多维检索，透传 aiplatform，issue #164）——状态三档单选（1=进行中 3=已归档，缺省＝全部、
+     * 归档项目缺省含）/创建时间区间/ownerAccountId 精确/projectId 精确/keepRunning 开关/keyword
+     * （项目名或所属用户显示名包含匹配）/containerStatus 六档（1=未生成 2=启动中 3=已封存 4=休眠
+     * 5=运行中 6=异常），新项目在前（provider 定死 TSID 倒序）。{@code externalId} 已随平台最终契约删除。
      */
     public PageResponse<AiplatformProjectSummaryResponse> list(AiplatformProjectQuery query, int page, int size) {
         PageResponse<AiplatformProjectSummaryWireResponse> wirePage = aiplatformClient.listProjects(
                 new AiplatformProjectListWireRequest(query.status(), query.createdFrom(), query.createdTo(),
-                        query.externalId(), query.projectId(), query.keepRunning()),
+                        query.ownerAccountId(), query.projectId(), query.keepRunning(),
+                        query.keyword(), query.containerStatus()),
                 page, size);
         List<AiplatformProjectSummaryResponse> items = wirePage.items().stream()
                 .map(AiplatformProjectAppService::toSummary)
@@ -113,6 +117,21 @@ public class AiplatformProjectAppService {
                 new AiplatformKeepRunningToggleWireRequest(
                         command == null ? null : command.enabled(),
                         command == null ? null : command.note())));
+    }
+
+    /**
+     * 项目「保持运行」开关操作记录（透传 aiplatform，issue #164，镜像平台 #748）——出站
+     * {@code GET /api/backoffice/projects/{id}/keep-running-actions}，分页新在前（actedAt 倒序，
+     * provider 定死）；操作者两肢＋动作码与名＋备注＋动作时间。项目不存在或畸形 id 404 PRJ_001
+     * 原样透传（本层不 try/catch）。分页 1-based 直传零换算、回显 provider 回报值。
+     */
+    public PageResponse<AiplatformKeepRunningActionResponse> listKeepRunningActions(String id, int page, int size) {
+        PageResponse<AiplatformKeepRunningActionWireResponse> wirePage =
+                aiplatformClient.listProjectKeepRunningActions(id, page, size);
+        List<AiplatformKeepRunningActionResponse> items = wirePage.items().stream()
+                .map(AiplatformProjectAppService::toKeepRunningAction)
+                .toList();
+        return new PageResponse<>(items, wirePage.total(), wirePage.page(), wirePage.size());
     }
 
     /**
@@ -218,15 +237,17 @@ public class AiplatformProjectAppService {
     private static AiplatformProjectSummaryResponse toSummary(AiplatformProjectSummaryWireResponse wire) {
         return new AiplatformProjectSummaryResponse(
                 wire.id(), wire.name(),
-                wire.ownerExternalId(), wire.ownerDisplayName(),
+                wire.ownerAccountId(), wire.ownerKind(), wire.ownerKindName(), wire.ownerDisplayName(),
                 wire.type(), wire.typeName(), wire.status(), wire.statusName(), wire.archived(),
-                wire.createdAt(), wire.updatedAt(), wire.keepRunning());
+                wire.createdAt(), wire.updatedAt(), wire.keepRunning(),
+                wire.previewUrl(), wire.containerStatus(), wire.containerStatusName());
     }
 
     private static AiplatformProjectDetailResponse toDetail(AiplatformProjectDetailWireResponse wire) {
         return new AiplatformProjectDetailResponse(
                 wire.id(), wire.name(),
-                wire.ownerExternalId(), wire.ownerDisplayName(), wire.workspaceId(),
+                wire.ownerAccountId(), wire.ownerKind(), wire.ownerKindName(), wire.ownerDisplayName(),
+                wire.workspaceId(),
                 wire.type(), wire.typeName(), wire.status(), wire.statusName(), wire.archived(),
                 wire.createdAt(), wire.updatedAt(), wire.prdProducedAt(), wire.generatedAt(),
                 wire.activeOrder() == null ? null : toOrderBrief(wire.activeOrder()),
@@ -235,7 +256,15 @@ public class AiplatformProjectAppService {
                         wire.costSummary().cost(), wire.costSummary().unpriced()),
                 wire.needsUserSupplement(),
                 wire.keepRunning(), wire.keepRunningNote(), wire.keepRunningEnabledAt(),
-                wire.keepRunningStarting());
+                wire.keepRunningStarting(),
+                wire.previewUrl(), wire.containerStatus(), wire.containerStatusName());
+    }
+
+    private static AiplatformKeepRunningActionResponse toKeepRunningAction(
+            AiplatformKeepRunningActionWireResponse wire) {
+        return new AiplatformKeepRunningActionResponse(
+                wire.id(), wire.action(), wire.actionName(), wire.note(),
+                wire.operatorId(), wire.operatorName(), wire.actedAt());
     }
 
     private static AiplatformOrderBriefResponse toOrderBrief(AiplatformOrderBriefWireResponse wire) {

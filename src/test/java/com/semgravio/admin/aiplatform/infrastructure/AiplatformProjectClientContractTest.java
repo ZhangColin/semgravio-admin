@@ -16,6 +16,7 @@ import com.semgravio.admin.aiplatform.application.AiplatformUpstreamException;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformKeepRunningToggleCommand;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformProjectQuery;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformConversationEntryResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformKeepRunningActionResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProjectDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProjectFilesResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProjectSummaryResponse;
@@ -34,8 +35,14 @@ import com.cartisan.web.response.PageResponse;
  *       全局 Long→ToStringSerializer），对话史/版本列表 data 为<strong>裸 List</strong>。</li>
  *   <li>清单 {@code status} 为<strong>三档单选</strong>（1=进行中 3=已归档，缺省＝全部）——单值直传，
  *       与订单域多选拼逗号有意不同；精确维度 {@code projectId}。</li>
- *   <li>owner 摘要两肢（aiplatform #243 起，issue #76）：{@code ownerExternalId}（OIDC sub——
- *       账号档案读口的寻址键）+ {@code ownerDisplayName}；无主/跨 BC 软引用缺档为 null。</li>
+ *   <li>归属人四字段（#748 平台最终契约，issue #164）：{@code ownerAccountId}（稳定账号标识）+
+ *       {@code ownerKind}（1=账号 2=访客）+ {@code ownerKindName} + {@code ownerDisplayName}；
+ *       访客项目 ownerAccountId/ownerDisplayName 为 null、ownerKind=2；{@code ownerExternalId} 已删。
+ *       清单/详情另增 {@code previewUrl}（纯计算不探测不唤醒，未生成 null）与 {@code containerStatus}/
+ *       {@code containerStatusName} 六档（1=未生成 2=启动中 3=已封存 4=休眠 5=运行中 6=异常）。</li>
+ *   <li>「保持运行」开关操作记录（#748，issue #164）：{@code GET /api/backoffice/projects/{id}/
+ *       keep-running-actions} 分页信封（新在前），行含 id/action(1=打开 2=关闭)/actionName/note/
+ *       operatorId/operatorName/actedAt；项目不存在或畸形 id 404 PRJ_001。</li>
  *   <li>详情嵌套订单引用（activeOrder/latestOrder：id/status Integer+statusName 三字段）与成本指针
  *       （costSummary.cost＝Map&lt;币种码, BigDecimal&gt; JSON 数字、unpriced boolean）。</li>
  *   <li>对话史 {@code kind} Integer code + {@code kindName} 中文名随行——<strong>aiplatform#186
@@ -77,9 +84,11 @@ class AiplatformProjectClientContractTest {
 
     /**
      * aiplatform GET /api/backoffice/projects 的真实成功响应形状（信封 + PageResponse：两行，
-     * 一进行中一已归档）。Long 字段（total）为 JSON string——cartisan-web 全局
-     * {@code Long→ToStringSerializer} 出口口径；costSummary 的 BigDecimal 是 JSON 数字（同 payment
-     * successRate 先例）。
+     * 一账号归属进行中、一访客归属已归档）。归属人四字段（#748 平台最终契约，issue #164）：
+     * ownerAccountId/ownerKind(1=账号 2=访客)/ownerKindName/ownerDisplayName——访客项目
+     * ownerAccountId/ownerDisplayName 为 null；新增 previewUrl（纯计算不探测不唤醒，未生成 null）
+     * 与 containerStatus/containerStatusName 六档（1=未生成 2=启动中 3=已封存 4=休眠 5=运行中 6=异常）。
+     * Long 字段（total）为 JSON string——cartisan-web 全局 {@code Long→ToStringSerializer} 出口口径。
      */
     private static final String PROJECT_PAGE_ENVELOPE = """
             {
@@ -90,7 +99,9 @@ class AiplatformProjectClientContractTest {
                   {
                     "id": "3829492007654321",
                     "name": "英语学习助手",
-                    "ownerExternalId": "auth0|65f2c8a1",
+                    "ownerAccountId": "1001",
+                    "ownerKind": 1,
+                    "ownerKindName": "账号",
                     "ownerDisplayName": "文野",
                     "type": 1,
                     "typeName": "官网",
@@ -99,12 +110,17 @@ class AiplatformProjectClientContractTest {
                     "archived": false,
                     "createdAt": "2026-09-10T14:20:00",
                     "updatedAt": "2026-09-14T18:30:00",
-                    "keepRunning": false
+                    "keepRunning": false,
+                    "previewUrl": "http://10001.localhost/",
+                    "containerStatus": 5,
+                    "containerStatusName": "运行中"
                   },
                   {
                     "id": "3829492001111111",
                     "name": "老官网",
-                    "ownerExternalId": null,
+                    "ownerAccountId": null,
+                    "ownerKind": 2,
+                    "ownerKindName": "访客",
                     "ownerDisplayName": null,
                     "type": 1,
                     "typeName": "官网",
@@ -113,7 +129,10 @@ class AiplatformProjectClientContractTest {
                     "archived": true,
                     "createdAt": "2026-08-01T09:00:00",
                     "updatedAt": "2026-09-01T12:00:00",
-                    "keepRunning": true
+                    "keepRunning": true,
+                    "previewUrl": null,
+                    "containerStatus": 1,
+                    "containerStatusName": "未生成"
                   }
                 ],
                 "total": "42",
@@ -126,9 +145,9 @@ class AiplatformProjectClientContractTest {
             """;
 
     /**
-     * aiplatform GET /api/backoffice/projects/{id} 的真实成功响应形状：activeOrder（未终结已报价）
-     * + latestOrder（最近一张已支付）+ costSummary（单币种 CNY + unpriced true——成本不完整标记）
-     * + needsUserSupplement（盖帽标志置位——对接 aiplatform #390 读面增量）。
+     * aiplatform GET /api/backoffice/projects/{id} 的真实成功响应形状：归属人四字段＋activeOrder
+     * （未终结已报价）+ latestOrder（最近一张已支付）+ costSummary（单币种 CNY + unpriced true）
+     * + needsUserSupplement（盖帽标志置位）＋保持运行四件＋previewUrl/containerStatus/containerStatusName。
      */
     private static final String PROJECT_DETAIL_ENVELOPE = """
             {
@@ -137,7 +156,9 @@ class AiplatformProjectClientContractTest {
               "data": {
                 "id": "3829492007654321",
                 "name": "英语学习助手",
-                "ownerExternalId": "auth0|65f2c8a1",
+                "ownerAccountId": "1001",
+                "ownerKind": 1,
+                "ownerKindName": "账号",
                 "ownerDisplayName": "文野",
                 "workspaceId": "3829492009999999",
                 "type": 1,
@@ -167,9 +188,47 @@ class AiplatformProjectClientContractTest {
                 "keepRunning": true,
                 "keepRunningNote": "给客户A演示",
                 "keepRunningEnabledAt": "2026-12-29T10:00:00",
-                "keepRunningStarting": true
+                "keepRunningStarting": true,
+                "previewUrl": "http://10001.localhost/",
+                "containerStatus": 5,
+                "containerStatusName": "运行中"
               },
               "requestId": "req-6f7a8b",
+              "errors": null
+            }
+            """;
+
+    /** aiplatform GET /api/backoffice/projects/{id}/keep-running-actions 的真实成功响应形状（分页新在前）。 */
+    private static final String KEEP_RUNNING_ACTION_PAGE_ENVELOPE = """
+            {
+              "code": 0,
+              "message": "ok",
+              "data": {
+                "items": [
+                  {
+                    "id": "700202",
+                    "action": 2,
+                    "actionName": "关闭",
+                    "note": null,
+                    "operatorId": "700100",
+                    "operatorName": "运营·小刘",
+                    "actedAt": "2026-12-29T11:00:00"
+                  },
+                  {
+                    "id": "700201",
+                    "action": 1,
+                    "actionName": "打开",
+                    "note": "给客户A演示",
+                    "operatorId": "700100",
+                    "operatorName": "运营·小刘",
+                    "actedAt": "2026-12-29T10:00:00"
+                  }
+                ],
+                "total": "2",
+                "page": 1,
+                "size": 20
+              },
+              "requestId": "req-kra1",
               "errors": null
             }
             """;
@@ -514,10 +573,10 @@ class AiplatformProjectClientContractTest {
             (byte) 0x1f, (byte) 0x8b, 0x08, 0x00, (byte) 0xff, (byte) 0xfe, 0x41, 0x00, 0x0d, 0x0a
     };
 
-    // ========== 清单（四维检索单选 status + 分页 1-based 透传）==========
+    // ========== 清单（七维检索单选 status + 分页 1-based 透传）==========
 
     @Test
-    void given_fullFourDimensionFilter_when_listProjects_then_wireUrlMirrorsProviderContract() {
+    void given_fullSevenDimensionFilter_when_listProjects_then_wireUrlMirrorsProviderContract() {
         String[] wireUrl = new String[1];
         var appService = AiplatformWireTestSupport.projectAppServiceWithStubTransport(
                 PROJECT_PAGE_ENVELOPE, wireUrl);
@@ -526,18 +585,22 @@ class AiplatformProjectClientContractTest {
                 3,
                 LocalDateTime.of(2026, 9, 1, 0, 0, 0),
                 LocalDateTime.of(2026, 9, 15, 23, 59, 59),
-                "auth0|65f2c8a1", "3829492007654321", true), 3, 20);
+                "1001", "3829492007654321", true, "学习", 5), 3, 20);
 
         // 出站 wire 形状逐字镜像 provider 契约：page 1-based 直传（无 ±1）；status 单选单值直传
-        // （1=进行中 3=已归档——与订单域多选拼逗号有意不同）；时间为全秒 ISO；特殊字符 URL 编码
+        // （1=进行中 3=已归档——与订单域多选拼逗号有意不同）；时间为全秒 ISO；中文 keyword URL 编码；
+        // externalId 参数已删除（不再出站）
         assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/projects"
                 + "?page=3&size=20"
                 + "&status=3"
                 + "&createdFrom=2026-09-01T00%3A00%3A00"
                 + "&createdTo=2026-09-15T23%3A59%3A59"
-                + "&externalId=auth0%7C65f2c8a1"
+                + "&ownerAccountId=1001"
                 + "&projectId=3829492007654321"
-                + "&keepRunning=true");
+                + "&keepRunning=true"
+                + "&keyword=%E5%AD%A6%E4%B9%A0"
+                + "&containerStatus=5");
+        assertThat(wireUrl[0]).doesNotContain("externalId");
     }
 
     @Test
@@ -547,10 +610,15 @@ class AiplatformProjectClientContractTest {
                 PROJECT_PAGE_ENVELOPE, wireUrl);
 
         PageResponse<AiplatformProjectSummaryResponse> page =
-                appService.list(new AiplatformProjectQuery(null, null, null, null, null, null), 1, 20);
+                appService.list(new AiplatformProjectQuery(null, null, null, null, null, null, null, null),
+                        1, 20);
 
-        // 缺省 keepRunning（null）不出站：五维筛选中该维 null 时查询串不含 keepRunning
+        // 缺省各维（null）不出站：查询串不含 keepRunning/keyword/ownerAccountId/containerStatus
         assertThat(wireUrl[0]).doesNotContain("keepRunning");
+        assertThat(wireUrl[0]).doesNotContain("keyword");
+        assertThat(wireUrl[0]).doesNotContain("ownerAccountId");
+        assertThat(wireUrl[0]).doesNotContain("containerStatus");
+        assertThat(wireUrl[0]).doesNotContain("externalId");
 
         // 信封正确拆开（items 非 null）——证明 PROJECT_PAGE_TYPEREF 按 ApiResponse<PageResponse<…>> 反序列化并取 .data()
         assertThat(page.items()).hasSize(2);
@@ -564,8 +632,11 @@ class AiplatformProjectClientContractTest {
         // 类型口径：id String（TSID 十进制串）、type/status Integer code + *Name 中文名、archived Boolean
         assertThat(active.id()).isEqualTo("3829492007654321");
         assertThat(active.name()).isEqualTo("英语学习助手");
-        // owner 摘要两肢（aiplatform #243 起，issue #76）：externalId＝账号档案读口的寻址键
-        assertThat(active.ownerExternalId()).isEqualTo("auth0|65f2c8a1");
+        // 归属人四字段（#748，issue #164）：ownerExternalId 已删，改 ownerAccountId＋ownerKind(1=账号 2=访客)
+        // ＋ownerKindName＋ownerDisplayName
+        assertThat(active.ownerAccountId()).isEqualTo("1001");
+        assertThat(active.ownerKind()).isEqualTo(1);
+        assertThat(active.ownerKindName()).isEqualTo("账号");
         assertThat(active.ownerDisplayName()).isEqualTo("文野");
         assertThat(active.type()).isEqualTo(1);
         assertThat(active.typeName()).isEqualTo("官网");
@@ -576,16 +647,25 @@ class AiplatformProjectClientContractTest {
         assertThat(active.updatedAt()).isEqualTo(LocalDateTime.of(2026, 9, 14, 18, 30, 0));
         // 保持运行开关（#740，issue #159）：清单行带回 keepRunning，默认关/false 如实透传
         assertThat(active.keepRunning()).isFalse();
+        // 预览链接（纯计算不探测不唤醒）与容器状态六档三件（#747，issue #164）
+        assertThat(active.previewUrl()).isEqualTo("http://10001.localhost/");
+        assertThat(active.containerStatus()).isEqualTo(5);
+        assertThat(active.containerStatusName()).isEqualTo("运行中");
 
         // 归档行照读（provider 缺省含归档、BFF 不二次过滤）：派生 status=3 + archived 原始事实位；
-        // 无主项目 owner 两肢 null
+        // 访客项目 ownerAccountId/ownerDisplayName 为 null、ownerKind=2（访客）；未生成 previewUrl null
         var archived = page.items().get(1);
         assertThat(archived.status()).isEqualTo(3);
         assertThat(archived.statusName()).isEqualTo("已归档");
         assertThat(archived.archived()).isTrue();
-        assertThat(archived.ownerExternalId()).isNull();
+        assertThat(archived.ownerAccountId()).isNull();
+        assertThat(archived.ownerKind()).isEqualTo(2);
+        assertThat(archived.ownerKindName()).isEqualTo("访客");
         assertThat(archived.ownerDisplayName()).isNull();
         assertThat(archived.keepRunning()).isTrue();
+        assertThat(archived.previewUrl()).isNull();
+        assertThat(archived.containerStatus()).isEqualTo(1);
+        assertThat(archived.containerStatusName()).isEqualTo("未生成");
     }
 
     @Test
@@ -596,7 +676,7 @@ class AiplatformProjectClientContractTest {
 
         // 忠实透传（spec #62）：HTTP 400 + 数字业务码 4014（PRJ_014）+ provider message 原样
         assertThatThrownBy(() -> appService.list(
-                new AiplatformProjectQuery(2, null, null, null, null, null), 1, 20))
+                new AiplatformProjectQuery(2, null, null, null, null, null, null, null), 1, 20))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
                     var upstream = (AiplatformUpstreamException) e;
@@ -620,9 +700,12 @@ class AiplatformProjectClientContractTest {
         assertThat(wireUrl[0]).isEqualTo(
                 "http://stub-aiplatform/api/backoffice/projects/3829492007654321");
 
-        // 清单字段全量 + 详情独有（workspaceId/时点组）；owner 摘要两肢（#76）：externalId 寻址键
+        // 清单字段全量 + 详情独有（workspaceId/时点组）；归属人四字段（#748）
         assertThat(detail.id()).isEqualTo("3829492007654321");
-        assertThat(detail.ownerExternalId()).isEqualTo("auth0|65f2c8a1");
+        assertThat(detail.ownerAccountId()).isEqualTo("1001");
+        assertThat(detail.ownerKind()).isEqualTo(1);
+        assertThat(detail.ownerKindName()).isEqualTo("账号");
+        assertThat(detail.ownerDisplayName()).isEqualTo("文野");
         assertThat(detail.workspaceId()).isEqualTo("3829492009999999");
         assertThat(detail.type()).isEqualTo(1);
         assertThat(detail.typeName()).isEqualTo("官网");
@@ -653,6 +736,68 @@ class AiplatformProjectClientContractTest {
         assertThat(detail.keepRunningNote()).isEqualTo("给客户A演示");
         assertThat(detail.keepRunningEnabledAt()).isEqualTo(LocalDateTime.of(2026, 12, 29, 10, 0, 0));
         assertThat(detail.keepRunningStarting()).isTrue();
+
+        // 预览链接与容器状态三件（#747，issue #164）
+        assertThat(detail.previewUrl()).isEqualTo("http://10001.localhost/");
+        assertThat(detail.containerStatus()).isEqualTo(5);
+        assertThat(detail.containerStatusName()).isEqualTo("运行中");
+    }
+
+    // ========== 「保持运行」开关操作记录读口（#748，issue #164）==========
+
+    @Test
+    void given_keepRunningActionPageEnvelope_when_listKeepRunningActions_then_urlAndRowsMapped() {
+        String[] wireUrl = new String[1];
+        var appService = AiplatformWireTestSupport.projectAppServiceWithStubTransport(
+                KEEP_RUNNING_ACTION_PAGE_ENVELOPE, wireUrl);
+
+        PageResponse<AiplatformKeepRunningActionResponse> page =
+                appService.listKeepRunningActions("3829492007654321", 1, 20);
+
+        // 出站路径逐字镜像 provider：GET /api/backoffice/projects/{id}/keep-running-actions?page=&size=
+        assertThat(wireUrl[0]).isEqualTo(
+                "http://stub-aiplatform/api/backoffice/projects/3829492007654321"
+                        + "/keep-running-actions?page=1&size=20");
+        // 分页回显 provider 回报值（1-based）
+        assertThat(page.total()).isEqualTo(2L);
+        assertThat(page.page()).isEqualTo(1);
+        assertThat(page.size()).isEqualTo(20);
+
+        // 新在前：关闭行（action=2）+ 打开行（action=1）；action/actionName 成对、备注与操作者两肢原样
+        assertThat(page.items()).hasSize(2);
+        var closed = page.items().get(0);
+        assertThat(closed.id()).isEqualTo("700202");
+        assertThat(closed.action()).isEqualTo(2);
+        assertThat(closed.actionName()).isEqualTo("关闭");
+        assertThat(closed.note()).isNull();
+        assertThat(closed.operatorId()).isEqualTo("700100");
+        assertThat(closed.operatorName()).isEqualTo("运营·小刘");
+        assertThat(closed.actedAt()).isEqualTo(LocalDateTime.of(2026, 12, 29, 11, 0, 0));
+        var opened = page.items().get(1);
+        assertThat(opened.id()).isEqualTo("700201");
+        assertThat(opened.action()).isEqualTo(1);
+        assertThat(opened.actionName()).isEqualTo("打开");
+        assertThat(opened.note()).isEqualTo("给客户A演示");
+        assertThat(opened.actedAt()).isEqualTo(LocalDateTime.of(2026, 12, 29, 10, 0, 0));
+    }
+
+    @Test
+    void given_prj001ErrorEnvelope_when_listKeepRunningActions_then_passThroughWithoutMapping() {
+        String[] wireUrl = new String[1];
+        var appService = AiplatformWireTestSupport.projectAppServiceWithErrorTransport(
+                404, PRJ_001_ERROR_ENVELOPE, wireUrl);
+
+        assertThatThrownBy(() -> appService.listKeepRunningActions("not-a-number", 1, 20))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(404);
+                    assertThat(upstream.envelopeCode()).isEqualTo(4001);
+                    assertThat(upstream.getMessage()).isEqualTo("项目不存在");
+                });
+        assertThat(wireUrl[0]).isEqualTo(
+                "http://stub-aiplatform/api/backoffice/projects/not-a-number"
+                        + "/keep-running-actions?page=1&size=20");
     }
 
     /**

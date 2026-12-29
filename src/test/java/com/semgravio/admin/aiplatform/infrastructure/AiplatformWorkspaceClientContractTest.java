@@ -255,7 +255,7 @@ class AiplatformWorkspaceClientContractTest {
                 WORKSPACE_PAGE_ENVELOPE, wireUrl);
 
         // actual=3（无容器）即捞漂移清单——与 desired=1（运行）组合＝「期望运行而实态已亡」
-        appService.list(new AiplatformWorkspaceQuery(1, 3), 2, 20);
+        appService.list(new AiplatformWorkspaceQuery(1, 3, null), 2, 20);
 
         // 出站 wire 形状逐字镜像 provider 契约：page 1-based 直传（无 ±1）；两维均单选单值直传
         assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/workspaces"
@@ -265,14 +265,28 @@ class AiplatformWorkspaceClientContractTest {
     }
 
     @Test
+    void given_projectIdFilter_when_listWorkspaces_then_wireUrlCarriesProjectId() {
+        String[] wireUrl = new String[1];
+        var appService = AiplatformWireTestSupport.workspaceAppServiceWithStubTransport(
+                WORKSPACE_PAGE_ENVELOPE, wireUrl);
+
+        // #164：沙箱清单新增 projectId 筛选（精确；查无/非数值空清单 200 由 provider 裁决）
+        appService.list(new AiplatformWorkspaceQuery(null, null, "3829492007654321"), 1, 20);
+
+        assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/workspaces"
+                + "?page=1&size=20"
+                + "&projectId=3829492007654321");
+    }
+
+    @Test
     void given_noFilter_when_listWorkspaces_then_filterParamsOmittedFromWireUrl() {
         String[] wireUrl = new String[1];
         var appService = AiplatformWireTestSupport.workspaceAppServiceWithStubTransport(
                 WORKSPACE_PAGE_ENVELOPE, wireUrl);
 
-        appService.list(new AiplatformWorkspaceQuery(null, null), 1, 20);
+        appService.list(new AiplatformWorkspaceQuery(null, null, null), 1, 20);
 
-        // 两维均可缺省（缺省＝全量）——null 过滤不出现在出站 URL（缺省语义由 provider 兜底）
+        // 三维均可缺省（缺省＝全量）——null 过滤不出现在出站 URL（缺省语义由 provider 兜底）
         assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/workspaces"
                 + "?page=1&size=20");
     }
@@ -284,7 +298,7 @@ class AiplatformWorkspaceClientContractTest {
                 WORKSPACE_PAGE_ENVELOPE, wireUrl);
 
         PageResponse<AiplatformWorkspaceSummaryResponse> page =
-                appService.list(new AiplatformWorkspaceQuery(null, null), 1, 20);
+                appService.list(new AiplatformWorkspaceQuery(null, null, null), 1, 20);
 
         // 信封正确拆开——证明 WORKSPACE_PAGE_TYPEREF 按 ApiResponse<PageResponse<…>> 反序列化并取 .data()
         assertThat(page.items()).hasSize(3);
@@ -351,7 +365,7 @@ class AiplatformWorkspaceClientContractTest {
                 400, WSP_014_ERROR_ENVELOPE, wireUrl);
 
         // 忠实透传（spec #62）：HTTP 400 + 数字业务码 1014（WSP_014）+ provider message 原样
-        assertThatThrownBy(() -> appService.list(new AiplatformWorkspaceQuery(99, 99), 1, 20))
+        assertThatThrownBy(() -> appService.list(new AiplatformWorkspaceQuery(99, 99, null), 1, 20))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
                     var upstream = (AiplatformUpstreamException) e;

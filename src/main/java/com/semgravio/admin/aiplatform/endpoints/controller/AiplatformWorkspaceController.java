@@ -56,30 +56,31 @@ public class AiplatformWorkspaceController {
             name = "AI 平台 / 沙箱查看",
             scope = AdminScopes.ADMIN
     )
-    @Operation(summary = "沙箱清单（期望态/实态过滤，分页 1-based）——透传 aiplatform",
-            description = "存储观测工作清单：新沙箱在前（TSID 倒序）。两过滤维度均可缺省"
+    @Operation(summary = "沙箱清单（期望态/实态/所属项目过滤，分页 1-based）——透传 aiplatform",
+            description = "存储观测工作清单：新沙箱在前（TSID 倒序）。三维过滤均可缺省"
                     + "（缺省＝全量）、可组合：① desired 期望态<strong>单选</strong>，Integer code"
                     + "（1=运行 2=休眠 3=封存，DB 意图侧）；② actual 容器实态<strong>单选</strong>，"
                     + "Integer code（1=运行中 2=已停止 3=无容器 4=未知——实态列为采样快照而非请求时"
                     + "现场探查：扫描轮采样落库约 5 分钟新鲜度，sampledAt 标注采样时刻，未采样（新工作区"
                     + "首个采样窗内）containerState/containerStateName/volumeSizeBytes 全 null，"
                     + "过滤按最近采样帧内存完成，total 如实＝筛后计数；「期望运行而实态无容器」即漂移行，"
-                    + "desired=1&actual=3 即捞漂移清单）。每行＝项目引用（无所属项目为 null）＋期望态/"
-                    + "实态两列＋last-touch＋卷大小采样（字节——封存容缺/未采样/采样失败为 null，封存行"
-                    + "恒 null 看封存包大小）＋在册失联标记 lostAt（可空——非 null＝项目行已删而物理资源"
-                    + "仍在，「失联多久」以此为锚，处置出口＝一键回收人工裁决，机器不自动清）＋封存信息"
-                    + "（时刻/包大小）。page 1 基（缺省 1）、size 缺省"
-                    + " 20（provider 上界 100），clamp 由 provider 执行、回显 provider 回报值。响应秒级"
-                    + "稳定（零 docker 调用）——观测页不必贪大。绑定裁决两段："
-                    + "非整数 code/非法分页值在本服务绑定层 400（框架信封）；数值但未知的 code（如 7）"
-                    + "由 provider 裁决 400 WSP_014（数字业务码 1014）透传。")
+                    + "desired=1&actual=3 即捞漂移清单）；③ projectId 所属项目 id 精确（查无/非数值＝空"
+                    + "清单 200）。每行＝项目引用（projectId/name/archived/keepRunning；无所属项目为 null）"
+                    + "＋期望态/实态两列＋last-touch＋卷大小采样（字节——封存容缺/未采样/采样失败为 null，"
+                    + "封存行恒 null 看封存包大小）＋在册失联标记 lostAt（可空——非 null＝项目行已删而"
+                    + "物理资源仍在，「失联多久」以此为锚，处置出口＝一键回收人工裁决，机器不自动清）"
+                    + "＋封存信息（时刻/包大小）。page 1 基（缺省 1）、size 缺省 20（provider 上界 100），"
+                    + "clamp 由 provider 执行、回显 provider 回报值。响应秒级稳定（零 docker 调用）——"
+                    + "观测页不必贪大。绑定裁决两段：非整数 code/非法分页值在本服务绑定层 400（框架信封）；"
+                    + "数值但未知的 code（如 7）由 provider 裁决 400 WSP_014（数字业务码 1014）透传。")
     public ApiResponse<PageResponse<AiplatformWorkspaceSummaryResponse>> workspaces(
             @RequestParam(required = false) Integer desired,
             @RequestParam(required = false) Integer actual,
+            @RequestParam(required = false) String projectId,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.ok(workspaceAppService.list(
-                new AiplatformWorkspaceQuery(desired, actual), page, size));
+                new AiplatformWorkspaceQuery(desired, actual, projectId), page, size));
     }
 
     @GetMapping("/{id}")

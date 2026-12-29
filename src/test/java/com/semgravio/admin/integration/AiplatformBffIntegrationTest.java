@@ -123,6 +123,7 @@ import com.semgravio.admin.aiplatform.application.dto.response.AiplatformUnprice
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformVectorHealthResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProjectDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProjectSummaryResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformKeepRunningActionResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformWorkspaceDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformWorkspaceSummaryResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigTraceWireResponse;
@@ -151,6 +152,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformConversatio
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformEdgeModelConfigWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformEdgeModelUpdateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformFlywheelStatsWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKeepRunningActionWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKeepRunningToggleWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalListWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalWireResponse;
@@ -2501,10 +2503,12 @@ class AiplatformBffIntegrationTest {
     void given_userProjects_when_listProjects_then_delegatesToOwnerFilteredProjectList() {
         when(aiplatformClient.listProjectsByOwner("1001", 3, 10)).thenReturn(new PageResponse<>(List.of(
                 new AiplatformProjectSummaryWireResponse(
-                        "3829492007654321", "英语学习助手", "auth0|65f2c8a1", "文野",
+                        "3829492007654321", "英语学习助手",
+                        "1001", 1, "账号", "文野",
                         1, "官网", 1, "进行中", false,
                         LocalDateTime.of(2026, 9, 10, 14, 20, 0),
-                        LocalDateTime.of(2026, 9, 14, 18, 30, 0), true)), 5, 3, 10));
+                        LocalDateTime.of(2026, 9, 14, 18, 30, 0), true,
+                        "http://10001.localhost/", 5, "运行中")), 5, 3, 10));
 
         PageResponse<AiplatformProjectSummaryResponse> page = userAppService.listProjects("1001", 3, 10);
 
@@ -2515,8 +2519,14 @@ class AiplatformBffIntegrationTest {
         AiplatformProjectSummaryResponse row = page.items().get(0);
         assertThat(row.id()).isEqualTo("3829492007654321");
         assertThat(row.name()).isEqualTo("英语学习助手");
+        assertThat(row.ownerAccountId()).isEqualTo("1001");
+        assertThat(row.ownerKind()).isEqualTo(1);
+        assertThat(row.ownerKindName()).isEqualTo("账号");
         assertThat(row.ownerDisplayName()).isEqualTo("文野");
         assertThat(row.keepRunning()).isTrue();
+        assertThat(row.previewUrl()).isEqualTo("http://10001.localhost/");
+        assertThat(row.containerStatus()).isEqualTo(5);
+        assertThat(row.containerStatusName()).isEqualTo("运行中");
     }
 
     @Test
@@ -3062,18 +3072,21 @@ class AiplatformBffIntegrationTest {
     void given_projectQueryAndPage_when_list_then_wireRequestMappedAndPageEchoedFromProvider() {
         when(aiplatformClient.listProjects(any(), eq(3), eq(20))).thenReturn(new PageResponse<>(List.of(
                 new AiplatformProjectSummaryWireResponse(
-                        "3829492007654321", "英语学习助手", "auth0|65f2c8a1", "文野",
+                        "3829492007654321", "英语学习助手",
+                        "1001", 1, "账号", "文野",
                         1, "官网", 3, "已归档", true,
                         LocalDateTime.of(2026, 8, 1, 9, 0, 0),
-                        LocalDateTime.of(2026, 9, 1, 12, 0, 0), true)), 7, 3, 20));
+                        LocalDateTime.of(2026, 9, 1, 12, 0, 0), true,
+                        "http://10001.localhost/", 5, "运行中")), 7, 3, 20));
 
         PageResponse<AiplatformProjectSummaryResponse> page = projectAppService.list(
                 new AiplatformProjectQuery(3,
                         LocalDateTime.of(2026, 9, 1, 0, 0, 0),
                         LocalDateTime.of(2026, 9, 15, 23, 59, 59),
-                        "auth0|65f2c8a1", "3829492007654321", true), 3, 20);
+                        "1001", "3829492007654321", true, "学习", 5), 3, 20);
 
-        // 出站参数：北向 query → wire 过滤记录逐字段映射（status 三档单选单值）；page 1-based 直传（3→3，无 ±1）
+        // 出站参数：北向 query → wire 过滤记录逐字段映射（status 三档单选单值；#164 删 externalId，增
+        // ownerAccountId/keyword/containerStatus）；page 1-based 直传（3→3，无 ±1）
         ArgumentCaptor<AiplatformProjectListWireRequest> wireCaptor =
                 ArgumentCaptor.forClass(AiplatformProjectListWireRequest.class);
         verify(aiplatformClient).listProjects(wireCaptor.capture(), eq(3), eq(20));
@@ -3081,13 +3094,18 @@ class AiplatformBffIntegrationTest {
                 3,
                 LocalDateTime.of(2026, 9, 1, 0, 0, 0),
                 LocalDateTime.of(2026, 9, 15, 23, 59, 59),
-                "auth0|65f2c8a1", "3829492007654321", true));
+                "1001", "3829492007654321", true, "学习", 5));
 
-        // 回显取 provider 回报值；wire → response 逐字段（type/status Integer + *Name、archived Boolean）
+        // 回显取 provider 回报值；wire → response 逐字段（归属人四字段＋type/status Integer + *Name＋
+        // previewUrl/containerStatus 三件＋archived Boolean）
         assertThat(page.total()).isEqualTo(7L);
         assertThat(page.page()).isEqualTo(3);
         var row = page.items().get(0);
         assertThat(row.id()).isEqualTo("3829492007654321");
+        assertThat(row.ownerAccountId()).isEqualTo("1001");
+        assertThat(row.ownerKind()).isEqualTo(1);
+        assertThat(row.ownerKindName()).isEqualTo("账号");
+        assertThat(row.ownerDisplayName()).isEqualTo("文野");
         assertThat(row.type()).isEqualTo(1);
         assertThat(row.typeName()).isEqualTo("官网");
         assertThat(row.status()).isEqualTo(3);
@@ -3095,6 +3113,9 @@ class AiplatformBffIntegrationTest {
         assertThat(row.archived()).isTrue();
         // 保持运行开关（#740，issue #159）：清单行带 keepRunning
         assertThat(row.keepRunning()).isTrue();
+        assertThat(row.previewUrl()).isEqualTo("http://10001.localhost/");
+        assertThat(row.containerStatus()).isEqualTo(5);
+        assertThat(row.containerStatusName()).isEqualTo("运行中");
     }
 
     // ========== 项目详情 · 订单引用 + 成本指针映射 ==========
@@ -3103,7 +3124,8 @@ class AiplatformBffIntegrationTest {
     void given_projectDetailWire_when_getDetail_then_orderRefsAndCostSummaryMapped() {
         when(aiplatformClient.getProject("3829492007654321")).thenReturn(
                 new AiplatformProjectDetailWireResponse(
-                        "3829492007654321", "英语学习助手", "auth0|65f2c8a1", "文野", "3829492009999999",
+                        "3829492007654321", "英语学习助手",
+                        "1001", 1, "账号", "文野", "3829492009999999",
                         1, "官网", 1, "进行中", false,
                         LocalDateTime.of(2026, 9, 10, 14, 20, 0),
                         LocalDateTime.of(2026, 9, 14, 18, 30, 0),
@@ -3114,11 +3136,16 @@ class AiplatformBffIntegrationTest {
                         new AiplatformProjectDetailWireResponse.CostSummary(
                                 Map.of("CNY", new BigDecimal("12.3456")), true),
                         true,  // needsUserSupplement（#119）
-                        true, "给客户A演示", LocalDateTime.of(2026, 12, 29, 10, 0, 0), true));
+                        true, "给客户A演示", LocalDateTime.of(2026, 12, 29, 10, 0, 0), true,
+                        "http://10001.localhost/", 5, "运行中"));
 
         AiplatformProjectDetailResponse detail = projectAppService.getDetail("3829492007654321");
 
         // wire → response 逐字段：订单引用（activeOrder 未终结/latestOrder 最近）+ 成本指针（Map 原样 + unpriced）
+        assertThat(detail.ownerAccountId()).isEqualTo("1001");
+        assertThat(detail.ownerKind()).isEqualTo(1);
+        assertThat(detail.ownerKindName()).isEqualTo("账号");
+        assertThat(detail.ownerDisplayName()).isEqualTo("文野");
         assertThat(detail.workspaceId()).isEqualTo("3829492009999999");
         assertThat(detail.activeOrder().id()).isEqualTo("3829492001234567");
         assertThat(detail.activeOrder().status()).isEqualTo(2);
@@ -3133,6 +3160,61 @@ class AiplatformBffIntegrationTest {
         assertThat(detail.keepRunningNote()).isEqualTo("给客户A演示");
         assertThat(detail.keepRunningEnabledAt()).isEqualTo(LocalDateTime.of(2026, 12, 29, 10, 0, 0));
         assertThat(detail.keepRunningStarting()).isTrue();
+        // 预览链接与容器状态三件（#747，issue #164）
+        assertThat(detail.previewUrl()).isEqualTo("http://10001.localhost/");
+        assertThat(detail.containerStatus()).isEqualTo(5);
+        assertThat(detail.containerStatusName()).isEqualTo("运行中");
+    }
+
+    // ========== 「保持运行」开关操作记录 · 委托 + 映射 + 错误透传 ==========
+
+    @Test
+    void given_keepRunningActionPage_when_listKeepRunningActions_then_rowsMappedAndPageEchoed() {
+        when(aiplatformClient.listProjectKeepRunningActions("3829492007654321", 2, 10)).thenReturn(
+                new PageResponse<>(List.of(
+                        new AiplatformKeepRunningActionWireResponse(
+                                "700202", 2, "关闭", null,
+                                "700100", "运营·小刘", LocalDateTime.of(2026, 12, 29, 11, 0, 0)),
+                        new AiplatformKeepRunningActionWireResponse(
+                                "700201", 1, "打开", "给客户A演示",
+                                "700100", "运营·小刘", LocalDateTime.of(2026, 12, 29, 10, 0, 0))),
+                        2, 2, 10));
+
+        PageResponse<AiplatformKeepRunningActionResponse> page =
+                projectAppService.listKeepRunningActions("3829492007654321", 2, 10);
+
+        verify(aiplatformClient).listProjectKeepRunningActions("3829492007654321", 2, 10);
+        assertThat(page.total()).isEqualTo(2L);
+        assertThat(page.page()).isEqualTo(2);
+        assertThat(page.size()).isEqualTo(10);
+        var closed = page.items().get(0);
+        assertThat(closed.id()).isEqualTo("700202");
+        assertThat(closed.action()).isEqualTo(2);
+        assertThat(closed.actionName()).isEqualTo("关闭");
+        assertThat(closed.note()).isNull();
+        assertThat(closed.operatorId()).isEqualTo("700100");
+        assertThat(closed.operatorName()).isEqualTo("运营·小刘");
+        assertThat(closed.actedAt()).isEqualTo(LocalDateTime.of(2026, 12, 29, 11, 0, 0));
+        var opened = page.items().get(1);
+        assertThat(opened.action()).isEqualTo(1);
+        assertThat(opened.actionName()).isEqualTo("打开");
+        assertThat(opened.note()).isEqualTo("给客户A演示");
+    }
+
+    @Test
+    void given_prj001FromDownstream_when_listKeepRunningActions_then_errorPassedThrough() {
+        when(aiplatformClient.listProjectKeepRunningActions("not-a-number", 1, 20)).thenThrow(
+                AiplatformUpstreamException.from(new OpenApiClientException(404,
+                        "{\"code\":4001,\"message\":\"项目不存在\",\"data\":null}")));
+
+        assertThatThrownBy(() -> projectAppService.listKeepRunningActions("not-a-number", 1, 20))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(404);
+                    assertThat(upstream.envelopeCode()).isEqualTo(4001);
+                    assertThat(upstream.getMessage()).isEqualTo("项目不存在");
+                });
     }
 
     // ========== 保持运行开关写口 · 委托 + 回执映射 + 错误透传 ==========
@@ -3141,14 +3223,16 @@ class AiplatformBffIntegrationTest {
     void given_toggleCommand_when_setKeepRunning_then_delegatedAndDetailMapped() {
         when(aiplatformClient.setProjectKeepRunning(eq("3829492007654321"), any())).thenReturn(
                 new AiplatformProjectDetailWireResponse(
-                        "3829492007654321", "英语学习助手", "auth0|65f2c8a1", "文野", "3829492009999999",
+                        "3829492007654321", "英语学习助手",
+                        "1001", 1, "账号", "文野", "3829492009999999",
                         1, "官网", 1, "进行中", false,
                         LocalDateTime.of(2026, 9, 10, 14, 20, 0),
                         LocalDateTime.of(2026, 9, 14, 18, 30, 0),
                         LocalDateTime.of(2026, 9, 10, 20, 0, 0),
                         LocalDateTime.of(2026, 9, 11, 8, 0, 0),
                         null, null, null, null,
-                        true, "给客户A演示", LocalDateTime.of(2026, 12, 29, 10, 0, 0), true));
+                        true, "给客户A演示", LocalDateTime.of(2026, 12, 29, 10, 0, 0), true,
+                        "http://10001.localhost/", 5, "运行中"));
 
         AiplatformProjectDetailResponse detail = projectAppService.setKeepRunning("3829492007654321",
                 new AiplatformKeepRunningToggleCommand(true, "给客户A演示"));
@@ -3163,20 +3247,25 @@ class AiplatformBffIntegrationTest {
         assertThat(detail.keepRunningNote()).isEqualTo("给客户A演示");
         assertThat(detail.keepRunningEnabledAt()).isEqualTo(LocalDateTime.of(2026, 12, 29, 10, 0, 0));
         assertThat(detail.keepRunningStarting()).isTrue();
+        // 写口回执＝更新后的项目详情（新契约字段同步映射）
+        assertThat(detail.previewUrl()).isEqualTo("http://10001.localhost/");
+        assertThat(detail.containerStatus()).isEqualTo(5);
+        assertThat(detail.containerStatusName()).isEqualTo("运行中");
     }
 
     @Test
     void given_nullToggleCommand_when_setKeepRunning_then_wireCarriesNullInPlace() {
         when(aiplatformClient.setProjectKeepRunning(eq("3829492007654321"), any())).thenReturn(
                 new AiplatformProjectDetailWireResponse(
-                        "3829492007654321", "英语学习助手", "auth0|65f2c8a1", "文野", "3829492009999999",
+                        "3829492007654321", "英语学习助手",
+                        "1001", 1, "账号", "文野", "3829492009999999",
                         1, "官网", 1, "进行中", false,
                         LocalDateTime.of(2026, 9, 10, 14, 20, 0),
                         LocalDateTime.of(2026, 9, 14, 18, 30, 0),
                         LocalDateTime.of(2026, 9, 10, 20, 0, 0),
                         LocalDateTime.of(2026, 9, 11, 8, 0, 0),
                         null, null, null, null,
-                        false, null, null, false));
+                        false, null, null, false, null, null, null));
 
         AiplatformProjectDetailResponse detail = projectAppService.setKeepRunning("3829492007654321", null);
 
@@ -3417,14 +3506,15 @@ class AiplatformBffIntegrationTest {
                         LocalDateTime.of(2026, 9, 2, 10, 5, 0), null, null, null)), 17, 2, 20));
 
         PageResponse<AiplatformWorkspaceSummaryResponse> page = workspaceAppService.list(
-                new AiplatformWorkspaceQuery(1, 3), 2, 20);
+                new AiplatformWorkspaceQuery(1, 3, "3829492007654321"), 2, 20);
 
-        // 出站参数：北向 query → wire 过滤记录逐字段映射（漂移清单口径：desired=1 期望运行 + actual=3 实态无容器）；
-        // page 1-based 直传（2→2，无 ±1）
+        // 出站参数：北向 query → wire 过滤记录逐字段映射（漂移清单口径：desired=1 期望运行 + actual=3 实态无容器
+        // + projectId 所属项目精确——#164）；page 1-based 直传（2→2，无 ±1）
         ArgumentCaptor<AiplatformWorkspaceListWireRequest> wireCaptor =
                 ArgumentCaptor.forClass(AiplatformWorkspaceListWireRequest.class);
         verify(aiplatformClient).listWorkspaces(wireCaptor.capture(), eq(2), eq(20));
-        assertThat(wireCaptor.getValue()).isEqualTo(new AiplatformWorkspaceListWireRequest(1, 3));
+        assertThat(wireCaptor.getValue()).isEqualTo(
+                new AiplatformWorkspaceListWireRequest(1, 3, "3829492007654321"));
 
         // 回显取 provider 回报值；wire → response 逐字段（四枚举 code+*Name、卷大小 Long、项目引用嵌套）
         assertThat(page.total()).isEqualTo(17L);

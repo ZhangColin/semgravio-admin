@@ -92,6 +92,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractAct
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractRecordWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractSignWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKeepRunningActionWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKeepRunningToggleWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialDetailWireResponse;
@@ -166,6 +167,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformVersionDeta
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformVectorHealthWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformVersionWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformWorkspaceDetailWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformWorkspaceListWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformWorkspaceSummaryWireResponse;
 import com.semgravio.admin.aiplatform.infrastructure.AiplatformClient;
 import com.semgravio.admin.application.AdminUserManagementAppService;
@@ -391,6 +393,8 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String PROJECT_RECLAIM_ENDPOINT = PROJECT_DETAIL_ENDPOINT + "/reclaim";
     private static final String PROJECT_KEEP_RUNNING_PERMISSION = "admin:aiplatform:project:write";
     private static final String PROJECT_KEEP_RUNNING_ENDPOINT = PROJECT_DETAIL_ENDPOINT + "/keep-running";
+    private static final String PROJECT_KEEP_RUNNING_ACTIONS_ENDPOINT =
+            PROJECT_DETAIL_ENDPOINT + "/keep-running-actions";
     private static final String COST_READ_PERMISSION = "admin:aiplatform:cost:read";
     private static final String COSTS_ENDPOINT = "/api/admin/aiplatform/costs";
     private static final String COST_FROM = "2026-09-01T00:00:00Z";
@@ -1419,12 +1423,22 @@ class AiplatformRbacEnforcementIntegrationTest {
                         LocalDateTime.of(2026, 10, 20, 10, 0, 0)))));
         when(aiplatformClient.listProjects(any(), anyInt(), anyInt())).thenReturn(new PageResponse<>(List.of(
                 new AiplatformProjectSummaryWireResponse(
-                        PROJECT_ID, "英语学习助手", EXTERNAL_ID, "文野",
+                        PROJECT_ID, "英语学习助手",
+                        "1001", 1, "账号", "文野",
                         1, "官网", 3, "已归档", true,
                         LocalDateTime.of(2026, 8, 1, 9, 0, 0),
-                        LocalDateTime.of(2026, 9, 1, 12, 0, 0), true)), 7, 2, 50));
+                        LocalDateTime.of(2026, 9, 1, 12, 0, 0), true,
+                        "http://10001.localhost/", 5, "运行中")), 7, 2, 50));
         when(aiplatformClient.getProject(eq(PROJECT_ID))).thenReturn(
                 projectDetailWire(true, "给客户A演示", LocalDateTime.of(2026, 12, 29, 10, 0, 0), true));
+        when(aiplatformClient.listProjectKeepRunningActions(eq(PROJECT_ID), anyInt(), anyInt()))
+                .thenReturn(new PageResponse<>(List.of(
+                        new AiplatformKeepRunningActionWireResponse(
+                                "700202", 2, "关闭", null,
+                                "700100", "运营·小刘", LocalDateTime.of(2026, 12, 29, 11, 0, 0)),
+                        new AiplatformKeepRunningActionWireResponse(
+                                "700201", 1, "打开", "给客户A演示",
+                                "700100", "运营·小刘", LocalDateTime.of(2026, 12, 29, 10, 0, 0))), 2, 1, 20));
         when(aiplatformClient.getConversation(eq(PROJECT_ID))).thenReturn(List.of(
                 new AiplatformConversationEntryWireResponse(
                         90001L, 1, "用户发言", null, "首页加一个轮播图",
@@ -1834,10 +1848,12 @@ class AiplatformRbacEnforcementIntegrationTest {
         when(aiplatformClient.listProjectsByOwner(eq(String.valueOf(BILLING_ACCOUNT_ID)), anyInt(), anyInt()))
                 .thenReturn(new PageResponse<>(List.of(
                         new AiplatformProjectSummaryWireResponse(
-                                PROJECT_ID, "英语学习助手", EXTERNAL_ID, "文野",
+                                PROJECT_ID, "英语学习助手",
+                                String.valueOf(BILLING_ACCOUNT_ID), 1, "账号", "文野",
                                 1, "官网", 1, "进行中", false,
                                 LocalDateTime.of(2026, 9, 10, 14, 20, 0),
-                                LocalDateTime.of(2026, 9, 14, 18, 30, 0), true)), 1, 1, 20));
+                                LocalDateTime.of(2026, 9, 14, 18, 30, 0), true,
+                                "http://10001.localhost/", 5, "运行中")), 1, 1, 20));
         when(aiplatformClient.listBillingEntriesByAccount(
                 eq(String.valueOf(BILLING_ACCOUNT_ID)), anyInt(), anyInt()))
                 .thenReturn(new PageResponse<>(List.of(
@@ -2520,12 +2536,13 @@ class AiplatformRbacEnforcementIntegrationTest {
                 any(AiplatformKeepRunningToggleWireRequest.class));
     }
 
-    /** 项目详情 wire 载荷工厂（#740/#741：保持运行四件参数化——其余字段固定）。 */
+    /** 项目详情 wire 载荷工厂（#740/#741：保持运行四件参数化；#748 归属人四字段与预览/容器状态三件固定）。 */
     private static AiplatformProjectDetailWireResponse projectDetailWire(
             boolean keepRunning, String keepRunningNote,
             LocalDateTime keepRunningEnabledAt, boolean keepRunningStarting) {
         return new AiplatformProjectDetailWireResponse(
-                PROJECT_ID, "英语学习助手", EXTERNAL_ID, "文野", "3829492009999999",
+                PROJECT_ID, "英语学习助手",
+                "1001", 1, "账号", "文野", "3829492009999999",
                 1, "官网", 1, "进行中", false,
                 LocalDateTime.of(2026, 9, 10, 14, 20, 0), LocalDateTime.of(2026, 9, 14, 18, 30, 0),
                 LocalDateTime.of(2026, 9, 10, 20, 0, 0), LocalDateTime.of(2026, 9, 11, 8, 0, 0),
@@ -2533,7 +2550,8 @@ class AiplatformRbacEnforcementIntegrationTest {
                 new AiplatformOrderBriefWireResponse("3829492005555444", 4, "已归档"),
                 new AiplatformProjectDetailWireResponse.CostSummary(
                         Map.of("CNY", new BigDecimal("12.3456")), true),
-                true, keepRunning, keepRunningNote, keepRunningEnabledAt, keepRunningStarting);
+                true, keepRunning, keepRunningNote, keepRunningEnabledAt, keepRunningStarting,
+                "http://10001.localhost/", 5, "运行中");
     }
 
     /**
@@ -3312,12 +3330,13 @@ class AiplatformRbacEnforcementIntegrationTest {
     // ========== 项目（admin:aiplatform:project:read）· 权限三态 + 北向出口形状 ==========
 
     @Test
-    @DisplayName("非超管且拥有 admin:aiplatform:project:read → 清单 200，分页回显 provider 值、status 单选")
+    @DisplayName("非超管且拥有 admin:aiplatform:project:read → 清单 200，分页回显 provider 值、status 单选、归属人四字段＋预览/容器状态")
     void given_nonSuperAdminWithProjectRead_when_listProjects_then_200AndPageShapeMirrorsProvider() throws Exception {
         String token = login(usernameWithReadPermission);
-        // 四维过滤（status 三档单选）+ 分页 1-based 直传
+        // 多维过滤（status 三档单选 + ownerAccountId + keyword + containerStatus）+ 分页 1-based 直传
         ResponseEntity<String> response = getWithToken(
-                PROJECTS_ENDPOINT + "?status=3&externalId=auth0%7C65f2c8a1&page=2&size=50", token);
+                PROJECTS_ENDPOINT + "?status=3&ownerAccountId=1001&keyword=%E5%AD%A6%E4%B9%A0&containerStatus=5&page=2&size=50",
+                token);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode data = objectMapper.readTree(response.getBody()).path("data");
@@ -3333,11 +3352,18 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(row.path("status").asInt()).isEqualTo(3);
         assertThat(row.path("statusName").asText()).isEqualTo("已归档");
         assertThat(row.path("archived").asBoolean()).isTrue();
-        // owner 摘要两肢（issue #76）：externalId＝账号档案读口的寻址键 + 显示名
-        assertThat(row.path("ownerExternalId").asText()).isEqualTo(EXTERNAL_ID);
+        // 归属人四字段（#748，issue #164）：ownerExternalId 已删，改 ownerAccountId＋ownerKind＋ownerKindName＋ownerDisplayName
+        assertThat(row.path("ownerExternalId").isMissingNode()).isTrue();
+        assertThat(row.path("ownerAccountId").asText()).isEqualTo("1001");
+        assertThat(row.path("ownerKind").asInt()).isEqualTo(1);
+        assertThat(row.path("ownerKindName").asText()).isEqualTo("账号");
         assertThat(row.path("ownerDisplayName").asText()).isEqualTo("文野");
         // 保持运行开关（#740，issue #159）：清单行带 keepRunning
         assertThat(row.path("keepRunning").asBoolean()).isTrue();
+        // 预览链接（纯计算不探测不唤醒）＋容器状态六档三件（#747）
+        assertThat(row.path("previewUrl").asText()).isEqualTo("http://10001.localhost/");
+        assertThat(row.path("containerStatus").asInt()).isEqualTo(5);
+        assertThat(row.path("containerStatusName").asText()).isEqualTo("运行中");
     }
 
     @Test
@@ -3352,6 +3378,12 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(data.path("workspaceId").asText()).isEqualTo("3829492009999999");
         assertThat(data.path("status").asInt()).isEqualTo(1);
         assertThat(data.path("statusName").asText()).isEqualTo("进行中");
+        // 归属人四字段（#748，issue #164）
+        assertThat(data.path("ownerAccountId").asText()).isEqualTo("1001");
+        assertThat(data.path("ownerKind").asInt()).isEqualTo(1);
+        assertThat(data.path("ownerKindName").asText()).isEqualTo("账号");
+        assertThat(data.path("ownerDisplayName").asText()).isEqualTo("文野");
+        assertThat(data.path("ownerExternalId").isMissingNode()).isTrue();
         // 订单引用：activeOrder（未终结已报价——有值即冻结迭代）+ latestOrder（最近一张已归档）
         assertThat(data.path("activeOrder").path("id").asText()).isEqualTo(ORDER_ID);
         assertThat(data.path("activeOrder").path("status").asInt()).isEqualTo(2);
@@ -3365,6 +3397,10 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(data.path("keepRunningNote").asText()).isEqualTo("给客户A演示");
         assertThat(data.path("keepRunningEnabledAt").asText()).isEqualTo("2026-12-29T10:00:00");
         assertThat(data.path("keepRunningStarting").asBoolean()).isTrue();
+        // 预览链接与容器状态三件（#747，issue #164）
+        assertThat(data.path("previewUrl").asText()).isEqualTo("http://10001.localhost/");
+        assertThat(data.path("containerStatus").asInt()).isEqualTo(5);
+        assertThat(data.path("containerStatusName").asText()).isEqualTo("运行中");
     }
 
     @Test
@@ -3428,11 +3464,13 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("非超管且缺少权限 → 项目九端点 403（独立权限码 project:read，深读三组与文件区同码）")
+    @DisplayName("非超管且缺少权限 → 项目十端点 403（独立权限码 project:read，深读三组、文件区与保持运行操作记录同码）")
     void given_nonSuperAdminWithoutPermission_when_projectEndpoints_then_403() {
         String token = login(usernameWithoutPermission);
         assertThat(getWithToken(PROJECTS_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(getWithToken(PROJECT_DETAIL_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(PROJECT_KEEP_RUNNING_ACTIONS_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(getWithToken(CONVERSATION_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(getWithToken(PRD_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(getWithToken(VERSIONS_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -3444,10 +3482,12 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("未登录访问项目九端点返回 401")
+    @DisplayName("未登录访问项目十端点返回 401")
     void given_unauthenticated_when_projectEndpoints_then_401() {
         assertThat(getWithToken(PROJECTS_ENDPOINT, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(getWithToken(PROJECT_DETAIL_ENDPOINT, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(getWithToken(PROJECT_KEEP_RUNNING_ACTIONS_ENDPOINT, null).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(getWithToken(CONVERSATION_ENDPOINT, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(getWithToken(PRD_ENDPOINT, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(getWithToken(VERSIONS_ENDPOINT, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
@@ -3456,6 +3496,45 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(getWithToken(FILE_CONTENT_ENDPOINT + "?path=" + FILE_TREE_PATH, null)
                 .getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(getWithToken(FILES_PACKAGE_ENDPOINT, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    @DisplayName("非超管且拥有 project:read → 保持运行操作记录 200（分页新在前，action/actionName 成对），畸形 id PRJ_001 透传")
+    void given_nonSuperAdminWithProjectRead_when_listKeepRunningActions_then_200AndPrj001PassedThrough()
+            throws Exception {
+        String token = login(usernameWithReadPermission);
+        ResponseEntity<String> response = getWithToken(PROJECT_KEEP_RUNNING_ACTIONS_ENDPOINT + "?page=1&size=20", token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode data = objectMapper.readTree(response.getBody()).path("data");
+        assertThat(data.path("total").asLong()).isEqualTo(2L);
+        assertThat(data.path("page").asInt()).isEqualTo(1);
+        assertThat(data.path("size").asInt()).isEqualTo(20);
+        assertThat(data.path("items").size()).isEqualTo(2);
+        JsonNode closed = data.path("items").get(0);
+        assertThat(closed.path("id").asText()).isEqualTo("700202");
+        assertThat(closed.path("action").asInt()).isEqualTo(2);
+        assertThat(closed.path("actionName").asText()).isEqualTo("关闭");
+        assertThat(closed.path("note").isNull()).isTrue();
+        assertThat(closed.path("operatorId").asText()).isEqualTo("700100");
+        assertThat(closed.path("operatorName").asText()).isEqualTo("运营·小刘");
+        assertThat(closed.path("actedAt").asText()).isEqualTo("2026-12-29T11:00:00");
+        JsonNode opened = data.path("items").get(1);
+        assertThat(opened.path("action").asInt()).isEqualTo(1);
+        assertThat(opened.path("actionName").asText()).isEqualTo("打开");
+        assertThat(opened.path("note").asText()).isEqualTo("给客户A演示");
+
+        // 不存在/畸形 id 404 PRJ_001 原样透传
+        when(aiplatformClient.listProjectKeepRunningActions(eq("not-a-number"), anyInt(), anyInt()))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(404,
+                        "{\"code\":4001,\"message\":\"项目不存在\",\"data\":null}")));
+        ResponseEntity<String> notFound = getWithToken(
+                PROJECTS_ENDPOINT + "/not-a-number/keep-running-actions", token);
+        assertThat(notFound.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        JsonNode root = objectMapper.readTree(notFound.getBody());
+        assertThat(root.path("code").asInt()).isEqualTo(4001);
+        assertThat(root.path("message").asText()).isEqualTo("项目不存在");
+        assertThat(root.path("data").isNull()).isTrue();
     }
 
     @Test
@@ -3610,6 +3689,9 @@ class AiplatformRbacEnforcementIntegrationTest {
                 .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(getWithToken(PROJECT_DETAIL_ENDPOINT, keepRunningToken).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
+        // #164：保持运行操作记录读口同挂 project:read（仅有 project:write 写码不可读）
+        assertThat(getWithToken(PROJECT_KEEP_RUNNING_ACTIONS_ENDPOINT, keepRunningToken).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -3680,6 +3762,31 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
+    @DisplayName("非超管且拥有 project:read → 项目清单 ownerAccountId/keyword/containerStatus 筛选参数逐字出站（externalId 已移除）")
+    void given_projectFilters_when_listProjects_then_ownerKeywordAndContainerStatusMappedToWireRequest() {
+        String token = login(usernameWithReadPermission);
+        assertThat(getWithToken(
+                PROJECTS_ENDPOINT + "?ownerAccountId=1001&keyword=learn&containerStatus=5"
+                        + "&externalId=auth0%7C65f2c8a1", token).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(PROJECTS_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        ArgumentCaptor<AiplatformProjectListWireRequest> wireCaptor =
+                ArgumentCaptor.forClass(AiplatformProjectListWireRequest.class);
+        verify(aiplatformClient, times(2)).listProjects(wireCaptor.capture(), anyInt(), anyInt());
+        AiplatformProjectListWireRequest filtered = wireCaptor.getAllValues().get(0);
+        assertThat(filtered.ownerAccountId()).isEqualTo("1001");
+        assertThat(filtered.keyword()).isEqualTo("learn");
+        assertThat(filtered.containerStatus()).isEqualTo(5);
+        // externalId 参数已随平台最终契约删除：即使北向传了也不进 wire 请求（无该字段）
+        AiplatformProjectListWireRequest unfiltered = wireCaptor.getAllValues().get(1);
+        assertThat(unfiltered.ownerAccountId()).isNull();
+        assertThat(unfiltered.keyword()).isNull();
+        assertThat(unfiltered.containerStatus()).isNull();
+    }
+
+    @Test
     @DisplayName("非超管且拥有 project:read → 项目清单/详情读面含 keepRunning 字段，沙箱所属项目引用含 keepRunning")
     void given_projectReadOnly_when_readProjectAndWorkspace_then_keepRunningFieldsOnReadFaces() throws Exception {
         String token = login(usernameWithReadPermission);
@@ -3737,6 +3844,22 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(row.path("archiveSizeBytes").isNull()).isTrue();
         // 未失联字段如实出 JSON null（#488 在册失联标记增量列，issue #127——失联行此列非 null 为判定时刻）
         assertThat(row.path("lostAt").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("非超管且拥有 workspace:read → 沙箱清单 projectId 筛选逐字出站（#164）")
+    void given_workspaceProjectIdFilter_when_listWorkspaces_then_queryMappedToWireRequest() {
+        String token = login(usernameWithReadPermission);
+        assertThat(getWithToken(
+                WORKSPACES_ENDPOINT + "?desired=1&actual=3&projectId=" + PROJECT_ID, token)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        ArgumentCaptor<AiplatformWorkspaceListWireRequest> wireCaptor =
+                ArgumentCaptor.forClass(AiplatformWorkspaceListWireRequest.class);
+        verify(aiplatformClient).listWorkspaces(wireCaptor.capture(), anyInt(), anyInt());
+        assertThat(wireCaptor.getValue().desired()).isEqualTo(1);
+        assertThat(wireCaptor.getValue().actual()).isEqualTo(3);
+        assertThat(wireCaptor.getValue().projectId()).isEqualTo(PROJECT_ID);
     }
 
     @Test

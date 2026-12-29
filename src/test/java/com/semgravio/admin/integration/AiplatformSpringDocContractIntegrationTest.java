@@ -4049,37 +4049,72 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("PUT");
         assertThat(pathParameter(op, "id").path("type").asText()).isEqualTo("string");
 
-        // 清单查询参数新增 keepRunning（query、可缺省、boolean），四维→五维
+        // 清单查询参数新增 keepRunning（query、可缺省、boolean），#164 起改七维：删 externalId，
+        // 增 ownerAccountId/keyword/containerStatus
         JsonNode listOp = paths.path("/api/admin/aiplatform/projects").path("get");
-        assertThat(listOp.path("summary").asText("")).contains("五维检索");
+        assertThat(listOp.path("summary").asText("")).contains("七维检索");
         assertThat(listOp.path("description").asText(""))
                 .contains("keepRunning")
                 .contains("true=只看开着")
-                .contains("false=只看关闭");
+                .contains("false=只看关闭")
+                .contains("ownerAccountId")
+                .contains("keyword")
+                .contains("containerStatus")
+                .contains("previewUrl")
+                .contains("ownerKind")
+                .contains("externalId 参数已随平台最终契约删除");
         Map<String, JsonNode> listParams = MapUtil.newHashMap();
         listOp.path("parameters").forEach(p -> listParams.put(p.path("name").asText(), p));
         assertThat(listParams).containsKey("keepRunning");
         assertThat(listParams.get("keepRunning").path("in").asText()).isEqualTo("query");
         assertThat(listParams.get("keepRunning").path("required").asBoolean(false)).isFalse();
         assertThat(listParams.get("keepRunning").path("schema").path("type").asText()).isEqualTo("boolean");
+        assertThat(listParams).containsKeys("ownerAccountId", "keyword", "containerStatus");
+        assertThat(listParams.get("containerStatus").path("schema").path("type").asText()).isEqualTo("integer");
+        assertThat(listParams.get("ownerAccountId").path("schema").path("type").asText()).isEqualTo("string");
+        assertThat(listParams.get("keyword").path("schema").path("type").asText()).isEqualTo("string");
+        assertThat(listParams).doesNotContainKey("externalId");
 
-        // 项目清单行 schema：keepRunning boolean 居末
+        // 项目清单行 schema（#748 平台最终契约）：归属人四字段居前、previewUrl/containerStatus 三件居末
         assertPropertyOrder("AiplatformProjectSummaryResponse",
-                "id", "name", "ownerExternalId", "ownerDisplayName", "type", "typeName",
-                "status", "statusName", "archived", "createdAt", "updatedAt", "keepRunning");
+                "id", "name", "ownerAccountId", "ownerKind", "ownerKindName", "ownerDisplayName",
+                "type", "typeName",
+                "status", "statusName", "archived", "createdAt", "updatedAt", "keepRunning",
+                "previewUrl", "containerStatus", "containerStatusName");
         assertPropertyType("AiplatformProjectSummaryResponse", "keepRunning", "boolean", "");
+        assertPropertyType("AiplatformProjectSummaryResponse", "ownerAccountId", "string", "");
+        assertPropertyType("AiplatformProjectSummaryResponse", "ownerKind", "integer", "int32");
+        assertPropertyType("AiplatformProjectSummaryResponse", "ownerKindName", "string", "");
+        assertPropertyType("AiplatformProjectSummaryResponse", "ownerDisplayName", "string", "");
+        assertPropertyType("AiplatformProjectSummaryResponse", "previewUrl", "string", "");
+        assertPropertyType("AiplatformProjectSummaryResponse", "containerStatus", "integer", "int32");
+        assertPropertyType("AiplatformProjectSummaryResponse", "containerStatusName", "string", "");
+        assertThat(property("AiplatformProjectSummaryResponse", "previewUrl")
+                .path("description").asText("")).contains("不探测容器").contains("不触发唤醒");
+        assertThat(property("AiplatformProjectSummaryResponse", "containerStatus")
+                .path("description").asText("")).contains("1=未生成").contains("6=异常");
+        assertThat(property("AiplatformProjectSummaryResponse", "ownerKind")
+                .path("description").asText("")).contains("1=账号").contains("2=访客");
 
-        // 项目详情 schema：保持运行四件居末（声明序对齐 provider swagger）
+        // 项目详情 schema：保持运行四件后接 previewUrl/containerStatus/containerStatusName（声明序对齐 provider swagger）
         assertPropertyOrder("AiplatformProjectDetailResponse",
-                "id", "name", "ownerExternalId", "ownerDisplayName", "workspaceId",
+                "id", "name", "ownerAccountId", "ownerKind", "ownerKindName", "ownerDisplayName", "workspaceId",
                 "type", "typeName", "status", "statusName", "archived",
                 "createdAt", "updatedAt", "prdProducedAt", "generatedAt",
                 "activeOrder", "latestOrder", "costSummary", "needsUserSupplement",
-                "keepRunning", "keepRunningNote", "keepRunningEnabledAt", "keepRunningStarting");
+                "keepRunning", "keepRunningNote", "keepRunningEnabledAt", "keepRunningStarting",
+                "previewUrl", "containerStatus", "containerStatusName");
         assertPropertyType("AiplatformProjectDetailResponse", "keepRunning", "boolean", "");
         assertPropertyType("AiplatformProjectDetailResponse", "keepRunningNote", "string", "");
         assertPropertyType("AiplatformProjectDetailResponse", "keepRunningEnabledAt", "string", "date-time");
         assertPropertyType("AiplatformProjectDetailResponse", "keepRunningStarting", "boolean", "");
+        assertPropertyType("AiplatformProjectDetailResponse", "ownerAccountId", "string", "");
+        assertPropertyType("AiplatformProjectDetailResponse", "ownerKind", "integer", "int32");
+        assertPropertyType("AiplatformProjectDetailResponse", "ownerKindName", "string", "");
+        assertPropertyType("AiplatformProjectDetailResponse", "ownerDisplayName", "string", "");
+        assertPropertyType("AiplatformProjectDetailResponse", "previewUrl", "string", "");
+        assertPropertyType("AiplatformProjectDetailResponse", "containerStatus", "integer", "int32");
+        assertPropertyType("AiplatformProjectDetailResponse", "containerStatusName", "string", "");
         assertThat(property("AiplatformProjectDetailResponse", "keepRunning")
                 .path("description").asText("")).contains("保持运行").contains("自动休眠");
         assertThat(property("AiplatformProjectDetailResponse", "keepRunningStarting")
@@ -4093,6 +4128,58 @@ class AiplatformSpringDocContractIntegrationTest {
         // 沙箱所属项目引用 schema：keepRunning boolean 居末
         assertPropertyOrder("ProjectRef", "projectId", "name", "archived", "keepRunning");
         assertPropertyType("ProjectRef", "keepRunning", "boolean", "");
+    }
+
+    @Test
+    @DisplayName("swagger 契约：项目「保持运行」操作记录读口（#164）描述自描述＋分页查询参数＋行 schema 声明序类型；沙箱清单 projectId 筛选参数")
+    void given_keepRunningActionsEndpoint_when_readOperationsAndSchemas_then_descriptionsAndSchemasMirrorProvider()
+            throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+        String path = "/api/admin/aiplatform/projects/{id}/keep-running-actions";
+
+        // 读口 GET-only
+        assertThat(paths.path(path).fieldNames()).toIterable()
+                .as("保持运行操作记录路径的 HTTP 方法").containsExactly("get");
+        JsonNode op = paths.path(path).path("get");
+        assertThat(op.isMissingNode()).as("api-docs 应含保持运行操作记录端点").isFalse();
+        assertThat(op.path("summary").asText(""))
+                .contains("保持运行").contains("操作记录").contains("新在前").contains("透传 aiplatform");
+        assertThat(op.path("description").asText(""))
+                .contains("1=打开").contains("2=关闭")
+                .contains("actionName").contains("note")
+                .contains("operatorId").contains("operatorName").contains("actedAt")
+                .contains("page 1 基").contains("size 缺省 20")
+                .contains("PRJ_001").contains("4001")
+                .contains("只读");
+        assertThat(pathParameter(op, "id").path("type").asText()).isEqualTo("string");
+        Map<String, JsonNode> opParams = MapUtil.newHashMap();
+        op.path("parameters").forEach(p -> opParams.put(p.path("name").asText(), p));
+        assertThat(opParams).containsKeys("id", "page", "size");
+        assertThat(opParams.get("page").path("in").asText()).isEqualTo("query");
+        assertThat(opParams.get("size").path("in").asText()).isEqualTo("query");
+
+        // 行 schema：声明序与类型对齐平台 BackofficeKeepRunningActionResponse
+        assertPropertyOrder("AiplatformKeepRunningActionResponse",
+                "id", "action", "actionName", "note", "operatorId", "operatorName", "actedAt");
+        assertPropertyType("AiplatformKeepRunningActionResponse", "id", "string", "");
+        assertPropertyType("AiplatformKeepRunningActionResponse", "action", "integer", "int32");
+        assertPropertyType("AiplatformKeepRunningActionResponse", "actionName", "string", "");
+        assertPropertyType("AiplatformKeepRunningActionResponse", "note", "string", "");
+        assertPropertyType("AiplatformKeepRunningActionResponse", "operatorId", "string", "");
+        assertPropertyType("AiplatformKeepRunningActionResponse", "operatorName", "string", "");
+        assertPropertyType("AiplatformKeepRunningActionResponse", "actedAt", "string", "date-time");
+        assertThat(property("AiplatformKeepRunningActionResponse", "action")
+                .path("description").asText("")).contains("1=打开").contains("2=关闭");
+
+        // 沙箱清单查询参数新增 projectId（query、可缺省、string，精确筛选）
+        JsonNode workspaceList = paths.path("/api/admin/aiplatform/workspaces").path("get");
+        Map<String, JsonNode> workspaceParams = MapUtil.newHashMap();
+        workspaceList.path("parameters").forEach(p -> workspaceParams.put(p.path("name").asText(), p));
+        assertThat(workspaceParams).containsKey("projectId");
+        assertThat(workspaceParams.get("projectId").path("in").asText()).isEqualTo("query");
+        assertThat(workspaceParams.get("projectId").path("required").asBoolean(false)).isFalse();
+        assertThat(workspaceParams.get("projectId").path("schema").path("type").asText()).isEqualTo("string");
+        assertThat(workspaceList.path("description").asText("")).contains("projectId").contains("空清单 200");
     }
 
     /** components.schemas.{schema}.properties.{field}（缺失即契约漂移，直接失败）。 */

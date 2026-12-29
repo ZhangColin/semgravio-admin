@@ -62,6 +62,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractRec
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractSignWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractSummaryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKeepRunningActionWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKeepRunningToggleWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentNodesWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentPlanDetailWireResponse;
@@ -229,6 +230,10 @@ public class AiplatformClient {
             new TypeReference<>() {};
 
     private static final TypeReference<ApiResponse<AiplatformProjectDetailWireResponse>> PROJECT_DETAIL_TYPEREF =
+            new TypeReference<>() {};
+
+    // 项目「保持运行」开关操作记录（#748，issue #164）：分页信封
+    private static final TypeReference<ApiResponse<PageResponse<AiplatformKeepRunningActionWireResponse>>> PROJECT_KEEP_RUNNING_ACTION_PAGE_TYPEREF =
             new TypeReference<>() {};
 
     private static final TypeReference<ApiResponse<List<AiplatformConversationEntryWireResponse>>> CONVERSATION_LIST_TYPEREF =
@@ -1280,14 +1285,17 @@ public class AiplatformClient {
     }
 
     /**
-     * 分页查询项目清单（透传 aiplatform，四维检索——项目域口径）。
+     * 分页查询项目清单（透传 aiplatform，多维检索——项目域口径；#164 删 externalId，增
+     * keyword/ownerAccountId/containerStatus）。
      *
-     * <p>对接 aiplatform {@code GET /api/backoffice/projects}（#159 已冻结）：返回
+     * <p>对接 aiplatform {@code GET /api/backoffice/projects}（#159 已冻结；#748 契约更新）：返回
      * {@code ApiResponse<PageResponse<BackofficeProjectSummaryResponse>>}。与订单清单的差异：
      * {@code status} 为<strong>三档单选</strong>（1=进行中 3=已归档；缺省＝全部、归档项目缺省含），
-     * 单值直传无逗号拼接；精确维度是 {@code projectId}。externalId 换算不到/非数值 projectId 时
-     * provider 如实返回空清单 200（无命非错误）；过滤参数绑定失败 400 PRJ_014（数字业务码 4014）
-     * 原样透传。归档项目照读、已删项目不可见（provider 真删无墓碑——语义透传，本客户端不二次过滤）。</p>
+     * 单值直传无逗号拼接；精确维度是 {@code projectId}。ownerAccountId 查无/非数值、projectId
+     * 非数值时 provider 如实返回空清单 200（无命非错误）；keyword 匹配项目名或所属用户显示名
+     * （不匹配登录标识）；containerStatus 六档（1=未生成 2=启动中 3=已封存 4=休眠 5=运行中 6=异常），
+     * 非法码/过滤参数绑定失败 400 PRJ_014（数字业务码 4014）原样透传。归档项目照读、已删项目
+     * 不可见（provider 真删无墓碑——语义透传，本客户端不二次过滤）。</p>
      *
      * <p>page 1-based 直传零换算（同订单），provider clamp（page≥1、size∈[1,100]）行为透传。</p>
      *
@@ -1305,9 +1313,11 @@ public class AiplatformClient {
         appendParam(url, "status", filter.status());
         appendParam(url, "createdFrom", filter.createdFrom());
         appendParam(url, "createdTo", filter.createdTo());
-        appendParam(url, "externalId", filter.externalId());
+        appendParam(url, "ownerAccountId", filter.ownerAccountId());
         appendParam(url, "projectId", filter.projectId());
         appendParam(url, "keepRunning", filter.keepRunning());
+        appendParam(url, "keyword", filter.keyword());
+        appendParam(url, "containerStatus", filter.containerStatus());
         log.debug("AiplatformClient.listProjects: {}", url);
         try {
             ApiResponse<PageResponse<AiplatformProjectSummaryWireResponse>> resp =
@@ -1365,6 +1375,33 @@ public class AiplatformClient {
         try {
             ApiResponse<AiplatformProjectDetailWireResponse> resp =
                     openApiClient.put(url, command, PROJECT_DETAIL_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 读项目「保持运行」开关操作记录（透传 aiplatform，issue #164 镜像平台 #748）——分页新在前
+     * （actedAt 倒序，provider 定死）；操作者两肢＋动作码与名＋备注＋动作时间。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/projects/{id}/keep-running-actions}：返回
+     * {@code ApiResponse<PageResponse<BackofficeKeepRunningActionResponse>>}。项目不存在或畸形 id
+     * 404 PRJ_001（4001）原样透传；page 1-based 直传零换算，provider clamp 行为透传。</p>
+     *
+     * @param id   项目标识（TSID 十进制字符串；admin 不预检）
+     * @param page 页码，<strong>1-based</strong>（北向原样直传）
+     * @param size 每页大小
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_001 等，不做映射）
+     */
+    public PageResponse<AiplatformKeepRunningActionWireResponse> listProjectKeepRunningActions(
+            String id, int page, int size) {
+        String url = baseUrl + "/api/backoffice/projects/" + encode(id)
+                + "/keep-running-actions?page=" + page + "&size=" + size;
+        log.debug("AiplatformClient.listProjectKeepRunningActions: {}", url);
+        try {
+            ApiResponse<PageResponse<AiplatformKeepRunningActionWireResponse>> resp =
+                    openApiClient.get(url, PROJECT_KEEP_RUNNING_ACTION_PAGE_TYPEREF);
             return resp.data();
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);
@@ -1579,6 +1616,7 @@ public class AiplatformClient {
                 .append("&size=").append(size);
         appendParam(url, "desired", filter.desired());
         appendParam(url, "actual", filter.actual());
+        appendParam(url, "projectId", filter.projectId());
         log.debug("AiplatformClient.listWorkspaces: {}", url);
         try {
             ApiResponse<PageResponse<AiplatformWorkspaceSummaryWireResponse>> resp =

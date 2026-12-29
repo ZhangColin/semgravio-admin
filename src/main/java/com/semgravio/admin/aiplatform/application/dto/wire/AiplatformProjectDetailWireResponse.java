@@ -6,9 +6,10 @@ import java.util.Map;
 
 /**
  * aiplatform 项目详情的 wire 镜像——与 aiplatform {@code BackofficeProjectDetailResponse}
- * （#159 项目域 + #164 成本指针 + #740/#741 保持运行四件）字段同构：清单字段全量＋归属账号
- * 显示名＋订单引用＋成本指针＋保持运行四件。唯一超前肢：{@code needsUserSupplement}（#119）
- * 按 aiplatform #390 契约先行——provider 发版前 wire 缺席＝null（未知），发版后同构恢复。
+ * （#159 项目域 + #164 成本指针 + #740/#741 保持运行四件 + #748 归属人四字段与预览/容器状态三件）
+ * 字段同构：清单字段全量＋归属人四字段＋workspaceId＋订单引用＋成本指针＋保持运行四件＋
+ * previewUrl/containerStatus/containerStatusName。{@code needsUserSupplement} 按 aiplatform #390
+ * 契约先行——provider 发版前 wire 缺席＝null（未知），发版后同构恢复。
  *
  * <p>订单引用（照用户面先例，与订单域互链）：{@code activeOrder}＝未终结订单摘要（有值即冻结
  * 迭代）；{@code latestOrder}＝最近一张任意状态订单（支付归档后承接「完整记录」取单面）；从未
@@ -17,6 +18,11 @@ import java.util.Map;
  * <p>成本指针：{@code costSummary}＝总成本按币种分桶直读不折算（键 = ISO 4217 币种码、
  * 值 BigDecimal）＋{@code unpriced} 有无标记（true＝成本不完整）；无用量项目＝空 cost +
  * false（明确空态）。明细下钻走成本域端点。</p>
+ *
+ * <p>归属人四字段（#748 平台最终契约）：{@code ownerAccountId}（稳定账号标识；访客项目为 null）、
+ * {@code ownerKind}（1=账号 2=访客）+ {@code ownerKindName}、{@code ownerDisplayName}（访客或
+ * 缺档为 null）。{@code ownerExternalId} 已删。{@code previewUrl}/{@code containerStatus}/
+ * {@code containerStatusName} 与清单同口径。</p>
  *
  * @since 0.1.0
  */
@@ -28,10 +34,16 @@ public record AiplatformProjectDetailWireResponse(
         /** 项目名 */
         String name,
 
-        /** 归属账号对外正身（OIDC sub——账号档案读口的寻址键；无主/跨 BC 软引用缺档为 null） */
-        String ownerExternalId,
+        /** 归属账号 id（稳定账号标识；访客项目为 null） */
+        String ownerAccountId,
 
-        /** 归属账号显示名（跨 BC 软引用取名；无主/缺档为 null） */
+        /** 归属类型码（1=账号 2=访客） */
+        Integer ownerKind,
+
+        /** 归属类型名（账号／访客） */
+        String ownerKindName,
+
+        /** 归属账号显示名（访客项目或账号缺档为 null） */
         String ownerDisplayName,
 
         /** dev 工作区标识（排障时工作区互查的锚点） */
@@ -91,7 +103,17 @@ public record AiplatformProjectDetailWireResponse(
 
         /** 保持运行唤醒是否在途（#741，「正在启动」标记）：true=打开开关受理了唤醒或工作区正在置备中，
          * 尚未落定；false=无唤醒在途 */
-        Boolean keepRunningStarting
+        Boolean keepRunningStarting,
+
+        /** 项目预览链接（#747）：按工作区 id 与预览配置纯计算拼出的绝对地址，不探测容器、不触发唤醒；
+         * 项目未生成过系统为 null */
+        String previewUrl,
+
+        /** 容器状态码（#747 六档：1=未生成 2=启动中 3=已封存 4=休眠 5=运行中 6=异常） */
+        Integer containerStatus,
+
+        /** 容器状态名（#747） */
+        String containerStatusName
 ) {
 
     /**

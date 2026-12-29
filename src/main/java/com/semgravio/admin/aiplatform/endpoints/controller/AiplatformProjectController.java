@@ -7,6 +7,7 @@ import com.semgravio.admin.aiplatform.application.AiplatformProjectAppService;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformKeepRunningToggleCommand;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformProjectQuery;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformConversationEntryResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformKeepRunningActionResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformPrdResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProjectDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProjectFileContentResponse;
@@ -75,33 +76,41 @@ public class AiplatformProjectController {
             name = "AI 平台 / 项目查看",
             scope = AdminScopes.ADMIN
     )
-    @Operation(summary = "项目清单（五维检索，分页 1-based）——透传 aiplatform",
-            description = "监管工作清单：新项目在前（TSID 倒序，provider 定死）。五维可组合、均可缺省"
+    @Operation(summary = "项目清单（七维检索，分页 1-based）——透传 aiplatform",
+            description = "监管工作清单：新项目在前（TSID 倒序，provider 定死）。七维可组合、均可缺省"
                     + "（缺省＝全量）：① status 状态三档<strong>单选</strong>，Integer code（1=进行中 "
                     + "3=已归档；缺省＝全部，归档项目缺省含——照用户面状态过滤先例，与订单清单状态"
                     + "多选有意不同）；② createdFrom/createdTo 创建时间区间（ISO-8601，含两端，如 "
-                    + "2026-09-01T00:00:00）；③ externalId 归属账号（provider 换算，换算不到＝空清单"
-                    + " 200）；④ projectId 项目 id 精确（TSID 十进制，用户报障贴链接场景；查无/非数值"
+                    + "2026-09-01T00:00:00）；③ ownerAccountId 归属账号 id 精确（查无/非数值＝空清单 "
+                    + "200）；④ projectId 项目 id 精确（TSID 十进制，用户报障贴链接场景；查无/非数值"
                     + "→空清单 200）；⑤ keepRunning 保持运行开关（#740：true=只看开着 / false=只看关闭，"
-                    + "缺省不筛、null 肢不出站）。行带 ownerDisplayName（归属账号缺档/无主为 null）与 "
-                    + "keepRunning（开关状态）。不做项目名模糊。page 1 基（缺省 1）、size 缺省 20（provider "
-                    + "上界 100），clamp 由 provider 执行、回显 provider 回报值。已删项目不可见（provider "
-                    + "真删无墓碑，BFF 不二次过滤）。绑定裁决两段：非整数 code/非法时间在本服务绑定层 400"
-                    + "（框架信封）；数值但未知的 code（如 2——码位注销、或 99）由 provider 裁决 400 "
-                    + "PRJ_014（数字业务码 4014）透传。")
+                    + "缺省不筛、null 肢不出站）；⑥ keyword 关键字（项目名或所属用户显示名包含匹配，"
+                    + "不匹配登录标识）；⑦ containerStatus 容器状态六档（1=未生成 2=启动中 3=已封存 "
+                    + "4=休眠 5=运行中 6=异常；非法码 400 原样透传）。externalId 参数已随平台最终契约"
+                    + "删除。行带归属人四字段（ownerAccountId＋ownerKind 1=账号 2=访客＋ownerKindName＋"
+                    + "ownerDisplayName，访客 ownerAccountId/ownerDisplayName 为 null、ownerKind=2）、"
+                    + "keepRunning（开关状态）、previewUrl（纯计算不探测不唤醒，未生成 null）与 "
+                    + "containerStatus/containerStatusName（六档）。page 1 基（缺省 1）、size 缺省 20"
+                    + "（provider 上界 100），clamp 由 provider 执行、回显 provider 回报值。已删项目不可见"
+                    + "（provider 真删无墓碑，BFF 不二次过滤）。绑定裁决两段：非整数 code/非法时间在本"
+                    + "服务绑定层 400（框架信封）；数值但未知的 code（如 2——码位注销、或 99、containerStatus"
+                    + " 非法码）由 provider 裁决 400 PRJ_014（数字业务码 4014）透传。")
     public ApiResponse<PageResponse<AiplatformProjectSummaryResponse>> projects(
             @RequestParam(required = false) Integer status,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime createdFrom,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime createdTo,
-            @RequestParam(required = false) String externalId,
+            @RequestParam(required = false) String ownerAccountId,
             @RequestParam(required = false) String projectId,
             @RequestParam(required = false) Boolean keepRunning,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer containerStatus,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.ok(projectAppService.list(
-                new AiplatformProjectQuery(status, createdFrom, createdTo, externalId, projectId, keepRunning),
+                new AiplatformProjectQuery(status, createdFrom, createdTo, ownerAccountId, projectId,
+                        keepRunning, keyword, containerStatus),
                 page, size));
     }
 
@@ -113,7 +122,10 @@ public class AiplatformProjectController {
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "项目详情（带订单引用＋成本指针）——透传 aiplatform",
-            description = "项目全貌一屏：清单字段全量＋归属账号显示名＋workspaceId（工作区互查锚点）＋"
+            description = "项目全貌一屏：清单字段全量（含归属人四字段 ownerAccountId＋ownerKind 1=账号 "
+                    + "2=访客＋ownerKindName＋ownerDisplayName、previewUrl 纯计算不探测不唤醒未生成 null、"
+                    + "containerStatus/containerStatusName 六档 1=未生成 2=启动中 3=已封存 4=休眠 "
+                    + "5=运行中 6=异常）＋workspaceId（工作区互查锚点）＋"
                     + "订单引用（activeOrder＝未终结订单摘要，1=待报价 2=已报价，有值即冻结迭代；"
                     + "latestOrder＝最近一张任意状态订单，支付归档后承接完整记录取单面；从未下单两者"
                     + "皆空）＋成本指针（costSummary：总成本按币种分桶直读不折算（键=ISO 4217 币种码、"
@@ -125,6 +137,28 @@ public class AiplatformProjectController {
                     + "项目不存在（含已删）404 PRJ_001（数字业务码 4001）。")
     public ApiResponse<AiplatformProjectDetailResponse> detail(@PathVariable String id) {
         return ApiResponse.ok(projectAppService.getDetail(id));
+    }
+
+    @GetMapping("/{id}/keep-running-actions")
+    @RequireAuth
+    @RequirePermission(
+            value = "admin:aiplatform:project:read",
+            name = "AI 平台 / 项目查看",
+            scope = AdminScopes.ADMIN
+    )
+    @Operation(summary = "项目「保持运行」开关操作记录（分页，新在前）——透传 aiplatform",
+            description = "项目治理留痕：每次打开/关闭「保持运行」开关（含重复同态调用）落一条动作记录，"
+                    + "新在前（actedAt 倒序，服务端定死）。行字段：id（动作记录 id）、action（Integer "
+                    + "code：1=打开 2=关闭）+ actionName 中文名、note（本次调用所附备注，可选、空白"
+                    + "归一 null）、operatorId/operatorName（操作者两肢，admin 侧 TSID 十进制字符串）、"
+                    + "actedAt（动作时间）。page 1 基（缺省 1）、size 缺省 20（上界 100），clamp 由 "
+                    + "provider 执行、回显 provider 回报值。项目不存在或畸形 id 404 PRJ_001（数字业务码 "
+                    + "4001）原样透传。只读不写表。")
+    public ApiResponse<PageResponse<AiplatformKeepRunningActionResponse>> keepRunningActions(
+            @PathVariable String id,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(projectAppService.listKeepRunningActions(id, page, size));
     }
 
     @PutMapping("/{id}/keep-running")
