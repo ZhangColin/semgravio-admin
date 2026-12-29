@@ -40,9 +40,9 @@ import org.springframework.web.bind.annotation.RestController;
  * BFF 零推导零校验零状态机复算。错误经 {@code AiplatformUpstreamErrorAdvice} 原样透传
  * （如 404 ORD_020→5020、409 ORD_024→5024、400 ORD_022→5022）。</p>
  *
- * <p>权限码（spec #102 A 批）：读 {@code contract:read} 一码（清单/详情两端点）＋写
- * {@code contract:create/advance/fail/withdraw/void/sign/record} 七码——读写分权、每写
- * 操作一码惯例（最小授权：角色可按动作粒度授受）。操作者身份由框架 {@code OpenApiClient}
+ * <p>权限码：读 {@code contract:read} 一码（清单/详情两端点）＋写 {@code contract:write}
+ * （创建重建/推进/失败/签署/重录）＋敏感动作独立码 {@code contract:withdraw}／{@code contract:void}
+ * ——读写分权（最小授权：撤回/作废独立授受）。操作者身份由框架 {@code OpenApiClient}
  * 自动透传 {@code X-User-Id/X-User-Name} 出站头（provider 合同动作以操作者为审计正身、
  * 缺头 ORD_035 拒——北向无操作者字段，前端无法伪造留痕）。</p>
  *
@@ -123,8 +123,8 @@ public class AiplatformContractController {
     @PostMapping("/orders/{orderId}")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:contract:create",
-            name = "AI 平台 / 合同创建重建",
+            value = "admin:aiplatform:contract:write",
+            name = "AI 平台 / 合同维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "创建/重建合同（确认范围冻结集取现值）——透传 aiplatform",
@@ -148,8 +148,8 @@ public class AiplatformContractController {
     @PostMapping("/{id}/advance")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:contract:advance",
-            name = "AI 平台 / 合同推进",
+            value = "admin:aiplatform:contract:write",
+            name = "AI 平台 / 合同维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "推进合同（线性单步，依据必填留痕）——透传 aiplatform",
@@ -172,8 +172,8 @@ public class AiplatformContractController {
     @PostMapping("/{id}/fail")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:contract:fail",
-            name = "AI 平台 / 合同失败或过期",
+            value = "admin:aiplatform:contract:write",
+            name = "AI 平台 / 合同维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "合同旁落「签署失败或过期」终态（依据必填留痕）——透传 aiplatform",
@@ -232,8 +232,8 @@ public class AiplatformContractController {
     @PostMapping("/{id}/sign")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:contract:sign",
-            name = "AI 平台 / 合同签署标记",
+            value = "admin:aiplatform:contract:write",
+            name = "AI 平台 / 合同维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "合同签署标记（落一方签署位，依据必填留痕）——透传 aiplatform",
@@ -255,8 +255,8 @@ public class AiplatformContractController {
     @PostMapping("/{id}/record")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:contract:record",
-            name = "AI 平台 / 合同草稿重录",
+            value = "admin:aiplatform:contract:write",
+            name = "AI 平台 / 合同维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "合同草稿重录（同号重新冻结＋版本递增，依据必填留痕）——透传 aiplatform",

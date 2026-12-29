@@ -38,7 +38,7 @@ import org.springframework.web.bind.annotation.RestController;
  * PRJ_095→4095、404 PRJ_097→4097、400 PRJ_034/071/096/098→4034/4071/4096/4098、409 PRJ_099→4099）。</p>
  *
  * <p>权限码：读 {@code capability-config:read} 一码挂三读端点（清单／候选队列／留痕）；写
- * {@code capability-config:create/update/delete} 三码——读写分权、每写操作一码惯例。写口
+ * {@code capability-config:write} 一码挂三写口——读写分权。写口
  * 操作者身份由框架 {@code OpenApiClient} 自动透传 {@code X-User-Id/X-User-Name} 出站头（写操作
  * 必留痕，缺头由 provider 域面守卫 PRJ_034 拦，admin 不拦）。菜单叶 350「能力配置」V32 种入。</p>
  *
@@ -96,8 +96,8 @@ public class AiplatformCapabilityConfigController {
     @PostMapping("/{capabilityKey}/candidates")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:capability-config:create",
-            name = "AI 平台 / 能力配置创建",
+            value = "admin:aiplatform:capability-config:write",
+            name = "AI 平台 / 能力配置维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "候选增（追加/插位；编排留痕）——透传 aiplatform",
@@ -118,7 +118,7 @@ public class AiplatformCapabilityConfigController {
     @PutMapping("/{capabilityKey}/candidates/{priority}")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:capability-config:update",
+            value = "admin:aiplatform:capability-config:write",
             name = "AI 平台 / 能力配置维护",
             scope = AdminScopes.ADMIN
     )
@@ -141,8 +141,8 @@ public class AiplatformCapabilityConfigController {
     @DeleteMapping("/{capabilityKey}/candidates/{priority}")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:capability-config:delete",
-            name = "AI 平台 / 能力配置删除",
+            value = "admin:aiplatform:capability-config:write",
+            name = "AI 平台 / 能力配置维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "候选删（顺移补位；编排留痕）——透传 aiplatform",

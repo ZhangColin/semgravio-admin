@@ -35,10 +35,8 @@ import org.springframework.web.bind.annotation.RestController;
  * 原样透传（KNW 域码 2×1000＋序号：KNW_006→2006、KNW_008→2008、KNW_009→2009、
  * KNW_010→2010、KNW_011→2011）。</p>
  *
- * <p>权限码四枚（照 skill-draft 三码先例——连字符子域、每写操作一码）：读
- * {@code sediment-draft:read} 一码挂队列/详情两读端点（读写不串）；写码
- * {@code sediment-draft:activate|reject|relabel} 各自独立成码逐端点挂载（最小授权——
- * 激活权/拒绝权/分诊权独立授受，如只给分诊员配改标签而不给终态两键）。写口操作者经
+ * <p>权限码两枚：读 {@code sediment-draft:read} 一码挂队列/详情两读端点；写码
+ * {@code sediment-draft:write} 一码挂激活/拒绝/改标签三键——读写分权。写口操作者经
  * 框架 {@code OpenApiClient} 自动透传 {@code X-User-Id/X-User-Name} 出站头，provider
  * 落痕——标注动作必留痕，缺头由 provider 域面守卫 400 KNW_006（数字业务码 2006）拦截，
  * admin 不拦。三键一律要求草稿<strong>在途</strong>（已审结重按一律 409 KNW_009）——
@@ -122,8 +120,8 @@ public class AiplatformSedimentDraftController {
     @PostMapping("/{id}/activate")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:sediment-draft:activate",
-            name = "AI 平台 / 数据标注激活",
+            value = "admin:aiplatform:sediment-draft:write",
+            name = "AI 平台 / 数据标注维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "激活草稿（人审采纳，原样升格不改稿）——透传 aiplatform",
@@ -146,8 +144,8 @@ public class AiplatformSedimentDraftController {
     @PostMapping("/{id}/reject")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:sediment-draft:reject",
-            name = "AI 平台 / 数据标注拒绝",
+            value = "admin:aiplatform:sediment-draft:write",
+            name = "AI 平台 / 数据标注维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "拒绝草稿（终态留档，理由必填）——透传 aiplatform",
@@ -169,8 +167,8 @@ public class AiplatformSedimentDraftController {
     @PostMapping("/{id}/relabel")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:sediment-draft:relabel",
-            name = "AI 平台 / 数据标注改标签",
+            value = "admin:aiplatform:sediment-draft:write",
+            name = "AI 平台 / 数据标注维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "改标签（在途内调整类别，不占名额）——透传 aiplatform",

@@ -34,12 +34,11 @@ import org.springframework.web.bind.annotation.RestController;
  * PRJ_037（数字业务码 4037）经 {@code AiplatformUpstreamErrorAdvice} 原样还原。清单按
  * 职能槽位分组有界 List 直出（不造分页）：#721 起 main（主智能体）与 executor（生成内核，
  * run 执行体）两行均有实行集，executor 行同名增强两件（web_search／fetch_url）与 main
- * 行各自独立开关、缺省开。旧路径 {@code PUT /agent-tools/{toolName}} 保留等价 main 行，
- * 与带槽位路径并存镜像。</p>
+ * 行各自独立开关、缺省开。旧路径 {@code PUT /agent-tools/{toolName}} 已随平台删除
+ * （issue #161），仅保留带槽位写口。</p>
  *
- * <p>权限码（spec #79，技能线 per-verb 11 码之末两码）：读 {@code agent-tool:read}
- * 挂清单读面；写 {@code agent-tool:toggle} 独立成码（两条写路径共用——开关虽窄幅但动
- * 装配面——与 agent-config:update 分权，可单独授予窄角色；零新码）。写口操作者经框架
+ * <p>权限码：读 {@code agent-config:read} 挂清单读面；写 {@code agent-config:write}
+ * 挂按槽位开关写面（工具面并入智能体配置域读写两档，与智能体配置共用域码）。写口操作者经框架
  * {@code OpenApiClient} 自动透传 {@code X-User-Id/X-User-Name} 出站头（identity 同款），
  * provider 落痕（开关写必留痕——与智能体配置共表共留痕机制）——缺头由 provider 域面
  * 守卫 400 PRJ_034（数字业务码 4034）拦截，admin 不拦。开关经框架
@@ -64,8 +63,8 @@ public class AiplatformAgentToolController {
     @GetMapping
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:agent-tool:read",
-            name = "AI 平台 / 工具面查看",
+            value = "admin:aiplatform:agent-config:read",
+            name = "AI 平台 / 智能体配置查看",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "工具面清单（按职能槽位列当前挂载工具）——透传 aiplatform",
@@ -81,38 +80,11 @@ public class AiplatformAgentToolController {
         return ApiResponse.ok(agentToolAppService.listToolSlots());
     }
 
-    @PutMapping("/{toolName}")
-    @RequireAuth
-    @RequirePermission(
-            value = "admin:aiplatform:agent-tool:toggle",
-            name = "AI 平台 / 工具面开关",
-            scope = AdminScopes.ADMIN
-    )
-    @Operation(summary = "增强工具开关（窄幅：关即退出装配面、开即回归；主智能体行缺省腿）——透传 aiplatform",
-            description = "按工具注册名窄幅开关（等价 main 主智能体行），仅增强工具（web_search=联网搜索 / "
-                    + "fetch_url=网页抓取）接受：enabled=false 该工具退出主智能体槽位装配面"
-                    + "（模型不可见），true 回归——动态生效：下一轮命令构建即新装配（工厂缓存键"
-                    + "含工具面规格，进行中 run 不定格）。变更走配置留痕（与智能体配置同机制："
-                    + "值面有动才落痕、幂等回执零写入、回滚＝旧值写回）。骨架工具（问答 "
-                    + "ask_user、需求文档落盘 savePrd、列工作区文件 list_workspace_files、读工作区"
-                    + "文件 read_workspace_file、查项目事实 query_project_facts、读文档 "
-                    + "read_document——编排链路件与项目事实只读件）与 harness 内建编码工具结构性"
-                    + "锁死——接口层明确拒绝（403 PRJ_036＝数字业务码 4036，编排权不下放配置）；"
-                    + "未知工具名 404 PRJ_035＝数字业务码 4035（清单读面即全集）。生成内核行的同名"
-                    + "工具走带槽位路径（slot=executor）。enabled 必填（无缺省翻转语义，缺即 400 "
-                    + "PRJ_037＝数字业务码 4037——Boolean 装箱缺省 null 透传，provider 裁决）。"
-                    + "X-User-Id/X-User-Name 透传头必留痕（缺头 400 PRJ_034＝数字业务码 4034）。"
-                    + "回执＝开关后工具行（与清单嵌套行同形）。HTTP <strong>PUT</strong> 动词。")
-    public ApiResponse<AiplatformAgentToolResponse> toggle(
-            @PathVariable String toolName, @RequestBody(required = false) AiplatformAgentToolToggleCommand command) {
-        return ApiResponse.ok(agentToolAppService.toggleTool(toolName, command));
-    }
-
     @PutMapping("/{slot}/{toolName}")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:agent-tool:toggle",
-            name = "AI 平台 / 工具面开关",
+            value = "admin:aiplatform:agent-config:write",
+            name = "AI 平台 / 智能体配置维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "增强工具开关·按槽位（主智能体 main／生成内核 executor 各自独立）——透传 aiplatform",

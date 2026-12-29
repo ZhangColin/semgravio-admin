@@ -52,22 +52,6 @@ public class AiplatformAgentToolAppService {
     }
 
     /**
-     * 增强工具开关（透传 aiplatform，旧路径等价 main 主智能体行）——按工具注册名窄幅开关，
-     * 仅增强工具（web_search=联网搜索 / fetch_url=网页抓取）接受：enabled=false 该工具退出
-     * 主智能体槽位装配面（模型不可见），true 回归——动态生效：下一轮命令构建即新装配
-     * （工厂缓存键含工具面规格，进行中 run 不定格）。变更走配置留痕（与智能体配置同机制：
-     * 值面有动才落痕、幂等回执零写入、回滚＝旧值写回）。{@code toolName} 字符串路径参数原样
-     * 出站——admin 不预校验，未知名 404 PRJ_035（4035）、骨架/harness 内建 403 PRJ_036
-     * （4036）、缺目标态 400 PRJ_037（4037）均 provider 裁决。回执＝开关后工具行（与
-     * 清单嵌套行同形）。
-     */
-    public AiplatformAgentToolResponse toggleTool(String toolName, AiplatformAgentToolToggleCommand command) {
-        // 命令体可选绑定（provider 形态）：缺 body＝null 透传（provider 判 400 PRJ_037），admin 不前置拦截
-        return toTool(aiplatformClient.toggleAgentTool(toolName,
-                new AiplatformAgentToolToggleWireRequest(command == null ? null : command.enabled())));
-    }
-
-    /**
      * 增强工具开关·按槽位（透传 aiplatform，#721 生成内核行＋槽位写口）——按槽位＋工具
      * 注册名窄幅开关：main（主智能体）与 executor（生成内核）两行同名增强工具各自独立寻址。
      * 语义与旧路径一致（关即退出该槽位装配面、开即回归、配置留痕同机制、幂等回执零写入）。

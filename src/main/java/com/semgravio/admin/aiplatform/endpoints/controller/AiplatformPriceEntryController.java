@@ -32,9 +32,8 @@ import org.springframework.web.bind.annotation.RestController;
  * 与响应 band/bandName 两列，本面逐字镜像响应两列；开行仍归种子脚本签名通道，北向不加端点）。错误经 {@code AiplatformUpstreamErrorAdvice} 原样透传（如 400 METER_009→3009、
  * 404 METER_006→3006、409 METER_007→3007、409 METER_008→3008）。</p>
  *
- * <p>权限码（spec #62）：读 {@code price-entry:read} 一码；写操作各自独立成码
- * （{@code price-entry:reprice|deactivate}）——最小授权（如只给调价审核员配 reprice 而不给停用）。
- * 操作者身份由框架 OpenApiClient 自动透传 {@code X-User-Id/X-User-Name} 出站头（identity 同款），
+ * <p>权限码：读 {@code price-entry:read} 一码；写操作共用 {@code price-entry:write} 一码
+ * （改价/停用＋时段规则开行/改窗/停用）——读写分权。操作者身份由框架 OpenApiClient 自动透传 {@code X-User-Id/X-User-Name} 出站头（identity 同款），
  * provider 落痕改价新行/停用被关行——北向命令体不含操作者字段，前端无法伪造留痕。</p>
  *
  * @since 0.1.0
@@ -89,8 +88,8 @@ public class AiplatformPriceEntryController {
     @PostMapping("/{id}/reprice")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:price-entry:reprice",
-            name = "AI 平台 / 单价表改价",
+            value = "admin:aiplatform:price-entry:write",
+            name = "AI 平台 / 单价表维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "原子改价（单调用关当前行＋开新行，可预发布）——透传 aiplatform",
@@ -119,8 +118,8 @@ public class AiplatformPriceEntryController {
     @PostMapping("/{id}/deactivate")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:price-entry:deactivate",
-            name = "AI 平台 / 单价表停用",
+            value = "admin:aiplatform:price-entry:write",
+            name = "AI 平台 / 单价表维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "停用（即时生效，关行不接新行）——透传 aiplatform",

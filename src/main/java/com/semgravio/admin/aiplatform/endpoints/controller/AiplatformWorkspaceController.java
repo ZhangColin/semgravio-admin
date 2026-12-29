@@ -29,9 +29,8 @@ import org.springframework.validation.annotation.Validated;
  * （动作后的观测详情）。错误经 {@code AiplatformUpstreamErrorAdvice} 原样透传（如 404 WSP_001→1001、
  * 400 WSP_014→1014、400 WSP_009→1009、409 WSP_015→1015、409 WSP_017→1017）。</p>
  *
- * <p>权限码（spec #62）：读 {@code workspace:read} 一码；四动作各自独立写码
- * （{@code workspace:wake|hibernate|rebuild|seal}）——最小授权（如只给算力回收员配 hibernate
- * 而不给重建）。操作者身份由框架 OpenApiClient 自动透传 {@code X-User-Id/X-User-Name} 出站头
+ * <p>权限码：读 {@code workspace:read} 一码；四动作共用 {@code workspace:write} 一码
+ * （唤醒/休眠/重建/封存），回收另挂 {@code workspace:reclaim} ——读写分权。操作者身份由框架 OpenApiClient 自动透传 {@code X-User-Id/X-User-Name} 出站头
  * （identity 同款），provider 落痕动作行。</p>
  *
  * @since 0.1.0
@@ -108,8 +107,8 @@ public class AiplatformWorkspaceController {
     @PostMapping("/{id}/wake")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:workspace:wake",
-            name = "AI 平台 / 沙箱唤醒",
+            value = "admin:aiplatform:workspace:write",
+            name = "AI 平台 / 沙箱维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "唤醒（等就绪）——透传 aiplatform",
@@ -127,8 +126,8 @@ public class AiplatformWorkspaceController {
     @PostMapping("/{id}/hibernate")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:workspace:hibernate",
-            name = "AI 平台 / 沙箱休眠",
+            value = "admin:aiplatform:workspace:write",
+            name = "AI 平台 / 沙箱维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "强制休眠（立即删容器保卷）——透传 aiplatform",
@@ -145,8 +144,8 @@ public class AiplatformWorkspaceController {
     @PostMapping("/{id}/rebuild")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:workspace:rebuild",
-            name = "AI 平台 / 沙箱重建",
+            value = "admin:aiplatform:workspace:write",
+            name = "AI 平台 / 沙箱维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "强制重建（rm＋幂等重建）——透传 aiplatform",
@@ -163,8 +162,8 @@ public class AiplatformWorkspaceController {
     @PostMapping("/{id}/seal")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:workspace:seal",
-            name = "AI 平台 / 沙箱封存",
+            value = "admin:aiplatform:workspace:write",
+            name = "AI 平台 / 沙箱维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "封存（产物同自动封存）——透传 aiplatform",

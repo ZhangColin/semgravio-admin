@@ -23,7 +23,7 @@ import org.springframework.validation.annotation.Validated;
  * 同形；行序服务端定死＝项目 id 倒序（provider {@code Pagination} 的 sort 组件不镜像——
  * 排序不开放）。错误经 {@code AiplatformUpstreamErrorAdvice} 原样透传。</p>
  *
- * <p>权限码（父 spec #137）：读 {@code flywheel:read} 一码。操作者身份透传不涉及（纯读口）。</p>
+ * <p>权限码：读 {@code knowledge:read} 一码（知识观测 + 飞轮统计共用）。操作者身份透传不涉及（纯读口）。</p>
  *
  * @since 0.1.0
  */
@@ -44,8 +44,8 @@ public class AiplatformFlywheelController {
     @GetMapping
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:flywheel:read",
-            name = "AI 平台 / 飞轮三个数查看",
+            value = "admin:aiplatform:knowledge:read",
+            name = "AI 平台 / 知识观测查看",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "飞轮三个数统计（按项目分页＋分组汇总）——透传 aiplatform",

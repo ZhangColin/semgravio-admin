@@ -31,9 +31,8 @@ import org.springframework.validation.annotation.Validated;
  * （非块）；内容面零写，治理手段＝停用/删除。错误经 {@code AiplatformUpstreamErrorAdvice}
  * 原样透传（如 404 KNW_005→2005、400 KNW_006→2006、400 KNW_007→2007）。</p>
  *
- * <p>权限码（spec #62）：读 {@code material:read} 一码；写操作各自独立成码
- * （{@code material:disable|enable|delete}）——最小授权（如只给内容审核员配停用/启用而不给
- * 不可逆删除）。操作者身份由框架 OpenApiClient 自动透传 {@code X-User-Id/X-User-Name}
+ * <p>权限码：读 {@code material:read} 一码；写操作共用 {@code material:write} 一码
+ * （停用/启用/删除）——读写分权。操作者身份由框架 OpenApiClient 自动透传 {@code X-User-Id/X-User-Name}
  * 出站头（identity 同款），provider 落痕素材级（最近管理动作操作者）——知识治理动作必留痕，
  * 缺头会被 provider 以 400 KNW_006 拦截（与单价表缺头落空有意不同）；北向无操作者字段，
  * 前端无法伪造留痕。删除经框架 {@code OpenApiClient.delete}（cartisan-boot#33）出站。</p>
@@ -104,8 +103,8 @@ public class AiplatformMaterialController {
     @PostMapping("/{id}/disable")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:material:disable",
-            name = "AI 平台 / 知识素材停用",
+            value = "admin:aiplatform:material:write",
+            name = "AI 平台 / 知识素材维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "停用素材（可逆开关）——透传 aiplatform",
@@ -122,8 +121,8 @@ public class AiplatformMaterialController {
     @PostMapping("/{id}/enable")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:material:enable",
-            name = "AI 平台 / 知识素材启用",
+            value = "admin:aiplatform:material:write",
+            name = "AI 平台 / 知识素材维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "启用素材（恢复命中）——透传 aiplatform",
@@ -138,8 +137,8 @@ public class AiplatformMaterialController {
     @DeleteMapping("/{id}")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:material:delete",
-            name = "AI 平台 / 知识素材删除",
+            value = "admin:aiplatform:material:write",
+            name = "AI 平台 / 知识素材维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "删除素材（治理移除，不可逆）——透传 aiplatform",

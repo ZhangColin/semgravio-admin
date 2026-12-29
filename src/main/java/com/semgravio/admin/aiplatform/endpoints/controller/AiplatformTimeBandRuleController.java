@@ -37,9 +37,8 @@ import org.springframework.web.bind.annotation.RestController;
  * 409 METER_008→3008）。窗不跨午夜（v1 不支持——表单侧建议提示后拆两行提交：22:00–02:00＝
  * 22:00–24:00＋00:00–02:00，服务端拦 start≥end 出 METER_013）。</p>
  *
- * <p>权限码（照单价表域先例——读写分权、每写操作一码）：读 {@code time-band-rule:read} 一码；
- * 写操作各自独立成码（{@code time-band-rule:open|rewindow|deactivate}）——最小授权（如只给
- * 调窗审核员配 rewindow 而不给停用）。操作者身份由框架 OpenApiClient 自动透传
+ * <p>权限码：读 {@code price-entry:read} 一码；写操作共用 {@code price-entry:write}
+ * 一码（开行/改窗/停用，时段规则并入单价表域读写两档）。操作者身份由框架 OpenApiClient 自动透传
  * {@code X-User-Id/X-User-Name} 出站头（identity 同款），provider 落痕开新版本/改窗新行/
  * 停用被关行——北向命令体不含操作者字段，前端无法伪造留痕。</p>
  *
@@ -62,8 +61,8 @@ public class AiplatformTimeBandRuleController {
     @GetMapping
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:time-band-rule:read",
-            name = "AI 平台 / 时段规则查看",
+            value = "admin:aiplatform:price-entry:read",
+            name = "AI 平台 / 单价表查看",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "时段规则行清单（含历史版本，分页 1-based）——透传 aiplatform",
@@ -90,8 +89,8 @@ public class AiplatformTimeBandRuleController {
     @PostMapping
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:time-band-rule:open",
-            name = "AI 平台 / 时段规则开行",
+            value = "admin:aiplatform:price-entry:write",
+            name = "AI 平台 / 单价表维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "开行（空通道首开，一单 N 窗口＝一个规则版本）——透传 aiplatform",
@@ -117,8 +116,8 @@ public class AiplatformTimeBandRuleController {
     @PostMapping("/{id}/rewindow")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:time-band-rule:rewindow",
-            name = "AI 平台 / 时段规则改窗",
+            value = "admin:aiplatform:price-entry:write",
+            name = "AI 平台 / 单价表维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "原子改窗（单调用关当前版本全部行＋开新版本，回执 closed/opened 双段）——透传 aiplatform",
@@ -141,8 +140,8 @@ public class AiplatformTimeBandRuleController {
     @PostMapping("/{id}/deactivate")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:time-band-rule:deactivate",
-            name = "AI 平台 / 时段规则停用",
+            value = "admin:aiplatform:price-entry:write",
+            name = "AI 平台 / 单价表维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "停用（即时生效，关版本不接新行）——透传 aiplatform",

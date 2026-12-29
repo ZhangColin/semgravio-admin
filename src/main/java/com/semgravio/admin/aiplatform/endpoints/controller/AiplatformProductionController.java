@@ -37,9 +37,8 @@ import org.springframework.web.bind.annotation.RestController;
  * 创建留痕行操作者＝system/开工判定）、无删除/重建面——admin 四端点只读面＋信息维护
  * ＋推进＋盖帽。</p>
  *
- * <p>权限码（spec #102 A 批，V22 已一次记账零迁移）：读 {@code production:read} 一码
- * ＋写 {@code production:update/advance/supplement} 三码——读写分权、每写操作一码惯例
- * （最小授权：角色可按动作粒度授受）。推进/更新操作者身份由框架 {@code OpenApiClient}
+ * <p>权限码：读 {@code production:read} 一码＋写 {@code production:write} 一码
+ * （信息更新/两态推进/需用户补充置位）——读写分权。推进/更新操作者身份由框架 {@code OpenApiClient}
  * 自动透传 {@code X-User-Id/X-User-Name} 出站头（provider 承接动作以操作者为审计正身、
  * 缺头 PRJ_059 拒——北向无操作者字段，前端无法伪造留痕）。</p>
  *
@@ -85,8 +84,8 @@ public class AiplatformProductionController {
     @PostMapping("/projects/{projectId}/production-handoff/update")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:production:update",
-            name = "AI 平台 / 生产承接信息更新",
+            value = "admin:aiplatform:production:write",
+            name = "AI 平台 / 生产承接维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "信息整组更新（联系人次/下一步/进展/预计开始，null 即清空，依据必填留痕）——透传 aiplatform",
@@ -110,8 +109,8 @@ public class AiplatformProductionController {
     @PostMapping("/projects/{projectId}/production-handoff/advance")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:production:advance",
-            name = "AI 平台 / 生产承接推进",
+            value = "admin:aiplatform:production:write",
+            name = "AI 平台 / 生产承接维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "推进（待安排生产 → 生产中，两态唯一边，依据必填留痕）——透传 aiplatform",
@@ -131,8 +130,8 @@ public class AiplatformProductionController {
     @PostMapping("/projects/{projectId}/production-handoff/needs-user-supplement")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:production:supplement",
-            name = "AI 平台 / 需用户补充置位",
+            value = "admin:aiplatform:production:write",
+            name = "AI 平台 / 生产承接维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "「需用户补充」置位/清零（前台六态盖帽标志）——透传 aiplatform",

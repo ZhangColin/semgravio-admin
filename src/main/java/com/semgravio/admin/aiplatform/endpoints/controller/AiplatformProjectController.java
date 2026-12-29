@@ -50,7 +50,7 @@ import org.springframework.validation.annotation.Validated;
  * <p>归档项目全读面照读（provider 工作区保留）；已删项目不可见（provider 真删无墓碑）——语义
  * 透传，BFF 不二次过滤。对话史/PRD/版本/文件区（文件树/文件内容/文件包）归
  * {@code project:read} 同一权限码（spec #62：深读三组与文件区是项目全貌的组成面，不设独立码）。
- * 「保持运行」开关写口独立写码 {@code project:keep-running}（窄幅动刀面，与读码/回收写码分权）。</p>
+ * 「保持运行」开关写口挂 {@code project:write}（与回收写码 {@code project:reclaim} 分权）。</p>
  *
  * @since 0.1.0
  */
@@ -130,8 +130,8 @@ public class AiplatformProjectController {
     @PutMapping("/{id}/keep-running")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:project:keep-running",
-            name = "AI 平台 / 项目保持运行开关",
+            value = "admin:aiplatform:project:write",
+            name = "AI 平台 / 项目维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "打开/关闭项目「保持运行」开关（写后回更新后的项目详情）——透传 aiplatform",

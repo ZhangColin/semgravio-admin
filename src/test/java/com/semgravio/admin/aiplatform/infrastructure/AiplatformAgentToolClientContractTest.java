@@ -26,9 +26,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * <ul>
  *   <li>三端点均包 {@code ApiResponse<T>} 信封，按信封反序列化取 {@code .data()}：GET
  *       {@code /agent-tools} data 为<strong>裸 List</strong>（main＋executor 两行，有界——
- *       List 直出同形，不造分页）；PUT {@code /agent-tools/{toolName}}（旧路径，等价 main
- *       行）与 PUT {@code /agent-tools/{slot}/{toolName}}（按槽位）回执均为单工具行
- *       （与清单嵌套行同形——provider 回执即该工具行）。</li>
+ *       List 直出同形，不造分页）；PUT {@code /agent-tools/{slot}/{toolName}}（按槽位）
+ *       回执为单工具行（与清单嵌套行同形——provider 回执即该工具行）。旧路径
+ *       {@code /agent-tools/{toolName}} 已随平台删除（issue #161）。</li>
  *   <li>槽位行（3 件）：{@code slot}（与技能槽位同键，main/executor 两座）＋
  *       {@code slotName}＋{@code tools[]}。呈现序 provider 定死＝平台资产
  *       （{@code AgentTool} 枚举声明序）——admin 原样保序。</li>
@@ -105,25 +105,6 @@ class AiplatformAgentToolClientContractTest {
                 }
               ],
               "requestId": "req-at1i2o",
-              "errors": null
-            }
-            """;
-
-    /**
-     * aiplatform PUT /api/backoffice/agent-tools/{toolName} 的真实成功回执形状：开关后工具行
-     * （与清单嵌套行同形）——本例 web_search 关（enabled=false＝退出装配面）。
-     */
-    private static final String TOGGLE_RECEIPT_ENVELOPE = """
-            {
-              "code": 0,
-              "message": "ok",
-              "data": {
-                "name": "web_search",
-                "kind": "ENHANCEMENT",
-                "enabled": false,
-                "description": "自主搜索调研补缺口（增强可关——成本与滥用可控）"
-              },
-              "requestId": "req-at3t4g",
               "errors": null
             }
             """;
@@ -249,62 +230,7 @@ class AiplatformAgentToolClientContractTest {
         assertThat(executor.tools().get(1).description()).contains("生成内核联网搜索");
     }
 
-    // ========== 增强工具开关（旧 PUT /agent-tools/{toolName} 等价 main 行：单字段命令体 + 回执同形清单行）==========
 
-    @Test
-    void given_toggleCommand_when_toggleTool_then_wireUrlAndBodyMirrorProviderContract() throws Exception {
-        String[] wireUrl = new String[1];
-        String[] wireBody = new String[1];
-        var appService = AiplatformWireTestSupport.agentToolAppServiceWithStubTransport(
-                TOGGLE_RECEIPT_ENVELOPE, wireUrl, wireBody);
-
-        appService.toggleTool(TOOL_NAME, new AiplatformAgentToolToggleCommand(false));
-
-        // 出站 wire 形状逐字镜像 provider 契约：旧路径 PUT /api/backoffice/agent-tools/{toolName}
-        // （等价 main 行——toolName 注册名字符串路径参数透传，admin 不预校验），命令体 {enabled}
-        // 单字段——逐字镜像 AgentToolToggleCommand，无增删
-        assertThat(wireUrl[0])
-                .isEqualTo("http://stub-aiplatform/api/backoffice/agent-tools/" + TOOL_NAME);
-        var body = new ObjectMapper().readTree(wireBody[0]);
-        assertThat(body.fieldNames()).toIterable().containsExactly("enabled");
-        assertThat(body.path("enabled").asBoolean()).isFalse();
-    }
-
-    @Test
-    void given_missingEnabled_when_toggleTool_then_nullSerializedPresentNotOmitted() throws Exception {
-        String[] wireBody = new String[1];
-        var appService = AiplatformWireTestSupport.agentToolAppServiceWithStubTransport(
-                TOGGLE_RECEIPT_ENVELOPE, new String[1], wireBody);
-
-        // 缺 body（provider @RequestBody(required=false) 形态——可选绑定不前置拦截）与
-        // 缺 enabled（装箱 Boolean null）两形都 null 透传——null 在场而非缺省（全局
-        // Jackson 含 null），provider 侧判 400 PRJ_037（无缺省翻转语义）
-        appService.toggleTool(TOOL_NAME, new AiplatformAgentToolToggleCommand(null));
-        var explicitNull = new ObjectMapper().readTree(wireBody[0]);
-        assertThat(explicitNull.fieldNames()).toIterable().containsExactly("enabled");
-        assertThat(explicitNull.path("enabled").isNull()).isTrue();
-
-        appService.toggleTool(TOOL_NAME, null);
-        var missingBody = new ObjectMapper().readTree(wireBody[0]);
-        assertThat(missingBody.fieldNames()).toIterable().containsExactly("enabled");
-        assertThat(missingBody.path("enabled").isNull()).isTrue();
-    }
-
-    @Test
-    void given_toggleReceiptEnvelope_when_toggleTool_then_receiptSameShapeAsInventoryRow() {
-        var appService = AiplatformWireTestSupport.agentToolAppServiceWithStubTransport(
-                TOGGLE_RECEIPT_ENVELOPE, new String[1], new String[1]);
-
-        AiplatformAgentToolResponse receipt = appService.toggleTool(
-                TOOL_NAME, new AiplatformAgentToolToggleCommand(false));
-
-        // 回执＝开关后工具行（与清单嵌套行同形）：四件全绑定——关态代表面
-        // （enabled=false＝退出槽位装配面——模型不可见）
-        assertThat(receipt.name()).isEqualTo(TOOL_NAME);
-        assertThat(receipt.kind()).isEqualTo("ENHANCEMENT");
-        assertThat(receipt.enabled()).isFalse();
-        assertThat(receipt.description()).contains("增强可关");
-    }
 
     // ========== 增强工具开关·按槽位（PUT /agent-tools/{slot}/{toolName}：#721 生成内核行）==========
 
@@ -362,80 +288,6 @@ class AiplatformAgentToolClientContractTest {
     }
 
     // ========== 错误族透传（PRJ_035/036/037/034 数字业务码，不映射）==========
-
-    @Test
-    void given_prj035ErrorEnvelope_when_toggleUnknownTool_then_passThroughWithoutMapping() {
-        var appService = AiplatformWireTestSupport.agentToolAppServiceWithErrorTransport(
-                404, PRJ_035_ERROR_ENVELOPE, new String[1]);
-
-        // 未知名由 provider 裁决（admin 不预检 toolName 字符串路径参数——清单读面即全集）：
-        // HTTP 404 + 数字业务码 4035（PRJ_035＝域码 4×1000＋35）+ provider message 原样
-        assertThatThrownBy(() -> appService.toggleTool("no_such_tool",
-                new AiplatformAgentToolToggleCommand(true)))
-                .isInstanceOf(AiplatformUpstreamException.class)
-                .satisfies(e -> {
-                    var upstream = (AiplatformUpstreamException) e;
-                    assertThat(upstream.httpStatus()).isEqualTo(404);
-                    assertThat(upstream.envelopeCode()).isEqualTo(4035);
-                    assertThat(upstream.getMessage())
-                            .isEqualTo("工具不存在（工具面按注册名寻址，清单读面即全集）");
-                });
-    }
-
-    @Test
-    void given_prj036ErrorEnvelope_when_toggleSkeletonTool_then_passThroughWithoutMapping() {
-        var appService = AiplatformWireTestSupport.agentToolAppServiceWithErrorTransport(
-                403, PRJ_036_ERROR_ENVELOPE, new String[1]);
-
-        // 骨架锁死判定归 provider（ADR-0021 编排权不下放配置——admin 不代判 kind）：
-        // HTTP 403 + 数字业务码 4036（PRJ_036＝域码 4×1000＋36）+ provider message 原样
-        assertThatThrownBy(() -> appService.toggleTool("ask_user",
-                new AiplatformAgentToolToggleCommand(false)))
-                .isInstanceOf(AiplatformUpstreamException.class)
-                .satisfies(e -> {
-                    var upstream = (AiplatformUpstreamException) e;
-                    assertThat(upstream.httpStatus()).isEqualTo(403);
-                    assertThat(upstream.envelopeCode()).isEqualTo(4036);
-                    assertThat(upstream.getMessage())
-                            .isEqualTo("该工具不开放开关（骨架/harness 内建结构性锁死——编排权不下放配置）");
-                });
-    }
-
-    @Test
-    void given_prj037ErrorEnvelope_when_toggleWithoutTarget_then_passThroughWithoutMapping() {
-        var appService = AiplatformWireTestSupport.agentToolAppServiceWithErrorTransport(
-                400, PRJ_037_ERROR_ENVELOPE, new String[1]);
-
-        // 缺目标态由 provider 裁决（enabled 必填、无缺省翻转语义——admin 不前置拦截）：
-        // HTTP 400 + 数字业务码 4037（PRJ_037＝域码 4×1000＋37）+ provider message 原样
-        assertThatThrownBy(() -> appService.toggleTool(TOOL_NAME,
-                new AiplatformAgentToolToggleCommand(null)))
-                .isInstanceOf(AiplatformUpstreamException.class)
-                .satisfies(e -> {
-                    var upstream = (AiplatformUpstreamException) e;
-                    assertThat(upstream.httpStatus()).isEqualTo(400);
-                    assertThat(upstream.envelopeCode()).isEqualTo(4037);
-                    assertThat(upstream.getMessage()).isEqualTo("开关目标态必填（enabled=true/false）");
-                });
-    }
-
-    @Test
-    void given_prj034ErrorEnvelope_when_toggle_then_passThroughWithoutMapping() {
-        var appService = AiplatformWireTestSupport.agentToolAppServiceWithErrorTransport(
-                400, PRJ_034_ERROR_ENVELOPE, new String[1]);
-
-        // 操作者缺头由 provider 域面守卫拦截（开关写必留痕，admin 不拦——透传断言即证据）：
-        // HTTP 400 + 数字业务码 4034（PRJ_034＝域码 4×1000＋34）+ provider message 原样
-        assertThatThrownBy(() -> appService.toggleTool(TOOL_NAME,
-                new AiplatformAgentToolToggleCommand(true)))
-                .isInstanceOf(AiplatformUpstreamException.class)
-                .satisfies(e -> {
-                    var upstream = (AiplatformUpstreamException) e;
-                    assertThat(upstream.httpStatus()).isEqualTo(400);
-                    assertThat(upstream.envelopeCode()).isEqualTo(4034);
-                    assertThat(upstream.getMessage()).isEqualTo("操作者不能为空");
-                });
-    }
 
     @Test
     void given_prj035ErrorEnvelope_when_toggleToolInSlot_then_passThroughWithoutMapping() {

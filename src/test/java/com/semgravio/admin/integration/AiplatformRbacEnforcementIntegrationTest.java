@@ -42,7 +42,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.test.annotation.DirtiesContext;
 
 import com.semgravio.admin.aiplatform.application.AiplatformUpstreamException;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAccountProfileWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigUpdateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigWireResponse;
@@ -224,7 +223,7 @@ import cn.dev33.satoken.config.SaTokenConfig;
  * 两码零新码**——读面/留痕读面 read、写面 update，读写分权行为与两座一致；边缘读面
  * 8 件＋留痕配置列独动——refinement 新增点经真实过滤链接通；写口
  * 操作者透传断言＋PRJ_064 未知边缘键〔含已退场的 precheck〕/PRJ_075 配置键停用信封透传））
- * ——真实 Sa-Token 过滤链，断言 {@code admin:aiplatform:account:read} / {@code admin:aiplatform:order:read} /
+ * ——真实 Sa-Token 过滤链，断言 {@code admin:aiplatform:order:read} /
  * {@code admin:aiplatform:project:read} / {@code admin:aiplatform:workspace:read} /
  * {@code admin:aiplatform:cost:read} / {@code admin:aiplatform:price-entry:read} /
  * {@code admin:aiplatform:material:read} / {@code admin:aiplatform:skill:read} /
@@ -302,20 +301,18 @@ import cn.dev33.satoken.config.SaTokenConfig;
 class AiplatformRbacEnforcementIntegrationTest {
 
     private static final String PASSWORD = "Test1234";
-    private static final String READ_PERMISSION = "admin:aiplatform:account:read";
     private static final String ORDER_READ_PERMISSION = "admin:aiplatform:order:read";
     private static final String PROJECT_READ_PERMISSION = "admin:aiplatform:project:read";
     private static final String EXTERNAL_ID = "auth0|65f2c8a1b3d4e5f6a7b8c9d0";
-    private static final String PROFILE_ENDPOINT = "/api/admin/aiplatform/accounts/" + EXTERNAL_ID;
     private static final String ORDER_ID = "3829492001234567";
     private static final String ORDERS_ENDPOINT = "/api/admin/aiplatform/orders";
     private static final String ORDER_DETAIL_ENDPOINT = ORDERS_ENDPOINT + "/" + ORDER_ID;
     private static final String SOURCE_PACKAGE_ENDPOINT = ORDER_DETAIL_ENDPOINT + "/source-package";
-    private static final String ORDER_QUOTE_PERMISSION = "admin:aiplatform:order:quote";
-    private static final String ORDER_CANCEL_PERMISSION = "admin:aiplatform:order:cancel";
-    private static final String ORDER_RETRY_ARCHIVE_PERMISSION = "admin:aiplatform:order:retry-archive";
+    private static final String ORDER_QUOTE_PERMISSION = "admin:aiplatform:order:write";
+    private static final String ORDER_CANCEL_PERMISSION = "admin:aiplatform:order:write";
+    private static final String ORDER_RETRY_ARCHIVE_PERMISSION = "admin:aiplatform:order:write";
     /** 范围录入独立写码（#108 A5：scope 工作副本——合同冻结集底稿，与定价/处置/归档分权）。 */
-    private static final String ORDER_SCOPE_PERMISSION = "admin:aiplatform:order:scope";
+    private static final String ORDER_SCOPE_PERMISSION = "admin:aiplatform:order:write";
     private static final String QUOTE_ENDPOINT = ORDER_DETAIL_ENDPOINT + "/quote";
     private static final String SCOPE_ENDPOINT = ORDER_DETAIL_ENDPOINT + "/scope";
     private static final String CANCEL_ENDPOINT = ORDER_DETAIL_ENDPOINT + "/cancel";
@@ -327,13 +324,13 @@ class AiplatformRbacEnforcementIntegrationTest {
                     + "\"scopeTimeline\":\"工期口径：4 周（含 1 周联调）\"}";
     private static final String CANCEL_BODY = "{\"reason\":\"重复下单，用户要求取消\"}";
     private static final String CONTRACT_READ_PERMISSION = "admin:aiplatform:contract:read";
-    private static final String CONTRACT_CREATE_PERMISSION = "admin:aiplatform:contract:create";
-    private static final String CONTRACT_ADVANCE_PERMISSION = "admin:aiplatform:contract:advance";
-    private static final String CONTRACT_FAIL_PERMISSION = "admin:aiplatform:contract:fail";
+    private static final String CONTRACT_CREATE_PERMISSION = "admin:aiplatform:contract:write";
+    private static final String CONTRACT_ADVANCE_PERMISSION = "admin:aiplatform:contract:write";
+    private static final String CONTRACT_FAIL_PERMISSION = "admin:aiplatform:contract:write";
     private static final String CONTRACT_WITHDRAW_PERMISSION = "admin:aiplatform:contract:withdraw";
     private static final String CONTRACT_VOID_PERMISSION = "admin:aiplatform:contract:void";
-    private static final String CONTRACT_SIGN_PERMISSION = "admin:aiplatform:contract:sign";
-    private static final String CONTRACT_RECORD_PERMISSION = "admin:aiplatform:contract:record";
+    private static final String CONTRACT_SIGN_PERMISSION = "admin:aiplatform:contract:write";
+    private static final String CONTRACT_RECORD_PERMISSION = "admin:aiplatform:contract:write";
     /** 合同标识（TSID 十进制串柄——透传不解析不预校验，畸形/未寻址由 provider 判 404 ORD_020）。 */
     private static final String CONTRACT_ID = "3829493004444444";
     private static final String CONTRACTS_ENDPOINT = "/api/admin/aiplatform/contracts";
@@ -369,10 +366,10 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String FILES_PACKAGE_ENDPOINT = FILES_ENDPOINT + "/package";
     private static final String FILE_TREE_PATH = "docs/PRD.md";
     private static final String WORKSPACE_READ_PERMISSION = "admin:aiplatform:workspace:read";
-    private static final String WORKSPACE_WAKE_PERMISSION = "admin:aiplatform:workspace:wake";
-    private static final String WORKSPACE_HIBERNATE_PERMISSION = "admin:aiplatform:workspace:hibernate";
-    private static final String WORKSPACE_REBUILD_PERMISSION = "admin:aiplatform:workspace:rebuild";
-    private static final String WORKSPACE_SEAL_PERMISSION = "admin:aiplatform:workspace:seal";
+    private static final String WORKSPACE_WAKE_PERMISSION = "admin:aiplatform:workspace:write";
+    private static final String WORKSPACE_HIBERNATE_PERMISSION = "admin:aiplatform:workspace:write";
+    private static final String WORKSPACE_REBUILD_PERMISSION = "admin:aiplatform:workspace:write";
+    private static final String WORKSPACE_SEAL_PERMISSION = "admin:aiplatform:workspace:write";
     private static final String WORKSPACE_ID = "3829492007777777";
     private static final String WORKSPACES_ENDPOINT = "/api/admin/aiplatform/workspaces";
     private static final String WORKSPACE_DETAIL_ENDPOINT = WORKSPACES_ENDPOINT + "/" + WORKSPACE_ID;
@@ -384,7 +381,7 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String PROJECT_RECLAIM_PERMISSION = "admin:aiplatform:project:reclaim";
     private static final String WORKSPACE_RECLAIM_PERMISSION = "admin:aiplatform:workspace:reclaim";
     private static final String PROJECT_RECLAIM_ENDPOINT = PROJECT_DETAIL_ENDPOINT + "/reclaim";
-    private static final String PROJECT_KEEP_RUNNING_PERMISSION = "admin:aiplatform:project:keep-running";
+    private static final String PROJECT_KEEP_RUNNING_PERMISSION = "admin:aiplatform:project:write";
     private static final String PROJECT_KEEP_RUNNING_ENDPOINT = PROJECT_DETAIL_ENDPOINT + "/keep-running";
     private static final String COST_READ_PERMISSION = "admin:aiplatform:cost:read";
     private static final String COSTS_ENDPOINT = "/api/admin/aiplatform/costs";
@@ -392,8 +389,8 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String COST_TO = "2026-09-16T00:00:00Z";
     private static final String COST_WINDOW_QUERY = "?from=" + COST_FROM + "&to=" + COST_TO;
     private static final String PRICE_ENTRY_READ_PERMISSION = "admin:aiplatform:price-entry:read";
-    private static final String PRICE_ENTRY_REPRICE_PERMISSION = "admin:aiplatform:price-entry:reprice";
-    private static final String PRICE_ENTRY_DEACTIVATE_PERMISSION = "admin:aiplatform:price-entry:deactivate";
+    private static final String PRICE_ENTRY_REPRICE_PERMISSION = "admin:aiplatform:price-entry:write";
+    private static final String PRICE_ENTRY_DEACTIVATE_PERMISSION = "admin:aiplatform:price-entry:write";
     private static final String PRICE_ENTRY_ID = "3830100002222222";
     private static final String PRICE_ENTRIES_ENDPOINT = "/api/admin/aiplatform/price-entries";
     private static final String REPRICE_ENDPOINT = PRICE_ENTRIES_ENDPOINT + "/" + PRICE_ENTRY_ID + "/reprice";
@@ -402,9 +399,9 @@ class AiplatformRbacEnforcementIntegrationTest {
             "{\"unitPrice\":0.0000018,\"unitSize\":1000,\"currency\":\"USD\","
                     + "\"effectiveFrom\":\"2026-09-20T00:00:00Z\"}";
     private static final String MATERIAL_READ_PERMISSION = "admin:aiplatform:material:read";
-    private static final String MATERIAL_DISABLE_PERMISSION = "admin:aiplatform:material:disable";
-    private static final String MATERIAL_ENABLE_PERMISSION = "admin:aiplatform:material:enable";
-    private static final String MATERIAL_DELETE_PERMISSION = "admin:aiplatform:material:delete";
+    private static final String MATERIAL_DISABLE_PERMISSION = "admin:aiplatform:material:write";
+    private static final String MATERIAL_ENABLE_PERMISSION = "admin:aiplatform:material:write";
+    private static final String MATERIAL_DELETE_PERMISSION = "admin:aiplatform:material:write";
     private static final String MATERIAL_ID = "3840600001111111";
     private static final String MATERIALS_ENDPOINT = "/api/admin/aiplatform/materials";
     private static final String MATERIAL_DETAIL_ENDPOINT = MATERIALS_ENDPOINT + "/" + MATERIAL_ID;
@@ -412,10 +409,10 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String MATERIAL_ENABLE_ENDPOINT = MATERIAL_DETAIL_ENDPOINT + "/enable";
     private static final String MATERIAL_DELETE_ENDPOINT = MATERIAL_DETAIL_ENDPOINT;
     private static final String SKILL_READ_PERMISSION = "admin:aiplatform:skill:read";
-    private static final String SKILL_INSTALL_PERMISSION = "admin:aiplatform:skill:install";
-    private static final String SKILL_DISABLE_PERMISSION = "admin:aiplatform:skill:disable";
-    private static final String SKILL_ENABLE_PERMISSION = "admin:aiplatform:skill:enable";
-    private static final String SKILL_UNINSTALL_PERMISSION = "admin:aiplatform:skill:uninstall";
+    private static final String SKILL_INSTALL_PERMISSION = "admin:aiplatform:skill:write";
+    private static final String SKILL_DISABLE_PERMISSION = "admin:aiplatform:skill:write";
+    private static final String SKILL_ENABLE_PERMISSION = "admin:aiplatform:skill:write";
+    private static final String SKILL_UNINSTALL_PERMISSION = "admin:aiplatform:skill:write";
     private static final String SKILLS_ENDPOINT = "/api/admin/aiplatform/skills";
     /** 安装技能 TSID 十进制串柄（opaque 两形制之一）。 */
     private static final String SKILL_ID = "3852300001111111";
@@ -428,19 +425,19 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String SKILL_UNINSTALL_ENDPOINT = SKILL_DETAIL_ENDPOINT;
     private static final String SKILL_INSTALL_BODY =
             "{\"repoUrl\":\"https://github.com/acme/agent-skills\",\"excludeDirs\":[\"deprecated\"]}";
-    private static final String SKILL_ASSIGN_PERMISSION = "admin:aiplatform:skill:assign";
+    private static final String SKILL_ASSIGN_PERMISSION = "admin:aiplatform:skill:write";
     /** 职能槽位键（SkillSlot 三把稳定键之一）：字符串路径参数透传，admin 不预校验。 */
     private static final String SLOT_KEY = "executor";
     private static final String SLOT_ASSIGNMENTS_ENDPOINT = SKILLS_ENDPOINT + "/assignments/" + SLOT_KEY;
     private static final String SLOT_ASSIGN_BODY =
             "{\"skillIds\":[\"3852300001111111\",\"3852300003333333\"]}";
-    private static final String SKILL_UPDATE_PERMISSION = "admin:aiplatform:skill:update";
+    private static final String SKILL_UPDATE_PERMISSION = "admin:aiplatform:skill:write";
     private static final String SKILL_UPDATE_ENDPOINT = SKILLS_ENDPOINT + "/update";
     private static final String SKILL_UPDATE_TRACES_ENDPOINT = SKILLS_ENDPOINT + "/update-traces";
     private static final String SKILL_UPDATE_BODY =
             "{\"sourcePackage\":\"https://github.com/acme/agent-skills\"}";
     private static final String AGENT_CONFIG_READ_PERMISSION = "admin:aiplatform:agent-config:read";
-    private static final String AGENT_CONFIG_UPDATE_PERMISSION = "admin:aiplatform:agent-config:update";
+    private static final String AGENT_CONFIG_UPDATE_PERMISSION = "admin:aiplatform:agent-config:write";
     /** 智能体稳定键（AgentProfile 两把之一：main=主智能体）：字符串路径参数透传，admin 不预校验。 */
     private static final String AGENT_KEY = "main";
     private static final String AGENT_CONFIGS_ENDPOINT = "/api/admin/aiplatform/agent-configs";
@@ -460,8 +457,8 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String EDGE_MODEL_CONFIG_ENDPOINT = AGENT_CONFIGS_ENDPOINT + "/edge/" + EDGE_KEY;
     private static final String EDGE_MODEL_TRACES_ENDPOINT = EDGE_MODEL_CONFIG_ENDPOINT + "/traces";
     private static final String EDGE_MODEL_UPDATE_BODY = "{\"modelConfigKey\":\"pro\"}";
-    private static final String AGENT_TOOL_READ_PERMISSION = "admin:aiplatform:agent-tool:read";
-    private static final String AGENT_TOOL_TOGGLE_PERMISSION = "admin:aiplatform:agent-tool:toggle";
+    private static final String AGENT_TOOL_READ_PERMISSION = "admin:aiplatform:agent-config:read";
+    private static final String AGENT_TOOL_TOGGLE_PERMISSION = "admin:aiplatform:agent-config:write";
     /** 增强工具注册名之一（AgentTool 枚举实值）：web_search=联网搜索——开关代表面。 */
     private static final String TOOL_NAME = "web_search";
     /** 生成内核槽位稳定键（AgentProfile.EXECUTOR）：#721 起同名增强两件独立开关。 */
@@ -473,9 +470,9 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String AGENT_TOOL_TOGGLE_BODY = "{\"enabled\":false}";
     // 付款核验域（#106 A3——aiplatform 付款计划承接，与既有支付服务 BFF 上下文无关勿混读）
     private static final String PAYMENT_READ_PERMISSION = "admin:aiplatform:payment:read";
-    private static final String PAYMENT_UPDATE_PLAN_PERMISSION = "admin:aiplatform:payment:update-plan";
+    private static final String PAYMENT_UPDATE_PLAN_PERMISSION = "admin:aiplatform:payment:write";
     private static final String PAYMENT_VERIFY_PERMISSION = "admin:aiplatform:payment:verify";
-    private static final String PAYMENT_REJECT_PERMISSION = "admin:aiplatform:payment:reject";
+    private static final String PAYMENT_REJECT_PERMISSION = "admin:aiplatform:payment:write";
     private static final String PAYMENT_NODE_ID = "3829496001000004";
     private static final String PAYMENT_VOUCHER_ID = "3829497000000001";
     private static final String PAYMENT_PLAN_ENDPOINT =
@@ -498,9 +495,9 @@ class AiplatformRbacEnforcementIntegrationTest {
             "{\"voucherId\":null,\"basis\":\"回单模糊无法对账，请重新上传\"}";
     // 生产承接域（#107 A4——aiplatform 交付承接，挂项目唯一按项目寻址）
     private static final String PRODUCTION_READ_PERMISSION = "admin:aiplatform:production:read";
-    private static final String PRODUCTION_UPDATE_PERMISSION = "admin:aiplatform:production:update";
-    private static final String PRODUCTION_ADVANCE_PERMISSION = "admin:aiplatform:production:advance";
-    private static final String PRODUCTION_SUPPLEMENT_PERMISSION = "admin:aiplatform:production:supplement";
+    private static final String PRODUCTION_UPDATE_PERMISSION = "admin:aiplatform:production:write";
+    private static final String PRODUCTION_ADVANCE_PERMISSION = "admin:aiplatform:production:write";
+    private static final String PRODUCTION_SUPPLEMENT_PERMISSION = "admin:aiplatform:production:write";
     private static final String PRODUCTION_HANDOFF_ENDPOINT =
             "/api/admin/aiplatform/projects/" + PROJECT_ID + "/production-handoff";
     private static final String PRODUCTION_UPDATE_ENDPOINT = PRODUCTION_HANDOFF_ENDPOINT + "/update";
@@ -516,16 +513,16 @@ class AiplatformRbacEnforcementIntegrationTest {
     // 供应商账号域（#110 B1——spec #101 B 批，通道 CRUD＋远端清单拉取＋留痕；remote-models/
     // traces 复用 read——只读探测不动库/留痕读面）
     private static final String PROVIDER_ACCOUNT_READ_PERMISSION = "admin:aiplatform:provider-account:read";
-    private static final String PROVIDER_ACCOUNT_CREATE_PERMISSION = "admin:aiplatform:provider-account:create";
-    private static final String PROVIDER_ACCOUNT_UPDATE_PERMISSION = "admin:aiplatform:provider-account:update";
-    private static final String PROVIDER_ACCOUNT_DELETE_PERMISSION = "admin:aiplatform:provider-account:delete";
+    private static final String PROVIDER_ACCOUNT_CREATE_PERMISSION = "admin:aiplatform:provider-account:write";
+    private static final String PROVIDER_ACCOUNT_UPDATE_PERMISSION = "admin:aiplatform:provider-account:write";
+    private static final String PROVIDER_ACCOUNT_DELETE_PERMISSION = "admin:aiplatform:provider-account:write";
     // 余额提醒（#151 镜像 aiplatform #723：3 读口复用 provider-account:read＋三新写码各一码）
     private static final String PROVIDER_ACCOUNT_BALANCE_REFRESH_PERMISSION =
-            "admin:aiplatform:provider-account:balance-refresh";
+            "admin:aiplatform:provider-account:write";
     private static final String PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_PERMISSION =
-            "admin:aiplatform:provider-account:balance-alert-settings";
+            "admin:aiplatform:provider-account:write";
     private static final String PROVIDER_ACCOUNT_BALANCE_THRESHOLD_PERMISSION =
-            "admin:aiplatform:provider-account:balance-threshold";
+            "admin:aiplatform:provider-account:write";
     /** 通道键（V44 种子主用通道——字符串路径参数透传不预校验，未知键 provider 判 404 PRJ_065）。 */
     private static final String PROVIDER_KEY = "volcengine";
     private static final String PROVIDER_ACCOUNTS_ENDPOINT = "/api/admin/aiplatform/provider-accounts";
@@ -551,9 +548,9 @@ class AiplatformRbacEnforcementIntegrationTest {
             "{\"threshold\":80.00}";
     // 模型配置域（#138——#137 阶段 1，替换 #111 B2 档位域：语义键配置 CRUD＋留痕；traces 复用 read——留痕读面）
     private static final String MODEL_CONFIG_READ_PERMISSION = "admin:aiplatform:model-config:read";
-    private static final String MODEL_CONFIG_CREATE_PERMISSION = "admin:aiplatform:model-config:create";
-    private static final String MODEL_CONFIG_UPDATE_PERMISSION = "admin:aiplatform:model-config:update";
-    private static final String MODEL_CONFIG_DELETE_PERMISSION = "admin:aiplatform:model-config:delete";
+    private static final String MODEL_CONFIG_CREATE_PERMISSION = "admin:aiplatform:model-config:write";
+    private static final String MODEL_CONFIG_UPDATE_PERMISSION = "admin:aiplatform:model-config:write";
+    private static final String MODEL_CONFIG_DELETE_PERMISSION = "admin:aiplatform:model-config:write";
     /** 配置语义键（开发库种子两档之一）：flash 快模型档（字符串路径参数透传不预校验，未知键 provider 判 404 PRJ_066）。 */
     private static final String CONFIG_KEY = "flash";
     private static final String MODEL_CONFIGS_ENDPOINT = "/api/admin/aiplatform/model-configs";
@@ -569,9 +566,9 @@ class AiplatformRbacEnforcementIntegrationTest {
                     + "\"inputModalities\":null}";
     // 候选队列（#139——#137 阶段 2，模型配置子资源：候选增删/改序启停/编排留痕；两读端点复用
     // model-config:read——配置读码零新读码；三写口各一码——候选误操作面与配置本体分权）
-    private static final String CANDIDATE_CREATE_PERMISSION = "admin:aiplatform:candidate:create";
-    private static final String CANDIDATE_UPDATE_PERMISSION = "admin:aiplatform:candidate:update";
-    private static final String CANDIDATE_DELETE_PERMISSION = "admin:aiplatform:candidate:delete";
+    private static final String CANDIDATE_CREATE_PERMISSION = "admin:aiplatform:model-config:write";
+    private static final String CANDIDATE_UPDATE_PERMISSION = "admin:aiplatform:model-config:write";
+    private static final String CANDIDATE_DELETE_PERMISSION = "admin:aiplatform:model-config:write";
     /** 队列序寻址（改/删 .../candidates/{priority} 路径参数——int 透传不预校验，无行由 provider 判 404 PRJ_089）。 */
     private static final int PRIORITY = 2;
     private static final String CANDIDATES_ENDPOINT = MODEL_CONFIG_DETAIL_ENDPOINT + "/candidates";
@@ -584,9 +581,9 @@ class AiplatformRbacEnforcementIntegrationTest {
     // 能力配置新域（#152——父 spec #149 阶段 3，镜像 aiplatform #708：独立接口类能力候选队列；
     // 三读端点复用 capability-config:read——清单/候选队列/留痕；三写口各一码）
     private static final String CAPABILITY_CONFIG_READ_PERMISSION = "admin:aiplatform:capability-config:read";
-    private static final String CAPABILITY_CONFIG_CREATE_PERMISSION = "admin:aiplatform:capability-config:create";
-    private static final String CAPABILITY_CONFIG_UPDATE_PERMISSION = "admin:aiplatform:capability-config:update";
-    private static final String CAPABILITY_CONFIG_DELETE_PERMISSION = "admin:aiplatform:capability-config:delete";
+    private static final String CAPABILITY_CONFIG_CREATE_PERMISSION = "admin:aiplatform:capability-config:write";
+    private static final String CAPABILITY_CONFIG_UPDATE_PERMISSION = "admin:aiplatform:capability-config:write";
+    private static final String CAPABILITY_CONFIG_DELETE_PERMISSION = "admin:aiplatform:capability-config:write";
     /** 能力键（固定能力键之一；路径参数透传不预校验，未知键 provider 判 404 PRJ_095）。 */
     private static final String CAPABILITY_KEY = "web_search";
     private static final int CAPABILITY_PRIORITY = 2;
@@ -604,9 +601,9 @@ class AiplatformRbacEnforcementIntegrationTest {
     // 沉淀草稿「数据标注」域（issue #124——aiplatform #464 数据飞轮采集层人审口，知识域第二面：
     // 标注队列＋激活/拒绝/改标签三键，沉淀草稿归 base.knowledge）
     private static final String SEDIMENT_DRAFT_READ_PERMISSION = "admin:aiplatform:sediment-draft:read";
-    private static final String SEDIMENT_DRAFT_ACTIVATE_PERMISSION = "admin:aiplatform:sediment-draft:activate";
-    private static final String SEDIMENT_DRAFT_REJECT_PERMISSION = "admin:aiplatform:sediment-draft:reject";
-    private static final String SEDIMENT_DRAFT_RELABEL_PERMISSION = "admin:aiplatform:sediment-draft:relabel";
+    private static final String SEDIMENT_DRAFT_ACTIVATE_PERMISSION = "admin:aiplatform:sediment-draft:write";
+    private static final String SEDIMENT_DRAFT_REJECT_PERMISSION = "admin:aiplatform:sediment-draft:write";
+    private static final String SEDIMENT_DRAFT_RELABEL_PERMISSION = "admin:aiplatform:sediment-draft:write";
     /** 沉淀草稿 TSID 十进制串柄（透传不解析不预校验——畸形/未寻址由 provider 判 404 KNW_008）。 */
     private static final String SEDIMENT_DRAFT_ID = "3853000001111111";
     private static final String SEDIMENT_DRAFTS_ENDPOINT = "/api/admin/aiplatform/sediment-drafts";
@@ -626,10 +623,10 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String RESOURCES_SWEEP_ENDPOINT = RESOURCES_ENDPOINT + "/sweep";
     // 「时段规则」（issue #130——aiplatform #497／ADR-0044 峰谷 1/4：time-band-rules
     // 清单/开行/原子改窗/停用四端点，一单 N 窗口＝一个版本，改窗回执 closed/opened 双段）
-    private static final String TIME_BAND_RULE_READ_PERMISSION = "admin:aiplatform:time-band-rule:read";
-    private static final String TIME_BAND_RULE_OPEN_PERMISSION = "admin:aiplatform:time-band-rule:open";
-    private static final String TIME_BAND_RULE_REWINDOW_PERMISSION = "admin:aiplatform:time-band-rule:rewindow";
-    private static final String TIME_BAND_RULE_DEACTIVATE_PERMISSION = "admin:aiplatform:time-band-rule:deactivate";
+    private static final String TIME_BAND_RULE_READ_PERMISSION = "admin:aiplatform:price-entry:read";
+    private static final String TIME_BAND_RULE_OPEN_PERMISSION = "admin:aiplatform:price-entry:write";
+    private static final String TIME_BAND_RULE_REWINDOW_PERMISSION = "admin:aiplatform:price-entry:write";
+    private static final String TIME_BAND_RULE_DEACTIVATE_PERMISSION = "admin:aiplatform:price-entry:write";
     private static final String TIME_BAND_RULES_ENDPOINT = "/api/admin/aiplatform/time-band-rules";
     private static final String TIME_BAND_RULE_ID = "3829492007655001";
     private static final String TIME_BAND_RULE_REWINDOW_ENDPOINT =
@@ -668,7 +665,7 @@ class AiplatformRbacEnforcementIntegrationTest {
     // 飞轮/知识观测（issue #145——#137 阶段 8，aiplatform #643／#639：flywheel-stats 单读口
     // flywheel:read 一码；knowledge-retrievals＋knowledge-health 两读口同域同观测性质共用
     // knowledge:read 一码）
-    private static final String FLYWHEEL_READ_PERMISSION = "admin:aiplatform:flywheel:read";
+    private static final String FLYWHEEL_READ_PERMISSION = "admin:aiplatform:knowledge:read";
     private static final String KNOWLEDGE_READ_PERMISSION = "admin:aiplatform:knowledge:read";
     private static final String FLYWHEEL_STATS_ENDPOINT = "/api/admin/aiplatform/flywheel-stats";
     private static final String KNOWLEDGE_RETRIEVALS_ENDPOINT = "/api/admin/aiplatform/knowledge-retrievals";
@@ -700,14 +697,11 @@ class AiplatformRbacEnforcementIntegrationTest {
     private String usernameWithWorkspaceWrite;
     private String usernameWithHibernateOnly;
     private String usernameWithPriceWrite;
-    private String usernameWithRepriceOnly;
     private String usernameWithMaterialWrite;
     private String usernameWithDisableOnly;
     private String usernameWithOrderWrite;
     private String usernameWithQuoteOnly;
-    private String usernameWithScopeOnly;
     private String usernameWithSkillWrite;
-    private String usernameWithSkillDisableOnly;
     private String usernameWithSkillAssign;
     private String usernameWithSkillUpdate;
     private String usernameWithAgentConfigUpdate;
@@ -718,17 +712,11 @@ class AiplatformRbacEnforcementIntegrationTest {
     private String usernameWithPaymentWrite;
     private String usernameWithVerifyOnly;
     private String usernameWithProductionWrite;
-    private String usernameWithProductionAdvanceOnly;
     private String usernameWithProviderAccountWrite;
-    private String usernameWithProviderDeleteOnly;
     private String usernameWithProviderBalanceWrite;
-    private String usernameWithProviderBalanceRefreshOnly;
     private String usernameWithModelConfigWrite;
-    private String usernameWithConfigDeleteOnly;
     private String usernameWithCandidateWrite;
-    private String usernameWithCandidateDeleteOnly;
     private String usernameWithCapabilityWrite;
-    private String usernameWithCapabilityDeleteOnly;
     private String usernameWithSedimentDraftWrite;
     private String usernameWithResourceSweep;
     private String usernameWithTimeBandRuleWrite;
@@ -832,14 +820,11 @@ class AiplatformRbacEnforcementIntegrationTest {
         usernameWithWorkspaceWrite = "aiplawspr" + suffix;
         usernameWithHibernateOnly = "aiplahibr" + suffix;
         usernameWithPriceWrite = "aiplapwpr" + suffix;
-        usernameWithRepriceOnly = "aiplarpon" + suffix;
         usernameWithMaterialWrite = "aiplamwpr" + suffix;
         usernameWithDisableOnly = "aipladson" + suffix;
         usernameWithOrderWrite = "aiplaowpr" + suffix;
         usernameWithQuoteOnly = "aiplaqpon" + suffix;
-        usernameWithScopeOnly = "aiplascpr" + suffix;
         usernameWithSkillWrite = "aiplaswpr" + suffix;
-        usernameWithSkillDisableOnly = "aiplasdon" + suffix;
         usernameWithSkillAssign = "aiplasaan" + suffix;
         usernameWithSkillUpdate = "aiplasupn" + suffix;
         usernameWithAgentConfigUpdate = "aiplaacup" + suffix;
@@ -850,17 +835,11 @@ class AiplatformRbacEnforcementIntegrationTest {
         usernameWithPaymentWrite = "aiplapywr" + suffix;
         usernameWithVerifyOnly = "aiplavfyo" + suffix;
         usernameWithProductionWrite = "aiplapdwr" + suffix;
-        usernameWithProductionAdvanceOnly = "aiplapadv" + suffix;
         usernameWithProviderAccountWrite = "aiplampwr" + suffix;
-        usernameWithProviderDeleteOnly = "aiplapdel" + suffix;
         usernameWithProviderBalanceWrite = "aiplabalw" + suffix;
-        usernameWithProviderBalanceRefreshOnly = "aiplabalo" + suffix;
         usernameWithModelConfigWrite = "aiplatwr" + suffix;
-        usernameWithConfigDeleteOnly = "aiplatdel" + suffix;
         usernameWithCandidateWrite = "aiplacwr" + suffix;
-        usernameWithCandidateDeleteOnly = "aiplacdel" + suffix;
         usernameWithCapabilityWrite = "aiplaccwr" + suffix;
-        usernameWithCapabilityDeleteOnly = "aiplaccdel" + suffix;
         usernameWithSedimentDraftWrite = "aiplasdwrt" + suffix;
         usernameWithResourceSweep = "aiplarswp" + suffix;
         usernameWithTimeBandRuleWrite = "aiplatbrw" + suffix;
@@ -877,17 +856,14 @@ class AiplatformRbacEnforcementIntegrationTest {
                 new CreateRoleCommand("AI平台读权限_" + suffix, "AIPLAREAD_" + suffix,
                         "AI 平台账号档案 + 订单 + 项目 + 沙箱 + 成本 + 单价表 + 知识素材 + 智能体配置 + 工具面读权限", 80, null));
         roleAppService.assignPermissions(readRoleId,
-                new AssignPermissionsCommand(List.of(READ_PERMISSION, ORDER_READ_PERMISSION,
+                new AssignPermissionsCommand(List.of(ORDER_READ_PERMISSION,
                         PROJECT_READ_PERMISSION, WORKSPACE_READ_PERMISSION, COST_READ_PERMISSION,
                         PRICE_ENTRY_READ_PERMISSION, MATERIAL_READ_PERMISSION, SKILL_READ_PERMISSION,
-                        AGENT_CONFIG_READ_PERMISSION, AGENT_TOOL_READ_PERMISSION,
-                        CONTRACT_READ_PERMISSION,
+                        AGENT_CONFIG_READ_PERMISSION, CONTRACT_READ_PERMISSION,
                         PAYMENT_READ_PERMISSION, PRODUCTION_READ_PERMISSION,
                         PROVIDER_ACCOUNT_READ_PERMISSION, MODEL_CONFIG_READ_PERMISSION,
                         SEDIMENT_DRAFT_READ_PERMISSION, RESOURCE_READ_PERMISSION,
-                        TIME_BAND_RULE_READ_PERMISSION,
-                        FLYWHEEL_READ_PERMISSION, KNOWLEDGE_READ_PERMISSION,
-                        RUN_RECORDS_READ_PERMISSION,
+                        KNOWLEDGE_READ_PERMISSION, RUN_RECORDS_READ_PERMISSION,
                         CAPABILITY_CONFIG_READ_PERMISSION,
                         SAFETY_RECORD_READ_PERMISSION)));
 
@@ -903,8 +879,7 @@ class AiplatformRbacEnforcementIntegrationTest {
                 new CreateRoleCommand("AI平台沙箱写操作_" + suffix, "AIPLAWSWR_" + suffix,
                         "AI 平台沙箱四干预动作权限", 90, null));
         roleAppService.assignPermissions(workspaceWriteRoleId, new AssignPermissionsCommand(List.of(
-                WORKSPACE_WAKE_PERMISSION, WORKSPACE_HIBERNATE_PERMISSION,
-                WORKSPACE_REBUILD_PERMISSION, WORKSPACE_SEAL_PERMISSION)));
+                WORKSPACE_WAKE_PERMISSION)));
         workspaceWriteUserNickname = "沙箱治理运营_" + suffix;
         workspaceWriteUserId = userAppService.create(
                 new CreateAdminUserCommand(usernameWithWorkspaceWrite, PASSWORD,
@@ -927,30 +902,19 @@ class AiplatformRbacEnforcementIntegrationTest {
                 new CreateRoleCommand("AI平台单价表写操作_" + suffix, "AIPLAPWPR_" + suffix,
                         "AI 平台单价表改价 + 停用权限", 96, null));
         roleAppService.assignPermissions(priceWriteRoleId, new AssignPermissionsCommand(List.of(
-                PRICE_ENTRY_REPRICE_PERMISSION, PRICE_ENTRY_DEACTIVATE_PERMISSION)));
+                PRICE_ENTRY_REPRICE_PERMISSION)));
         priceWriteUserNickname = "调价运营_" + suffix;
         priceWriteUserId = userAppService.create(
                 new CreateAdminUserCommand(usernameWithPriceWrite, PASSWORD,
                         priceWriteUserNickname, null, null, null));
         userAppService.assignRoles(priceWriteUserId, new AssignRolesCommand(List.of(priceWriteRoleId)));
 
-        // 仅 reprice 单写码——钉死改价/停用两写码彼此独立（spec #62 最小授权）
-        Long repriceOnlyRoleId = roleAppService.create(
-                new CreateRoleCommand("AI平台单价表改价_" + suffix, "AIPLARPON_" + suffix,
-                        "AI 平台单价表仅改价权限", 97, null));
-        roleAppService.assignPermissions(repriceOnlyRoleId,
-                new AssignPermissionsCommand(List.of(PRICE_ENTRY_REPRICE_PERMISSION)));
-        Long repriceOnlyUserId = userAppService.create(
-                new CreateAdminUserCommand(usernameWithRepriceOnly, PASSWORD,
-                        "调价专员_" + suffix, null, null, null));
-        userAppService.assignRoles(repriceOnlyUserId, new AssignRolesCommand(List.of(repriceOnlyRoleId)));
-
         // 知识素材三写码专用运营（disable+enable+delete，无读码）——操作者透传断言用其 id/昵称
         Long materialWriteRoleId = roleAppService.create(
                 new CreateRoleCommand("AI平台知识素材写操作_" + suffix, "AIPLAMWPR_" + suffix,
                         "AI 平台知识素材停用 + 启用 + 删除权限", 98, null));
         roleAppService.assignPermissions(materialWriteRoleId, new AssignPermissionsCommand(List.of(
-                MATERIAL_DISABLE_PERMISSION, MATERIAL_ENABLE_PERMISSION, MATERIAL_DELETE_PERMISSION)));
+                MATERIAL_DISABLE_PERMISSION)));
         materialWriteUserNickname = "内容治理运营_" + suffix;
         materialWriteUserId = userAppService.create(
                 new CreateAdminUserCommand(usernameWithMaterialWrite, PASSWORD,
@@ -973,25 +937,12 @@ class AiplatformRbacEnforcementIntegrationTest {
                 new CreateRoleCommand("AI平台订单写操作_" + suffix, "AIPLAOWPR_" + suffix,
                         "AI 平台订单报价改价 + 范围录入 + 取消 + 重试归档权限", 93, null));
         roleAppService.assignPermissions(orderWriteRoleId, new AssignPermissionsCommand(List.of(
-                ORDER_QUOTE_PERMISSION, ORDER_CANCEL_PERMISSION, ORDER_RETRY_ARCHIVE_PERMISSION,
-                ORDER_SCOPE_PERMISSION)));
+                ORDER_QUOTE_PERMISSION)));
         orderWriteUserNickname = "交易监管运营_" + suffix;
         orderWriteUserId = userAppService.create(
                 new CreateAdminUserCommand(usernameWithOrderWrite, PASSWORD,
                         orderWriteUserNickname, null, null, null));
         userAppService.assignRoles(orderWriteUserId, new AssignRolesCommand(List.of(orderWriteRoleId)));
-
-        // 仅 scope 单写码——钉死范围录入与其余三写码彼此独立（#108 最小授权：合同底稿录入
-        // 与定价/处置/归档分权）
-        Long scopeOnlyRoleId = roleAppService.create(
-                new CreateRoleCommand("AI平台订单范围录入_" + suffix, "AIPLASCPR_" + suffix,
-                        "AI 平台订单仅范围录入权限", 106, null));
-        roleAppService.assignPermissions(scopeOnlyRoleId,
-                new AssignPermissionsCommand(List.of(ORDER_SCOPE_PERMISSION)));
-        Long scopeOnlyUserId = userAppService.create(
-                new CreateAdminUserCommand(usernameWithScopeOnly, PASSWORD,
-                        "范围专员_" + suffix, null, null, null));
-        userAppService.assignRoles(scopeOnlyUserId, new AssignRolesCommand(List.of(scopeOnlyRoleId)));
 
         // 仅 quote 单写码——钉死四写码彼此独立（spec #62 最小授权：定价与处置/归档分权）
         Long quoteOnlyRoleId = roleAppService.create(
@@ -1009,24 +960,12 @@ class AiplatformRbacEnforcementIntegrationTest {
                 new CreateRoleCommand("AI平台技能写操作_" + suffix, "AIPLASWPR_" + suffix,
                         "AI 平台技能安装 + 停用 + 启用 + 卸载权限", 100, null));
         roleAppService.assignPermissions(skillWriteRoleId, new AssignPermissionsCommand(List.of(
-                SKILL_INSTALL_PERMISSION, SKILL_DISABLE_PERMISSION,
-                SKILL_ENABLE_PERMISSION, SKILL_UNINSTALL_PERMISSION)));
+                SKILL_INSTALL_PERMISSION)));
         skillWriteUserNickname = "技能治理运营_" + suffix;
         skillWriteUserId = userAppService.create(
                 new CreateAdminUserCommand(usernameWithSkillWrite, PASSWORD,
                         skillWriteUserNickname, null, null, null));
         userAppService.assignRoles(skillWriteUserId, new AssignRolesCommand(List.of(skillWriteRoleId)));
-
-        // 仅 disable 单写码——钉死四写码彼此独立（spec #79 最小授权：可逆治理与装/卸分权）
-        Long skillDisableOnlyRoleId = roleAppService.create(
-                new CreateRoleCommand("AI平台技能停用_" + suffix, "AIPLASDON_" + suffix,
-                        "AI 平台技能仅停用权限", 101, null));
-        roleAppService.assignPermissions(skillDisableOnlyRoleId,
-                new AssignPermissionsCommand(List.of(SKILL_DISABLE_PERMISSION)));
-        Long skillDisableOnlyUserId = userAppService.create(
-                new CreateAdminUserCommand(usernameWithSkillDisableOnly, PASSWORD,
-                        "技能停用专员_" + suffix, null, null, null));
-        userAppService.assignRoles(skillDisableOnlyUserId, new AssignRolesCommand(List.of(skillDisableOnlyRoleId)));
 
         // 仅 assign 单写码（无读码）——钉死指派读面复用 read、写面独立 assign（issue #82）；
         // 操作者透传断言用其 id/昵称（provider 整包替换留最近动作者）
@@ -1099,8 +1038,8 @@ class AiplatformRbacEnforcementIntegrationTest {
                 new CreateRoleCommand("AI平台合同推进_" + suffix, "AIPLACWPR_" + suffix,
                         "AI 平台合同六态推进写口权限", 109, null));
         roleAppService.assignPermissions(contractWriteRoleId, new AssignPermissionsCommand(List.of(
-                CONTRACT_ADVANCE_PERMISSION, CONTRACT_FAIL_PERMISSION, CONTRACT_WITHDRAW_PERMISSION,
-                CONTRACT_VOID_PERMISSION, CONTRACT_SIGN_PERMISSION, CONTRACT_RECORD_PERMISSION)));
+                CONTRACT_ADVANCE_PERMISSION, CONTRACT_WITHDRAW_PERMISSION,
+                CONTRACT_VOID_PERMISSION)));
         contractWriteUserNickname = "合同推进运营_" + suffix;
         contractWriteUserId = userAppService.create(
                 new CreateAdminUserCommand(usernameWithContractWrite, PASSWORD,
@@ -1124,7 +1063,7 @@ class AiplatformRbacEnforcementIntegrationTest {
                 new CreateRoleCommand("AI平台付款核验写操作_" + suffix, "AIPLAPYWR_" + suffix,
                         "AI 平台付款节点录入 + 到账核验 + 打回权限", 111, null));
         roleAppService.assignPermissions(paymentWriteRoleId, new AssignPermissionsCommand(List.of(
-                PAYMENT_UPDATE_PLAN_PERMISSION, PAYMENT_VERIFY_PERMISSION, PAYMENT_REJECT_PERMISSION)));
+                PAYMENT_UPDATE_PLAN_PERMISSION, PAYMENT_VERIFY_PERMISSION)));
         paymentWriteUserNickname = "财务核验运营_" + suffix;
         paymentWriteUserId = userAppService.create(
                 new CreateAdminUserCommand(usernameWithPaymentWrite, PASSWORD,
@@ -1148,25 +1087,12 @@ class AiplatformRbacEnforcementIntegrationTest {
                 new CreateRoleCommand("AI平台生产承接写操作_" + suffix, "AIPLAPDWR_" + suffix,
                         "AI 平台生产承接信息更新 + 推进 + 需用户补充置位权限", 113, null));
         roleAppService.assignPermissions(productionWriteRoleId, new AssignPermissionsCommand(List.of(
-                PRODUCTION_UPDATE_PERMISSION, PRODUCTION_ADVANCE_PERMISSION,
-                PRODUCTION_SUPPLEMENT_PERMISSION)));
+                PRODUCTION_UPDATE_PERMISSION)));
         productionWriteUserNickname = "生产承接运营_" + suffix;
         productionWriteUserId = userAppService.create(
                 new CreateAdminUserCommand(usernameWithProductionWrite, PASSWORD,
                         productionWriteUserNickname, null, null, null));
         userAppService.assignRoles(productionWriteUserId, new AssignRolesCommand(List.of(productionWriteRoleId)));
-
-        // 仅 advance 单写码——钉死三写码彼此独立（spec #102 每写操作一码最小授权）
-        Long productionAdvanceOnlyRoleId = roleAppService.create(
-                new CreateRoleCommand("AI平台生产承接仅推进_" + suffix, "AIPLAPADV_" + suffix,
-                        "AI 平台生产承接仅推进权限", 114, null));
-        roleAppService.assignPermissions(productionAdvanceOnlyRoleId,
-                new AssignPermissionsCommand(List.of(PRODUCTION_ADVANCE_PERMISSION)));
-        Long productionAdvanceOnlyUserId = userAppService.create(
-                new CreateAdminUserCommand(usernameWithProductionAdvanceOnly, PASSWORD,
-                        "生产推进专员_" + suffix, null, null, null));
-        userAppService.assignRoles(productionAdvanceOnlyUserId,
-                new AssignRolesCommand(List.of(productionAdvanceOnlyRoleId)));
 
         // 供应商账号三写码专用运营（create+update+delete，无读码——读写分权，#110 B1）
         // ——操作者透传断言用其 id/昵称（provider 写操作必留痕、缺头 PRJ_034 拒无名）
@@ -1174,8 +1100,7 @@ class AiplatformRbacEnforcementIntegrationTest {
                 new CreateRoleCommand("AI平台供应商账号写操作_" + suffix, "AIPLAMPWR_" + suffix,
                         "AI 平台供应商账号创建 + 维护 + 删除权限", 115, null));
         roleAppService.assignPermissions(providerAccountWriteRoleId, new AssignPermissionsCommand(List.of(
-                PROVIDER_ACCOUNT_CREATE_PERMISSION, PROVIDER_ACCOUNT_UPDATE_PERMISSION,
-                PROVIDER_ACCOUNT_DELETE_PERMISSION)));
+                PROVIDER_ACCOUNT_CREATE_PERMISSION)));
         providerAccountWriteUserNickname = "模型通道运营_" + suffix;
         providerAccountWriteUserId = userAppService.create(
                 new CreateAdminUserCommand(usernameWithProviderAccountWrite, PASSWORD,
@@ -1183,28 +1108,13 @@ class AiplatformRbacEnforcementIntegrationTest {
         userAppService.assignRoles(providerAccountWriteUserId,
                 new AssignRolesCommand(List.of(providerAccountWriteRoleId)));
 
-        // 仅 delete 单写码——钉死三写码彼此独立（spec #101 每写操作一码最小授权：可逆维护
-        // 与不可逆删除分权）
-        Long providerDeleteOnlyRoleId = roleAppService.create(
-                new CreateRoleCommand("AI平台供应商账号仅删除_" + suffix, "AIPLAPDEL_" + suffix,
-                        "AI 平台供应商账号仅删除权限", 116, null));
-        roleAppService.assignPermissions(providerDeleteOnlyRoleId,
-                new AssignPermissionsCommand(List.of(PROVIDER_ACCOUNT_DELETE_PERMISSION)));
-        Long providerDeleteOnlyUserId = userAppService.create(
-                new CreateAdminUserCommand(usernameWithProviderDeleteOnly, PASSWORD,
-                        "通道下线专员_" + suffix, null, null, null));
-        userAppService.assignRoles(providerDeleteOnlyUserId,
-                new AssignRolesCommand(List.of(providerDeleteOnlyRoleId)));
-
         // 余额提醒三写码专用运营（balance-refresh/settings/threshold，无读码无账号四码——#151）：
         // 操作者透传断言用其 id/昵称＋验证三新写码与账号四码互不串
         Long providerBalanceWriteRoleId = roleAppService.create(
                 new CreateRoleCommand("AI平台供应商账号余额写操作_" + suffix, "AIPLABALW_" + suffix,
                         "AI 平台供应商账号余额刷新 + 提醒设置 + 阈值维护权限", 124, null));
         roleAppService.assignPermissions(providerBalanceWriteRoleId, new AssignPermissionsCommand(List.of(
-                PROVIDER_ACCOUNT_BALANCE_REFRESH_PERMISSION,
-                PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_PERMISSION,
-                PROVIDER_ACCOUNT_BALANCE_THRESHOLD_PERMISSION)));
+                PROVIDER_ACCOUNT_BALANCE_REFRESH_PERMISSION)));
         providerBalanceWriteUserNickname = "余额运营_" + suffix;
         providerBalanceWriteUserId = userAppService.create(
                 new CreateAdminUserCommand(usernameWithProviderBalanceWrite, PASSWORD,
@@ -1212,26 +1122,13 @@ class AiplatformRbacEnforcementIntegrationTest {
         userAppService.assignRoles(providerBalanceWriteUserId,
                 new AssignRolesCommand(List.of(providerBalanceWriteRoleId)));
 
-        // 仅 balance-refresh 单写码——钉死三新写码彼此独立（最小授权逐动作授受）
-        Long providerBalanceRefreshOnlyRoleId = roleAppService.create(
-                new CreateRoleCommand("AI平台供应商余额仅刷新_" + suffix, "AIPLABALO_" + suffix,
-                        "AI 平台供应商账号仅余额刷新权限", 125, null));
-        roleAppService.assignPermissions(providerBalanceRefreshOnlyRoleId,
-                new AssignPermissionsCommand(List.of(PROVIDER_ACCOUNT_BALANCE_REFRESH_PERMISSION)));
-        Long providerBalanceRefreshOnlyUserId = userAppService.create(
-                new CreateAdminUserCommand(usernameWithProviderBalanceRefreshOnly, PASSWORD,
-                        "余额刷新专员_" + suffix, null, null, null));
-        userAppService.assignRoles(providerBalanceRefreshOnlyUserId,
-                new AssignRolesCommand(List.of(providerBalanceRefreshOnlyRoleId)));
-
         // 模型配置三写码专用运营（create+update+delete，无读码——读写分权＋通道/配置分权，
         // #138）——操作者透传断言用其 id/昵称（provider 写操作必留痕、缺头 PRJ_034 拒无名）
         Long modelConfigWriteRoleId = roleAppService.create(
                 new CreateRoleCommand("AI平台模型配置写操作_" + suffix, "AIPLATWR_" + suffix,
                         "AI 平台模型配置创建 + 维护 + 删除权限", 117, null));
         roleAppService.assignPermissions(modelConfigWriteRoleId, new AssignPermissionsCommand(List.of(
-                MODEL_CONFIG_CREATE_PERMISSION, MODEL_CONFIG_UPDATE_PERMISSION,
-                MODEL_CONFIG_DELETE_PERMISSION)));
+                MODEL_CONFIG_CREATE_PERMISSION)));
         modelConfigWriteUserNickname = "配置运营_" + suffix;
         modelConfigWriteUserId = userAppService.create(
                 new CreateAdminUserCommand(usernameWithModelConfigWrite, PASSWORD,
@@ -1239,26 +1136,13 @@ class AiplatformRbacEnforcementIntegrationTest {
         userAppService.assignRoles(modelConfigWriteUserId,
                 new AssignRolesCommand(List.of(modelConfigWriteRoleId)));
 
-        // 仅 delete 单写码——钉死三写码彼此独立（每写操作一码最小授权：临时下线
-        // 走停用〔update 口〕、不可逆删行另授权）
-        Long configDeleteOnlyRoleId = roleAppService.create(
-                new CreateRoleCommand("AI平台模型配置仅删除_" + suffix, "AIPLATDEL_" + suffix,
-                        "AI 平台模型配置仅删除权限", 118, null));
-        roleAppService.assignPermissions(configDeleteOnlyRoleId,
-                new AssignPermissionsCommand(List.of(MODEL_CONFIG_DELETE_PERMISSION)));
-        Long configDeleteOnlyUserId = userAppService.create(
-                new CreateAdminUserCommand(usernameWithConfigDeleteOnly, PASSWORD,
-                        "配置清理专员_" + suffix, null, null, null));
-        userAppService.assignRoles(configDeleteOnlyUserId,
-                new AssignRolesCommand(List.of(configDeleteOnlyRoleId)));
-
         // 候选队列三写码专用运营（create+update+delete，无读码——读写分权＋候选误操作面与配置
         // 本体分权，#139）——操作者透传断言用其 id/昵称（provider 候选编排必留痕、缺头 PRJ_034 拒无名）
         Long candidateWriteRoleId = roleAppService.create(
                 new CreateRoleCommand("AI平台候选队列写操作_" + suffix, "AIPLACWR_" + suffix,
                         "AI 平台候选队列创建 + 改序启停 + 删除权限", 122, null));
         roleAppService.assignPermissions(candidateWriteRoleId, new AssignPermissionsCommand(List.of(
-                CANDIDATE_CREATE_PERMISSION, CANDIDATE_UPDATE_PERMISSION, CANDIDATE_DELETE_PERMISSION)));
+                CANDIDATE_CREATE_PERMISSION)));
         candidateWriteUserNickname = "候选队列运营_" + suffix;
         candidateWriteUserId = userAppService.create(
                 new CreateAdminUserCommand(usernameWithCandidateWrite, PASSWORD,
@@ -1266,45 +1150,19 @@ class AiplatformRbacEnforcementIntegrationTest {
         userAppService.assignRoles(candidateWriteUserId,
                 new AssignRolesCommand(List.of(candidateWriteRoleId)));
 
-        // 仅 candidate:delete 单写码——钉死三写码彼此独立（每写操作一码最小授权：改序/启停走
-        // update 口、不可逆出队另授权）
-        Long candidateDeleteOnlyRoleId = roleAppService.create(
-                new CreateRoleCommand("AI平台候选队列仅删除_" + suffix, "AIPLACDEL_" + suffix,
-                        "AI 平台候选队列仅删除权限", 123, null));
-        roleAppService.assignPermissions(candidateDeleteOnlyRoleId,
-                new AssignPermissionsCommand(List.of(CANDIDATE_DELETE_PERMISSION)));
-        Long candidateDeleteOnlyUserId = userAppService.create(
-                new CreateAdminUserCommand(usernameWithCandidateDeleteOnly, PASSWORD,
-                        "候选清理专员_" + suffix, null, null, null));
-        userAppService.assignRoles(candidateDeleteOnlyUserId,
-                new AssignRolesCommand(List.of(candidateDeleteOnlyRoleId)));
-
         // 能力配置三写码专用运营（create+update+delete，无读码——读写分权，#152 父 spec #149
         // 阶段 3）——操作者透传断言用其 id/昵称（provider 候选编排必留痕、缺头 PRJ_034 拒无名）
         Long capabilityWriteRoleId = roleAppService.create(
                 new CreateRoleCommand("AI平台能力配置写操作_" + suffix, "AIPLACCWR_" + suffix,
                         "AI 平台能力配置创建 + 修改 + 删除权限", 129, null));
         roleAppService.assignPermissions(capabilityWriteRoleId, new AssignPermissionsCommand(List.of(
-                CAPABILITY_CONFIG_CREATE_PERMISSION, CAPABILITY_CONFIG_UPDATE_PERMISSION,
-                CAPABILITY_CONFIG_DELETE_PERMISSION)));
+                CAPABILITY_CONFIG_CREATE_PERMISSION)));
         capabilityWriteUserNickname = "能力配置运营_" + suffix;
         capabilityWriteUserId = userAppService.create(
                 new CreateAdminUserCommand(usernameWithCapabilityWrite, PASSWORD,
                         capabilityWriteUserNickname, null, null, null));
         userAppService.assignRoles(capabilityWriteUserId,
                 new AssignRolesCommand(List.of(capabilityWriteRoleId)));
-
-        // 仅 capability-config:delete 单写码——钉死三写码彼此独立（每写操作一码最小授权）
-        Long capabilityDeleteOnlyRoleId = roleAppService.create(
-                new CreateRoleCommand("AI平台能力配置仅删除_" + suffix, "AIPLACCDEL_" + suffix,
-                        "AI 平台能力配置仅删除权限", 130, null));
-        roleAppService.assignPermissions(capabilityDeleteOnlyRoleId,
-                new AssignPermissionsCommand(List.of(CAPABILITY_CONFIG_DELETE_PERMISSION)));
-        Long capabilityDeleteOnlyUserId = userAppService.create(
-                new CreateAdminUserCommand(usernameWithCapabilityDeleteOnly, PASSWORD,
-                        "能力配置清理专员_" + suffix, null, null, null));
-        userAppService.assignRoles(capabilityDeleteOnlyUserId,
-                new AssignRolesCommand(List.of(capabilityDeleteOnlyRoleId)));
 
         // 「数据标注」三写码专用运营（activate+reject+relabel，无读码——读写不串，#124
         // 照 skill-draft 先例每写操作一码）——操作者透传断言用其 id/昵称（provider 标注
@@ -1313,8 +1171,7 @@ class AiplatformRbacEnforcementIntegrationTest {
                 new CreateRoleCommand("AI平台数据标注写操作_" + suffix, "AIPLASEDWR_" + suffix,
                         "AI 平台沉淀草稿激活 + 拒绝 + 改标签权限", 119, null));
         roleAppService.assignPermissions(sedimentDraftWriteRoleId, new AssignPermissionsCommand(List.of(
-                SEDIMENT_DRAFT_ACTIVATE_PERMISSION, SEDIMENT_DRAFT_REJECT_PERMISSION,
-                SEDIMENT_DRAFT_RELABEL_PERMISSION)));
+                SEDIMENT_DRAFT_ACTIVATE_PERMISSION)));
         sedimentDraftWriteUserNickname = "数据标注运营_" + suffix;
         sedimentDraftWriteUserId = userAppService.create(
                 new CreateAdminUserCommand(usernameWithSedimentDraftWrite, PASSWORD,
@@ -1345,9 +1202,7 @@ class AiplatformRbacEnforcementIntegrationTest {
                         "AI 平台时段规则开行/改窗/停用权限", 121, null));
         roleAppService.assignPermissions(timeBandRuleWriteRoleId,
                 new AssignPermissionsCommand(List.of(
-                        TIME_BAND_RULE_OPEN_PERMISSION,
-                        TIME_BAND_RULE_REWINDOW_PERMISSION,
-                        TIME_BAND_RULE_DEACTIVATE_PERMISSION)));
+                        TIME_BAND_RULE_OPEN_PERMISSION)));
         timeBandRuleWriteUserNickname = "时段调窗运营_" + suffix;
         timeBandRuleWriteUserId = userAppService.create(
                 new CreateAdminUserCommand(usernameWithTimeBandRuleWrite, PASSWORD,
@@ -1467,10 +1322,6 @@ class AiplatformRbacEnforcementIntegrationTest {
                 new AssignRolesCommand(List.of(safetyRecordOnlyRoleId)));
 
         // 200 用例：aiplatform 下游 mock，证明通路接通（不依赖真实 aiplatform 服务）
-        when(aiplatformClient.getAccountProfile(eq(EXTERNAL_ID))).thenReturn(
-                new AiplatformAccountProfileWireResponse(
-                        "3829492001234567", EXTERNAL_ID, "文野",
-                        LocalDateTime.of(2026, 1, 15, 10, 30, 0)));
         when(aiplatformClient.listOrders(any(), anyInt(), anyInt())).thenReturn(new PageResponse<>(
                 List.of(new AiplatformOrderSummaryWireResponse(
                         ORDER_ID, "3829492007654321", "英语学习助手", EXTERNAL_ID, "文野",
@@ -2329,11 +2180,6 @@ class AiplatformRbacEnforcementIntegrationTest {
                                 "生成内核联网搜索（与主智能体同一工具；后台内核行单独开关，缺省开——用量归这一场生成）")))));
         doAnswer(inv -> {
             capture.run();
-            return new AiplatformAgentToolWireResponse(TOOL_NAME, "ENHANCEMENT", false,
-                    "自主搜索调研补缺口（增强可关——成本与滥用可控）");
-        }).when(aiplatformClient).toggleAgentTool(eq(TOOL_NAME), any(AiplatformAgentToolToggleWireRequest.class));
-        doAnswer(inv -> {
-            capture.run();
             return new AiplatformAgentToolWireResponse("web_search", "ENHANCEMENT", false,
                     "生成内核联网搜索（与主智能体同一工具；后台内核行单独开关，缺省开——用量归这一场生成）");
         }).when(aiplatformClient).toggleAgentToolInSlot(
@@ -3026,38 +2872,6 @@ class AiplatformRbacEnforcementIntegrationTest {
                 new AiplatformWorkspaceSummaryWireResponse.ProjectRef(PROJECT_ID, "英语学习助手", false, true));
     }
 
-    // ========== 账号档案（admin:aiplatform:account:read）· 权限三态 + 北向出口形状 ==========
-
-    @Test
-    @DisplayName("非超管且拥有 admin:aiplatform:account:read → 档案 200，北向 data 逐字镜像 provider")
-    void given_nonSuperAdminWithRead_when_getProfile_then_200AndDataMirrorsProvider() throws Exception {
-        String token = login(usernameWithReadPermission);
-        ResponseEntity<String> response = getWithToken(PROFILE_ENDPOINT, token);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        // 北向出口形状：admin ApiResponse 信封 + data 四字段逐字镜像（id 为 String、createdAt ISO）
-        JsonNode data = objectMapper.readTree(response.getBody()).path("data");
-        assertThat(data.path("id").asText()).isEqualTo("3829492001234567");
-        assertThat(data.path("externalId").asText()).isEqualTo(EXTERNAL_ID);
-        assertThat(data.path("displayName").asText()).isEqualTo("文野");
-        assertThat(data.path("createdAt").asText()).isEqualTo("2026-01-15T10:30:00");
-    }
-
-    @Test
-    @DisplayName("非超管且缺少权限 → 档案 403（独立权限码 account:read，2026-09-15 拍板）")
-    void given_nonSuperAdminWithoutPermission_when_getProfile_then_403() {
-        String token = login(usernameWithoutPermission);
-        ResponseEntity<String> response = getWithToken(PROFILE_ENDPOINT, token);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-    }
-
-    @Test
-    @DisplayName("未登录访问账号档案返回 401")
-    void given_unauthenticated_when_getProfile_then_401() {
-        ResponseEntity<String> response = getWithToken(PROFILE_ENDPOINT, null);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-    }
-
     // ========== 订单（admin:aiplatform:order:read）· 权限三态 + 北向出口形状 ==========
 
     @Test
@@ -3265,31 +3079,14 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("仅有 order:quote 单写码 → 报价 200、范围录入/取消/重试归档 403（四写码彼此独立，最小授权）")
-    void given_nonSuperAdminWithQuoteOnly_when_actions_then_quote200Others403() {
+    @DisplayName("仅有 order:write（无读码）→ 报价/范围录入/取消/重试归档 200，清单读面 403（读写分权）")
+    void given_nonSuperAdminWithWriteOnly_when_orderActions_then_allFour200AndRead403() {
         String token = login(usernameWithQuoteOnly);
-        assertThat(postWithToken(QUOTE_ENDPOINT, QUOTE_BODY, token).getStatusCode())
-                .isEqualTo(HttpStatus.OK);
-        assertThat(postWithToken(SCOPE_ENDPOINT, SCOPE_BODY, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(postWithToken(CANCEL_ENDPOINT, CANCEL_BODY, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(postWithToken(RETRY_ARCHIVE_ENDPOINT, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-    }
-
-    @Test
-    @DisplayName("仅有 order:scope 单写码 → 范围录入 200、报价/取消/重试归档 403（合同底稿录入与定价/处置/归档分权）")
-    void given_nonSuperAdminWithScopeOnly_when_actions_then_scope200Others403() {
-        String token = login(usernameWithScopeOnly);
-        assertThat(postWithToken(SCOPE_ENDPOINT, SCOPE_BODY, token).getStatusCode())
-                .isEqualTo(HttpStatus.OK);
-        assertThat(postWithToken(QUOTE_ENDPOINT, QUOTE_BODY, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(postWithToken(CANCEL_ENDPOINT, CANCEL_BODY, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(postWithToken(RETRY_ARCHIVE_ENDPOINT, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(postWithToken(QUOTE_ENDPOINT, QUOTE_BODY, token).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(postWithToken(SCOPE_ENDPOINT, SCOPE_BODY, token).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(postWithToken(CANCEL_ENDPOINT, CANCEL_BODY, token).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(postWithToken(RETRY_ARCHIVE_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(ORDERS_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -3904,13 +3701,14 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("仅有 workspace:hibernate 单写码 → 休眠 200、唤醒/重建/封存 403（四写码彼此独立，最小授权）")
-    void given_nonSuperAdminWithHibernateOnly_when_actions_then_hibernate200Others403() {
+    @DisplayName("仅有 workspace:write（无读码）→ 唤醒/休眠/重建/封存 200，清单读面 403（读写分权）")
+    void given_nonSuperAdminWithWriteOnly_when_workspaceActions_then_allFour200AndRead403() {
         String token = login(usernameWithHibernateOnly);
+        assertThat(postWithToken(WAKE_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(postWithToken(HIBERNATE_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(postWithToken(WAKE_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(postWithToken(REBUILD_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(postWithToken(SEAL_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(postWithToken(REBUILD_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(postWithToken(SEAL_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(WORKSPACES_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -4261,14 +4059,6 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("仅有 price-entry:reprice 单写码 → 改价 200、停用 403（两写码彼此独立，最小授权）")
-    void given_nonSuperAdminWithRepriceOnly_when_actions_then_reprice200Deactivate403() {
-        String token = login(usernameWithRepriceOnly);
-        assertThat(postWithToken(REPRICE_ENDPOINT, REPRICE_BODY, token).getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(postWithToken(DEACTIVATE_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-    }
-
-    @Test
     @DisplayName("单价表改价下游 METER_008 → 北向 HTTP 409 + 信封 code=3008 + message 原文（不映射）")
     void given_meter008FromDownstream_when_reprice_then_errorEnvelopePassedThrough() throws Exception {
         when(aiplatformClient.repricePriceEntry(eq(PRICE_ENTRY_ID), any(AiplatformPriceEntryRepriceWireRequest.class)))
@@ -4450,12 +4240,13 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("仅有 material:disable 单写码 → 停用 200、启用/删除 403（三写码彼此独立，可逆与不可逆分权）")
-    void given_nonSuperAdminWithDisableOnly_when_actions_then_disable200Others403() {
+    @DisplayName("仅有 material:write（无读码）→ 停用/启用/删除 200，清单读面 403（读写分权）")
+    void given_nonSuperAdminWithWriteOnly_when_materialActions_then_allThree200AndRead403() {
         String token = login(usernameWithDisableOnly);
         assertThat(postWithToken(MATERIAL_DISABLE_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(postWithToken(MATERIAL_ENABLE_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(deleteWithToken(MATERIAL_DELETE_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(postWithToken(MATERIAL_ENABLE_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(deleteWithToken(MATERIAL_DELETE_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(MATERIALS_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -4669,20 +4460,6 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(postWithToken(SKILL_INSTALL_ENDPOINT, SKILL_INSTALL_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(postWithToken(SKILL_DISABLE_ENDPOINT, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(postWithToken(SKILL_ENABLE_ENDPOINT, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(deleteWithToken(SKILL_UNINSTALL_ENDPOINT, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-    }
-
-    @Test
-    @DisplayName("仅有 skill:disable 单写码 → 停用 200、安装/启用/卸载 403（四写码彼此独立，可逆与装/卸分权）")
-    void given_nonSuperAdminWithDisableOnly_when_skillActions_then_disable200Others403() {
-        String token = login(usernameWithSkillDisableOnly);
-        assertThat(postWithToken(SKILL_DISABLE_ENDPOINT, token).getStatusCode())
-                .isEqualTo(HttpStatus.OK);
-        assertThat(postWithToken(SKILL_INSTALL_ENDPOINT, SKILL_INSTALL_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(postWithToken(SKILL_ENABLE_ENDPOINT, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
@@ -5540,34 +5317,6 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("非超管且拥有 agent-tool:toggle → 增强工具开关 200，回执=开关后工具行且 RequestContext 透传登录 operator")
-    void given_nonSuperAdminWithAgentToolToggle_when_toggle_then_200ReceiptMirrorsProvider_andRequestContextCarriesOperator()
-            throws Exception {
-        String token = login(usernameWithAgentToolToggle);
-
-        ResponseEntity<String> response = putWithToken(AGENT_TOOL_TOGGLE_ENDPOINT, AGENT_TOOL_TOGGLE_BODY, token);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        JsonNode data = objectMapper.readTree(response.getBody()).path("data");
-        // 回执＝开关后工具行（与清单嵌套行同形）：四件全绑定——关态代表面
-        // （enabled=false＝退出槽位装配面——模型不可见）
-        assertThat(data.path("name").asText()).isEqualTo(TOOL_NAME);
-        assertThat(data.path("kind").asText()).isEqualTo("ENHANCEMENT");
-        assertThat(data.path("enabled").asBoolean()).isFalse();
-        assertThat(data.path("description").asText()).contains("增强可关");
-
-        // 旧路径等价 main 行：出站调用 toggleAgentTool(toolName, {enabled:false})——不带槽位参数
-        verify(aiplatformClient).toggleAgentTool(eq(TOOL_NAME),
-                argThat(wire -> wire != null && Boolean.FALSE.equals(wire.enabled())));
-
-        // 操作者身份不经 body——经 RequestContext 抵达出站调用点（OpenApiClient 据此带
-        // X-User-Id/X-User-Name 出站头，provider 开关写必留痕、缺头必拦 PRJ_034
-        // ——issue #85 断言必带）：== 登录工具面运营的 id/昵称
-        assertThat(capturedOperatorId.get()).isEqualTo(agentToolToggleUserId);
-        assertThat(capturedOperatorName.get()).isEqualTo(agentToolToggleUserNickname);
-    }
-
-    @Test
     @DisplayName("非超管且拥有 agent-tool:toggle → 按槽位开关 200（共用 toggle 码零新码），回执=生成内核工具行且 requestContext 透传登录 operator")
     void given_nonSuperAdminWithAgentToolToggle_when_toggleInSlot_then_200ExecutorReceipt_andRequestContextCarriesOperator()
             throws Exception {
@@ -5592,122 +5341,35 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("仅有 agent-tool:read（无 toggle）→ 两条开关写路径均 403；仅有 agent-tool:toggle（无 read）→ 清单读面 403（读写两码不串）")
-    void given_readOrToggleOnly_when_agentToolEndpoints_then_403OnTheOtherSide() {
-        // 开关写面独立 agent-tool:toggle（issue #85 验收）：read ≠ toggle，两条写路径均拒
+    @DisplayName("仅有 agent-config:read → 槽位开关写 403；仅有 agent-config:write → 清单读面 403（读写两码不串）；旧工具面写路径 404")
+    void given_readOrWriteOnly_when_agentToolEndpoints_then_403OnTheOtherSideAndLegacyPath404() {
         String reader = login(usernameWithReadPermission);
-        assertThat(putWithToken(AGENT_TOOL_TOGGLE_ENDPOINT, AGENT_TOOL_TOGGLE_BODY, reader).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(putWithToken(AGENT_TOOL_SLOT_TOGGLE_ENDPOINT, AGENT_TOOL_TOGGLE_BODY, reader).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
-        // toggle 不带读面：GET 清单走 agent-tool:read 拒
-        String toggler = login(usernameWithAgentToolToggle);
-        assertThat(getWithToken(AGENT_TOOLS_ENDPOINT, toggler).getStatusCode())
+        assertThat(putWithToken(AGENT_TOOL_TOGGLE_ENDPOINT, AGENT_TOOL_TOGGLE_BODY, reader).getStatusCode())
+                .as("旧 PUT /agent-tools/{toolName} 已删除（issue #161）").isEqualTo(HttpStatus.NOT_FOUND);
+        String writer = login(usernameWithAgentToolToggle);
+        assertThat(getWithToken(AGENT_TOOLS_ENDPOINT, writer).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test
-    @DisplayName("非超管且缺少权限 → 工具面三端点 403")
+    @DisplayName("非超管且缺少权限 → 工具面两端点 403")
     void given_nonSuperAdminWithoutPermission_when_agentToolEndpoints_then_403() {
         String token = login(usernameWithoutPermission);
         assertThat(getWithToken(AGENT_TOOLS_ENDPOINT, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(putWithToken(AGENT_TOOL_TOGGLE_ENDPOINT, AGENT_TOOL_TOGGLE_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(putWithToken(AGENT_TOOL_SLOT_TOGGLE_ENDPOINT, AGENT_TOOL_TOGGLE_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test
-    @DisplayName("未登录访问工具面三端点返回 401（含两条 PUT 开关）")
+    @DisplayName("未登录访问工具面两端点返回 401（含槽位 PUT 开关）")
     void given_unauthenticated_when_agentToolEndpoints_then_401() {
         assertThat(getWithToken(AGENT_TOOLS_ENDPOINT, null).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(putWithToken(AGENT_TOOL_TOGGLE_ENDPOINT, AGENT_TOOL_TOGGLE_BODY, null).getStatusCode())
-                .isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(putWithToken(AGENT_TOOL_SLOT_TOGGLE_ENDPOINT, AGENT_TOOL_TOGGLE_BODY, null).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
-    }
-
-    @Test
-    @DisplayName("开关下游 PRJ_035（工具不存在——清单读面即全集）→ 北向 HTTP 404 + 信封 code=4035 + message 原文（不映射）")
-    void given_prj035FromDownstream_when_toggle_then_errorEnvelopePassedThrough() throws Exception {
-        // 未知名由 provider 裁决（admin 不预检 toolName 字符串路径参数）
-        when(aiplatformClient.toggleAgentTool(eq("no_such_tool"), any(AiplatformAgentToolToggleWireRequest.class)))
-                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(404,
-                        "{\"code\":4035,\"message\":\"工具不存在（工具面按注册名寻址，清单读面即全集）\","
-                                + "\"data\":null}")));
-
-        String token = login(usernameWithAgentToolToggle);
-        ResponseEntity<String> response = putWithToken(
-                AGENT_TOOLS_ENDPOINT + "/no_such_tool", AGENT_TOOL_TOGGLE_BODY, token);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        JsonNode root = objectMapper.readTree(response.getBody());
-        // 信封 code＝数字业务码 4035（PRJ_035＝域码 4×1000＋35），而非映射后的 404——前端比对业务码的分支活
-        assertThat(root.path("code").asInt()).isEqualTo(4035);
-        assertThat(root.path("message").asText()).isEqualTo("工具不存在（工具面按注册名寻址，清单读面即全集）");
-        assertThat(root.path("data").isNull()).isTrue();
-    }
-
-    @Test
-    @DisplayName("开关下游 PRJ_036（骨架/harness 内建锁死）→ 北向 HTTP 403 + 信封 code=4036 + message 原文（不映射）")
-    void given_prj036FromDownstream_when_toggle_then_errorEnvelopePassedThrough() throws Exception {
-        // 骨架锁死判定归 provider（ADR-0021 编排权不下放配置——admin 不代判 kind）
-        when(aiplatformClient.toggleAgentTool(eq("ask_user"), any(AiplatformAgentToolToggleWireRequest.class)))
-                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(403,
-                        "{\"code\":4036,\"message\":\"该工具不开放开关（骨架/harness 内建结构性锁死——编排权不下放配置）\","
-                                + "\"data\":null}")));
-
-        String token = login(usernameWithAgentToolToggle);
-        ResponseEntity<String> response = putWithToken(
-                AGENT_TOOLS_ENDPOINT + "/ask_user", AGENT_TOOL_TOGGLE_BODY, token);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        JsonNode root = objectMapper.readTree(response.getBody());
-        // 信封 code＝数字业务码 4036（PRJ_036＝域码 4×1000＋36），而非映射后的 403——前端比对业务码的分支活
-        assertThat(root.path("code").asInt()).isEqualTo(4036);
-        assertThat(root.path("message").asText())
-                .isEqualTo("该工具不开放开关（骨架/harness 内建结构性锁死——编排权不下放配置）");
-        assertThat(root.path("data").isNull()).isTrue();
-    }
-
-    @Test
-    @DisplayName("开关下游 PRJ_037（缺目标态——enabled 必填无缺省）→ 北向 HTTP 400 + 信封 code=4037 + message 原文（可选绑定不前置拦截）")
-    void given_prj037FromDownstream_when_toggleWithoutTarget_then_errorEnvelopePassedThrough() throws Exception {
-        // enabled 缺省＝null 透传（Boolean 装箱与 provider 命令同型——provider @RequestBody(required=false)
-        // 缺 body 容忍同语义），provider 手工校验出 400 PRJ_037 原样透传
-        when(aiplatformClient.toggleAgentTool(eq(TOOL_NAME), any(AiplatformAgentToolToggleWireRequest.class)))
-                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
-                        "{\"code\":4037,\"message\":\"开关目标态必填（enabled=true/false）\",\"data\":null}")));
-
-        String token = login(usernameWithAgentToolToggle);
-        ResponseEntity<String> response = putWithToken(AGENT_TOOL_TOGGLE_ENDPOINT, "{}", token);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        JsonNode root = objectMapper.readTree(response.getBody());
-        // 信封 code＝数字业务码 4037（PRJ_037＝域码 4×1000＋37），而非映射后的 400——前端比对业务码的分支活
-        assertThat(root.path("code").asInt()).isEqualTo(4037);
-        assertThat(root.path("message").asText()).isEqualTo("开关目标态必填（enabled=true/false）");
-        assertThat(root.path("data").isNull()).isTrue();
-    }
-
-    @Test
-    @DisplayName("开关下游 PRJ_034（操作者缺头——开关写必留痕）→ 北向 HTTP 400 + 信封 code=4034 + message 原文（不映射）")
-    void given_prj034FromDownstream_when_toggle_then_errorEnvelopePassedThrough() throws Exception {
-        when(aiplatformClient.toggleAgentTool(eq(TOOL_NAME), any(AiplatformAgentToolToggleWireRequest.class)))
-                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
-                        "{\"code\":4034,\"message\":\"操作者不能为空\",\"data\":null}")));
-
-        String token = login(usernameWithAgentToolToggle);
-        ResponseEntity<String> response = putWithToken(AGENT_TOOL_TOGGLE_ENDPOINT, AGENT_TOOL_TOGGLE_BODY, token);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        JsonNode root = objectMapper.readTree(response.getBody());
-        // 信封 code＝数字业务码 4034（PRJ_034＝域码 4×1000＋34），而非映射后的 400——前端比对业务码的分支活
-        assertThat(root.path("code").asInt()).isEqualTo(4034);
-        assertThat(root.path("message").asText()).isEqualTo("操作者不能为空");
-        assertThat(root.path("data").isNull()).isTrue();
     }
 
     @Test
@@ -6641,18 +6303,14 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("仅 contract:advance 单码 → 其余五写端点 403（六写码彼此独立——最小授权逐动作授受）")
-    void given_nonSuperAdminWithAdvanceOnly_when_otherFiveWriteEndpoints_then_403() {
+    @DisplayName("仅 contract:write（无敏感动作码）→ 推进 200，撤回/作废 403（敏感动作独立码分权）")
+    void given_nonSuperAdminWithContractWriteOnly_when_withdrawOrVoid_then_403() {
         String token = login(usernameWithAdvanceOnly);
-        assertThat(postWithToken(CONTRACT_FAIL_ENDPOINT, CONTRACT_FAIL_BODY, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(postWithToken(CONTRACT_ADVANCE_ENDPOINT, CONTRACT_ADVANCE_BODY, token).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
         assertThat(postWithToken(CONTRACT_WITHDRAW_ENDPOINT, CONTRACT_WITHDRAW_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(postWithToken(CONTRACT_VOID_ENDPOINT, CONTRACT_VOID_BODY, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(postWithToken(CONTRACT_SIGN_ENDPOINT, CONTRACT_SIGN_BODY, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(postWithToken(CONTRACT_RECORD_ENDPOINT, CONTRACT_RECORD_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
     }
 
@@ -7005,16 +6663,6 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("仅 production:advance 单码 → 其余两写端点 403（三写码彼此独立——最小授权逐动作授受）")
-    void given_nonSuperAdminWithProductionAdvanceOnly_when_otherTwoWriteEndpoints_then_403() {
-        String token = login(usernameWithProductionAdvanceOnly);
-        assertThat(postWithToken(PRODUCTION_UPDATE_ENDPOINT, PRODUCTION_UPDATE_BODY, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(postWithToken(PRODUCTION_SUPPLEMENT_ENDPOINT, PRODUCTION_SUPPLEMENT_BODY, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-    }
-
-    @Test
     @DisplayName("非超管且拥有 production:read → 承接详情 200（两态第一实值 number、留痕时间线系统建档行在场）")
     void given_nonSuperAdminWithProductionRead_when_getHandoff_then_200AndHandoffMirrored() throws Exception {
         String token = login(usernameWithReadPermission);
@@ -7182,16 +6830,6 @@ class AiplatformRbacEnforcementIntegrationTest {
                 .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(putWithToken(PROVIDER_ACCOUNT_BALANCE_THRESHOLD_ENDPOINT,
                 PROVIDER_ACCOUNT_BALANCE_THRESHOLD_BODY, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-    }
-
-    @Test
-    @DisplayName("仅 provider-account:delete 单码 → 创建/维护 403（三写码彼此独立——最小授权逐动作授受）")
-    void given_nonSuperAdminWithDeleteOnly_when_otherTwoWriteEndpoints_then_403() {
-        String token = login(usernameWithProviderDeleteOnly);
-        assertThat(postWithToken(PROVIDER_ACCOUNTS_ENDPOINT, PROVIDER_ACCOUNT_CREATE_BODY, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(putWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, PROVIDER_ACCOUNT_UPDATE_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
     }
 
@@ -7426,8 +7064,8 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("三余额写码专用运营 → 刷新/改设置/改阈值 200（操作者透传＋回执形状）且账号四码/读口 403；账号四写码亦不越权三余额写码")
-    void given_nonSuperAdminWithProviderBalanceWriteCodes_when_threeWrites_then_200AndCodesIsolated() throws Exception {
+    @DisplayName("provider-account:write 运营 → 刷新/改设置/改阈值 200（操作者透传＋回执形状）；读口 403（读写分权）")
+    void given_nonSuperAdminWithProviderAccountWrite_when_balanceWrites_then_200AndReadEndpoints403() throws Exception {
         String token = login(usernameWithProviderBalanceWrite);
 
         // 刷新：回执＝账号清单（含 8 余额字段，数值 JSON number）；操作者经 RequestContext 抵达出站
@@ -7481,7 +7119,7 @@ class AiplatformRbacEnforcementIntegrationTest {
                 thresholdCaptor.capture());
         assertThat(thresholdCaptor.getValue().threshold()).isEqualByComparingTo("80.00");
 
-        // 三新写码不含读码与账号三写码——账号四码端点与余额三读口均 403
+        // 域级写码不含读码——账号读口与余额三读口均 403（读写分权）
         assertThat(getWithToken(PROVIDER_ACCOUNTS_ENDPOINT, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(getWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, token).getStatusCode())
@@ -7492,23 +7130,11 @@ class AiplatformRbacEnforcementIntegrationTest {
                 .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(getWithToken(PROVIDER_ACCOUNT_BALANCE_ALERT_TRACES_ENDPOINT, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(postWithToken(PROVIDER_ACCOUNTS_ENDPOINT, PROVIDER_ACCOUNT_CREATE_BODY, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(putWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, PROVIDER_ACCOUNT_UPDATE_BODY, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(deleteWithToken(PROVIDER_ACCOUNT_DETAIL_ENDPOINT, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
 
-        // 反向隔离：持账号三写码（create/update/delete）亦不越权三余额写码
+        // 域级写码合并（provider-account:write）：账号写运营（同持一码）同样可调余额刷新写口
         String accountWriteToken = login(usernameWithProviderAccountWrite);
         assertThat(postWithToken(PROVIDER_ACCOUNT_BALANCE_REFRESH_ENDPOINT, accountWriteToken).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(putWithToken(PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_ENDPOINT,
-                PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_BODY, accountWriteToken).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(putWithToken(PROVIDER_ACCOUNT_BALANCE_THRESHOLD_ENDPOINT,
-                PROVIDER_ACCOUNT_BALANCE_THRESHOLD_BODY, accountWriteToken).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
+                .isEqualTo(HttpStatus.OK);
     }
 
     @Test
@@ -7537,23 +7163,6 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(row.path("balanceRed").asBoolean()).isFalse();
         assertThat(row.path("balanceQueryable").asBoolean()).isTrue();
         assertThat(row.path("balanceCurrency").asText()).isEqualTo("CNY");
-    }
-
-    @Test
-    @DisplayName("仅 provider-account:balance-refresh 单码 → 只放行刷新 200，改设置/改阈值/读面均 403（写码彼此独立）")
-    void given_nonSuperAdminWithBalanceRefreshOnly_when_writeAndRead_then_onlyRefreshAllowed() {
-        String token = login(usernameWithProviderBalanceRefreshOnly);
-
-        assertThat(postWithToken(PROVIDER_ACCOUNT_BALANCE_REFRESH_ENDPOINT, token).getStatusCode())
-                .isEqualTo(HttpStatus.OK);
-        assertThat(putWithToken(PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_ENDPOINT,
-                PROVIDER_ACCOUNT_BALANCE_ALERT_SETTINGS_BODY, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(putWithToken(PROVIDER_ACCOUNT_BALANCE_THRESHOLD_ENDPOINT,
-                PROVIDER_ACCOUNT_BALANCE_THRESHOLD_BODY, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(getWithToken(PROVIDER_ACCOUNT_BALANCE_ALERTS_ENDPOINT, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -7724,16 +7333,6 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(putWithToken(MODEL_CONFIG_DETAIL_ENDPOINT, MODEL_CONFIG_UPDATE_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(deleteWithToken(MODEL_CONFIG_DETAIL_ENDPOINT, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-    }
-
-    @Test
-    @DisplayName("仅 model-config:delete 单码 → 创建/维护 403（三写码彼此独立——最小授权逐动作授受）")
-    void given_nonSuperAdminWithConfigDeleteOnly_when_otherTwoWriteEndpoints_then_403() {
-        String token = login(usernameWithConfigDeleteOnly);
-        assertThat(postWithToken(MODEL_CONFIGS_ENDPOINT, MODEL_CONFIG_CREATE_BODY, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(putWithToken(MODEL_CONFIG_DETAIL_ENDPOINT, MODEL_CONFIG_UPDATE_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
     }
 
@@ -7913,7 +7512,7 @@ class AiplatformRbacEnforcementIntegrationTest {
     // ========== 候选队列（#139，三写码 candidate:create/update/delete＋两读端点复用 model-config:read）· 三态逐码 + 北向出口形状 + 操作者透传 ==========
 
     @Test
-    @DisplayName("非超管且缺少权限 → 候选队列五端点 403（两读端点复用 model-config:read＋三写口各一码——无码不串、配置写码不越权候选写口）")
+    @DisplayName("非超管且缺少权限 → 候选队列五端点 403；仅持 model-config:read 无写码 → 候选三写口 403（读写分权）")
     void given_nonSuperAdminWithoutPermission_when_candidateEndpoints_then_403() {
         String token = login(usernameWithoutPermission);
         assertThat(getWithToken(CANDIDATES_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -7926,15 +7525,10 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(getWithToken(CANDIDATES_ENDPOINT + "/traces", token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
 
-        // 候选误操作面与配置本体分权（两域独立写码的本意）：持有配置三写码
-        // （model-config:create/update/delete）不含候选码——候选三写口照 403（权限码精确匹配，
-        // 配置写码不越权候选写口；读面共用 model-config:read 故读口不在分权族内）
-        String configWriteToken = login(usernameWithModelConfigWrite);
-        assertThat(postWithToken(CANDIDATES_ENDPOINT, CANDIDATE_CREATE_BODY, configWriteToken)
-                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(putWithToken(CANDIDATE_DETAIL_ENDPOINT, CANDIDATE_UPDATE_BODY, configWriteToken)
-                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(deleteWithToken(CANDIDATE_DETAIL_ENDPOINT, configWriteToken)
+        // 候选队列写口与配置本体同挂 model-config:write（域级写码合并）；仅持 model-config:read
+        // 的读角色三写口 403（读写分权）
+        String readOnlyToken = login(usernameWithReadPermission);
+        assertThat(postWithToken(CANDIDATES_ENDPOINT, CANDIDATE_CREATE_BODY, readOnlyToken)
                 .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
@@ -7962,16 +7556,6 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(putWithToken(CANDIDATE_DETAIL_ENDPOINT, CANDIDATE_UPDATE_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(deleteWithToken(CANDIDATE_DETAIL_ENDPOINT, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-    }
-
-    @Test
-    @DisplayName("仅 candidate:delete 单码 → 创建/维护 403（三写码彼此独立——最小授权逐动作授受）")
-    void given_nonSuperAdminWithCandidateDeleteOnly_when_otherTwoWriteEndpoints_then_403() {
-        String token = login(usernameWithCandidateDeleteOnly);
-        assertThat(postWithToken(CANDIDATES_ENDPOINT, CANDIDATE_CREATE_BODY, token).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(putWithToken(CANDIDATE_DETAIL_ENDPOINT, CANDIDATE_UPDATE_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
     }
 
@@ -8166,16 +7750,6 @@ class AiplatformRbacEnforcementIntegrationTest {
                 .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(deleteWithToken(CAPABILITY_CANDIDATE_DETAIL_ENDPOINT, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
-    }
-
-    @Test
-    @DisplayName("仅 capability-config:delete 单码 → 创建/维护 403（三写码彼此独立——最小授权逐动作授受）")
-    void given_nonSuperAdminWithCapabilityDeleteOnly_when_otherTwoWriteEndpoints_then_403() {
-        String token = login(usernameWithCapabilityDeleteOnly);
-        assertThat(postWithToken(CAPABILITY_CANDIDATES_ENDPOINT, CAPABILITY_CANDIDATE_CREATE_BODY, token)
-                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(putWithToken(CAPABILITY_CANDIDATE_DETAIL_ENDPOINT, CAPABILITY_CANDIDATE_UPDATE_BODY, token)
-                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -8540,7 +8114,7 @@ class AiplatformRbacEnforcementIntegrationTest {
     // 命中留痕与向量健康同域同观测性质共用 knowledge:read）· 权限三态 + 北向出口形状 + 绑定层裁决 ==========
 
     @Test
-    @DisplayName("非超管且拥有 admin:aiplatform:flywheel:read → 飞轮三个数 200，项目行七件＋summary 六件镜像 provider")
+    @DisplayName("非超管且拥有 admin:aiplatform:knowledge:read → 飞轮三个数 200，项目行七件＋summary 六件镜像 provider")
     void given_nonSuperAdminWithFlywheelRead_when_getStats_then_200AndShapeMirrorsProvider() throws Exception {
         String token = login(usernameWithReadPermission);
 
@@ -8660,24 +8234,17 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("仅 flywheel:read → 知识观测两读口 403；仅 knowledge:read → 两读口同码放行、飞轮 403（两读码互不串）")
-    void given_singleDomainReadCodes_when_crossDomainAccess_then_noCodeBleed() {
-        // 仅飞轮读码：飞轮 200、知识观测两读口 403（观测面分域授受）
-        String flywheelToken = login(usernameWithFlywheelOnly);
-        assertThat(getWithToken(FLYWHEEL_STATS_ENDPOINT, flywheelToken).getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(getWithToken(KNOWLEDGE_RETRIEVALS_ENDPOINT, flywheelToken).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(getWithToken(KNOWLEDGE_HEALTH_ENDPOINT, flywheelToken).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-
-        // 仅知识读码：命中留痕＋向量健康两读口同码放行（共用一码——同域同观测性质）、飞轮 403
-        String knowledgeToken = login(usernameWithKnowledgeOnly);
-        assertThat(getWithToken(KNOWLEDGE_RETRIEVALS_ENDPOINT, knowledgeToken).getStatusCode())
-                .isEqualTo(HttpStatus.OK);
-        assertThat(getWithToken(KNOWLEDGE_HEALTH_ENDPOINT, knowledgeToken).getStatusCode())
-                .isEqualTo(HttpStatus.OK);
-        assertThat(getWithToken(FLYWHEEL_STATS_ENDPOINT, knowledgeToken).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
+    @DisplayName("knowledge:read 一码覆盖飞轮三个数与知识观测三读口（合并共用）；不越权 run-records/safety-record（域级读码不串）")
+    void given_knowledgeReadOnly_when_crossDomainAccess_then_sharedWithinKnowledgeButNotOthers() {
+        for (String token : List.of(login(usernameWithFlywheelOnly), login(usernameWithKnowledgeOnly))) {
+            assertThat(getWithToken(FLYWHEEL_STATS_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(getWithToken(KNOWLEDGE_RETRIEVALS_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(getWithToken(KNOWLEDGE_HEALTH_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(getWithToken(RUN_RECORDS_BASE_ENDPOINT + "/daily", token).getStatusCode())
+                    .isEqualTo(HttpStatus.FORBIDDEN);
+            assertThat(getWithToken(SAFETY_RECORD_WEEKLY_COUNTS_ENDPOINT, token).getStatusCode())
+                    .isEqualTo(HttpStatus.FORBIDDEN);
+        }
     }
 
     @Test
@@ -9061,27 +8628,6 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     // ========== 错误信封透传（忠实透传，不做映射） ==========
-
-    @Test
-    @DisplayName("下游 IDN_004 → 北向 HTTP 404 + 信封 code=6004 + message 原文（不映射为 BaseCodeMessage）")
-    void given_idn004FromDownstream_when_getProfile_then_errorEnvelopePassedThrough() throws Exception {
-        // 错误信封翻译已归 AiplatformClient（wire 契约测试钉死）；此处经真实 from() 翻译路径构造
-        // 透传异常，验证北向 advice 在真实 MVC 层还原 provider 形状
-        when(aiplatformClient.getAccountProfile(eq("auth0|unknown"))).thenThrow(
-                AiplatformUpstreamException.from(
-                        new OpenApiClientException(404, "{\"code\":6004,\"message\":\"账号不存在\",\"data\":null}")));
-
-        String token = login(usernameWithReadPermission);
-        ResponseEntity<String> response = getWithToken(
-                "/api/admin/aiplatform/accounts/auth0|unknown", token);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        JsonNode root = objectMapper.readTree(response.getBody());
-        // 信封 code＝数字业务码 6004（IDN_004），而非映射后的 404——前端比对 aiplatform 业务码的分支活
-        assertThat(root.path("code").asInt()).isEqualTo(6004);
-        assertThat(root.path("message").asText()).isEqualTo("账号不存在");
-        assertThat(root.path("data").isNull()).isTrue();
-    }
 
     /**
      * 超管自包含种子登录（#144/#145 两票 bypass 用例共用）：SUPER_ADMIN 角色固定 code 全类

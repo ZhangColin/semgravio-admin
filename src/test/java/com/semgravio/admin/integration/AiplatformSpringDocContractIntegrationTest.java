@@ -1043,7 +1043,7 @@ class AiplatformSpringDocContractIntegrationTest {
     }
 
     @Test
-    @DisplayName("swagger 契约：工具面三端点 @Operation 描述镜像 provider（清单 main＋executor 两槽均有实行集、旧/新开关写口并存、生成内核同名增强独立开关 + PRJ_035/036/037/034 数字码在场）")
+    @DisplayName("swagger 契约：工具面两端点 @Operation 描述镜像 provider（清单 main＋executor 两槽均有实行集、槽位开关写口、旧路径已删 + PRJ_035/036/037/034 数字码在场）")
     void given_agentToolEndpoints_when_readOperations_then_descriptionsMirrorProvider() throws Exception {
         JsonNode paths = apiDocs().path("paths");
 
@@ -1073,31 +1073,9 @@ class AiplatformSpringDocContractIntegrationTest {
                 .doesNotContain("三槽位")
                 .doesNotContain("子智能体声明工具面");
 
-        // 旧开关写口（等价 main 主智能体行）：窄幅语义＋动态生效＋配置留痕同机制＋四错误族
-        // 数字码＋回执同形＋PUT 动词；骨架工具举例＝现行六件（含 read_document）；生成内核行
-        // 同名工具指向带槽位路径（slot=executor）
-        JsonNode toggle = paths.path("/api/admin/aiplatform/agent-tools/{toolName}").path("put");
-        assertThat(toggle.isMissingNode()).as("api-docs 应含旧增强工具开关端点（PUT 动词）").isFalse();
-        assertThat(toggle.path("summary").asText(""))
-                .contains("增强工具开关").contains("窄幅：关即退出装配面、开即回归")
-                .contains("主智能体行缺省腿");
-        assertThat(toggle.path("description").asText(""))
-                .contains("web_search").contains("fetch_url")
-                .contains("退出主智能体槽位装配面")
-                .contains("进行中 run 不定格")
-                .contains("配置留痕")
-                .contains("幂等回执零写入")
-                .contains("回滚＝旧值写回")
-                .contains("PRJ_036").contains("4036")
-                .contains("PRJ_035").contains("4035")
-                .contains("PRJ_037").contains("4037")
-                .contains("PRJ_034").contains("4034")
-                .contains("回执＝开关后工具行")
-                .contains("ask_user").contains("read_document")
-                .contains("query_project_facts")
-                .contains("生成内核行的同名工具走带槽位路径（slot=executor）")
-                .contains("PUT")
-                .doesNotContain("收口信号");
+        // 旧路径（等价 main 行的窄幅开关）随平台删除（issue #161）——api-docs 不得回潮
+        assertThat(paths.path("/api/admin/aiplatform/agent-tools/{toolName}").isMissingNode())
+                .as("旧 PUT /agent-tools/{toolName} 已删除，api-docs 不得再出现").isTrue();
 
         // 新开关写口（按槽位）：slot/toolName 双路径参数＋main／executor 同名增强各自独立＋
         // 窄幅语义＋配置留痕＋四错误族数字码＋回执同形＋PUT 动词
@@ -1452,7 +1430,7 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("合同冻结集")
                 .contains("需更新")
                 .contains("操作者不落痕")
-                .contains("order:scope")
+                .contains("order:write")
                 .contains("ORD_029").contains("5029")
                 .contains("ORD_030").contains("5030")
                 .contains("ORD_033").contains("5033");
@@ -2428,7 +2406,7 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("GET /provider-accounts")
                 .contains("8 个余额字段")
                 .contains("非幂等只读探测")
-                .contains("provider-account:balance-refresh")
+                .contains("provider-account:write")
                 .contains("零留痕");
         assertThat(refresh.path("post").path("requestBody").isMissingNode()).isTrue();
 
@@ -2464,7 +2442,7 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("X-User-Id/X-User-Name")
                 .contains("PRJ_034").contains("4034")
                 .contains("PRJ_108").contains("4108")
-                .contains("provider-account:balance-alert-settings");
+                .contains("provider-account:write");
         assertThat(settingsPut.path("requestBody").path("content").path("application/json")
                 .path("schema").path("$ref").asText())
                 .endsWith("/AiplatformProviderAccountBalanceAlertSettingsCommand");
@@ -2496,7 +2474,7 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("PRJ_065").contains("4065")
                 .contains("PRJ_107").contains("4107")
                 .contains("PRJ_034").contains("4034")
-                .contains("provider-account:balance-threshold");
+                .contains("provider-account:write");
         assertThat(threshold.path("put").path("requestBody").path("content").path("application/json")
                 .path("schema").path("$ref").asText())
                 .endsWith("/AiplatformProviderAccountBalanceThresholdCommand");

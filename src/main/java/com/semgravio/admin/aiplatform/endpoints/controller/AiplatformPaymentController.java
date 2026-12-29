@@ -40,9 +40,8 @@ import org.springframework.web.bind.annotation.RestController;
  * BFF 零推导零校验零状态机复算。错误经 {@code AiplatformUpstreamErrorAdvice} 原样透传
  * （如 404 ORD_036→5036、409 ORD_044→5044、400 ORD_042→5042）。</p>
  *
- * <p>权限码（spec #102 A 批，V22 已一次记账零迁移）：读 {@code payment:read} 一码（计划
- * 详情＋凭证直出共用）＋写 {@code payment:update-plan/verify/reject} 三码——读写分权、
- * 每写操作一码惯例（最小授权：角色可按动作粒度授受）。核验/打回操作者身份由框架
+ * <p>权限码：读 {@code payment:read} 一码（计划详情＋凭证直出共用）＋写 {@code payment:write}
+ * （节点录入/打回）＋敏感动作独立码 {@code payment:verify}（到账核验）——读写分权。核验/打回操作者身份由框架
  * {@code OpenApiClient} 自动透传 {@code X-User-Id/X-User-Name} 出站头（provider 核验
  * 留痕以操作者为审计正身、缺头 ORD_043 拒——北向无操作者字段，前端无法伪造留痕）。</p>
  *
@@ -94,8 +93,8 @@ public class AiplatformPaymentController {
     @PostMapping("/orders/{orderId}/payment-plan/nodes")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:payment:update-plan",
-            name = "AI 平台 / 付款节点录入",
+            value = "admin:aiplatform:payment:write",
+            name = "AI 平台 / 付款核验维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "付款节点录入（整组替换，含开工门设定）——透传 aiplatform",
@@ -150,8 +149,8 @@ public class AiplatformPaymentController {
     @PostMapping("/orders/{orderId}/payment-nodes/{nodeId}/reject")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:payment:reject",
-            name = "AI 平台 / 付款打回",
+            value = "admin:aiplatform:payment:write",
+            name = "AI 平台 / 付款核验维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "打回（依据必填留痕，回待支付）——透传 aiplatform",

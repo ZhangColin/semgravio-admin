@@ -41,7 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 缺省值会改写状态，调用方需先读后写、全量携带当前值，BFF 不服务端回填。</p>
  *
  * <p>权限码：读 {@code agent-config:read} 挂两座读面/留痕读面＋边缘读面/留痕读面四端点；写
- * {@code agent-config:update} 独立成码（两座全量写与边缘配置写共用）。写口操作者经框架
+ * {@code agent-config:write} 挂写面（两座全量写与边缘配置写共用）。写口操作者经框架
  * {@code OpenApiClient} 自动透传 {@code X-User-Id/X-User-Name} 出站头，provider 落痕——缺头由
  * provider 域面守卫 400 PRJ_034（数字业务码 4034）拦截，admin 不拦。</p>
  *
@@ -93,7 +93,7 @@ public class AiplatformAgentConfigController {
     @PutMapping("/{agentKey}")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:agent-config:update",
+            value = "admin:aiplatform:agent-config:write",
             name = "AI 平台 / 智能体配置维护",
             scope = AdminScopes.ADMIN
     )
@@ -171,7 +171,7 @@ public class AiplatformAgentConfigController {
     @PutMapping("/edge/{edgeKey}")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:agent-config:update",
+            value = "admin:aiplatform:agent-config:write",
             name = "AI 平台 / 智能体配置维护",
             scope = AdminScopes.ADMIN
     )

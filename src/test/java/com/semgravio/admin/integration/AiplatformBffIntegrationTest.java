@@ -27,7 +27,6 @@ import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabas
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 
-import com.semgravio.admin.aiplatform.application.AiplatformAccountAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformAgentConfigAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformAgentToolAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformBillingAppService;
@@ -89,7 +88,6 @@ import com.semgravio.admin.aiplatform.application.dto.query.AiplatformOrderQuery
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformPriceEntryQuery;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformProjectQuery;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformWorkspaceQuery;
-import com.semgravio.admin.aiplatform.application.dto.response.AiplatformAccountProfileResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformBillingActionResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformContractDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformContractResponse;
@@ -118,7 +116,6 @@ import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProject
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProjectSummaryResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformWorkspaceDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformWorkspaceSummaryResponse;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAccountProfileWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigUpdateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigWireResponse;
@@ -259,9 +256,6 @@ import com.cartisan.web.response.PageResponse;
 class AiplatformBffIntegrationTest {
 
     @Autowired
-    private AiplatformAccountAppService accountAppService;
-
-    @Autowired
     private AiplatformOrderAppService orderAppService;
 
     @Autowired
@@ -323,42 +317,6 @@ class AiplatformBffIntegrationTest {
 
     @MockBean
     private AiplatformClient aiplatformClient;
-
-    // ========== 账号档案 · DTO 映射 ==========
-
-    @Test
-    void given_accountProfile_when_get_then_returnMappedProfile() {
-        when(aiplatformClient.getAccountProfile("auth0|65f2c8a1")).thenReturn(
-                new AiplatformAccountProfileWireResponse(
-                        "3829492001234567", "auth0|65f2c8a1", "文野",
-                        LocalDateTime.of(2026, 1, 15, 10, 30, 0)));
-
-        AiplatformAccountProfileResponse profile = accountAppService.getAccountProfile("auth0|65f2c8a1");
-
-        // DTO 映射：wire → response 逐字段（逐字镜像——无增删字段、无换型）
-        assertThat(profile.id()).isEqualTo("3829492001234567");           // String（TSID 十进制串）
-        assertThat(profile.externalId()).isEqualTo("auth0|65f2c8a1");
-        assertThat(profile.displayName()).isEqualTo("文野");
-        assertThat(profile.createdAt()).isEqualTo(LocalDateTime.of(2026, 1, 15, 10, 30, 0));
-    }
-
-    @Test
-    void given_wireTranslationThrowsUpstream_when_get_then_propagateWithoutMapping() {
-        // 错误信封已由 AiplatformClient 翻译为透传异常（IDN_004→HTTP 404 + 数字业务码 6004），
-        // AppService 不再二次翻译——原样上抛，由北向 advice 还原 provider 信封
-        when(aiplatformClient.getAccountProfile("auth0|unknown")).thenThrow(
-                AiplatformUpstreamException.from(
-                        new OpenApiClientException(404, "{\"code\":6004,\"message\":\"账号不存在\",\"data\":null}")));
-
-        assertThatThrownBy(() -> accountAppService.getAccountProfile("auth0|unknown"))
-                .isInstanceOf(AiplatformUpstreamException.class)
-                .satisfies(e -> {
-                    var upstream = (AiplatformUpstreamException) e;
-                    assertThat(upstream.httpStatus()).isEqualTo(404);
-                    assertThat(upstream.envelopeCode()).isEqualTo(6004);
-                    assertThat(upstream.getMessage()).isEqualTo("账号不存在");
-                });
-    }
 
     // ========== 订单清单 · query→wire 映射 + 分页 1-based 透传 ==========
 
@@ -4115,27 +4073,6 @@ class AiplatformBffIntegrationTest {
         assertThat(kernelSearch.kind()).isEqualTo("ENHANCEMENT");
         assertThat(kernelSearch.enabled()).isFalse();
         assertThat(kernelSearch.description()).contains("生成内核联网搜索");
-    }
-
-    @Test
-    void given_legacyToggleCommand_when_toggleTool_then_wireCommandMappedAndReceiptMirrored() {
-        when(aiplatformClient.toggleAgentTool(eq("web_search"),
-                any(AiplatformAgentToolToggleWireRequest.class)))
-                .thenReturn(new AiplatformAgentToolWireResponse("web_search", "ENHANCEMENT", false,
-                        "自主搜索调研补缺口（增强可关——成本与滥用可控）"));
-
-        var receipt = agentToolAppService.toggleTool("web_search",
-                new AiplatformAgentToolToggleCommand(false));
-
-        // 旧路径映射到 toggleAgentTool（等价 main 行），命令体 {enabled} 逐字映射；回执四件绑定
-        ArgumentCaptor<AiplatformAgentToolToggleWireRequest> captor =
-                ArgumentCaptor.forClass(AiplatformAgentToolToggleWireRequest.class);
-        verify(aiplatformClient).toggleAgentTool(eq("web_search"), captor.capture());
-        assertThat(captor.getValue()).isEqualTo(new AiplatformAgentToolToggleWireRequest(false));
-        assertThat(receipt.name()).isEqualTo("web_search");
-        assertThat(receipt.kind()).isEqualTo("ENHANCEMENT");
-        assertThat(receipt.enabled()).isFalse();
-        assertThat(receipt.description()).contains("增强可关");
     }
 
     @Test

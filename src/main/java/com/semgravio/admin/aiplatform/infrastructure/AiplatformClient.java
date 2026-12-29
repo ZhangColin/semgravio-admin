@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import com.semgravio.admin.aiplatform.application.AiplatformUpstreamException;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAccountProfileWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigUpdateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigWireResponse;
@@ -173,11 +172,6 @@ import org.springframework.stereotype.Component;
 public class AiplatformClient {
 
     private static final Logger log = LoggerFactory.getLogger(AiplatformClient.class);
-
-    // aiplatform 账号读口返回 ApiResponse<BackofficeAccountProfileResponse> 信封（{code,message,data}），
-    // 须按信封反序列化并取 .data()（与 payment/identity 列表端点同款，#63 wire 契约测试钉死）。
-    private static final TypeReference<ApiResponse<AiplatformAccountProfileWireResponse>> ACCOUNT_PROFILE_TYPEREF =
-            new TypeReference<>() {};
 
     // 订单清单返回 ApiResponse<PageResponse<BackofficeOrderSummaryResponse>> 信封（data 内 {items,total,page,size}，
     // page 1-based）——须按信封反序列化并取 .data()（payment PAYMENT_PAGE_TYPEREF 同款隐患口径）。
@@ -513,27 +507,6 @@ public class AiplatformClient {
                             @Value("${admin.aiplatform.base-url}") String baseUrl) {
         this.openApiClient = openApiClient;
         this.baseUrl = baseUrl;
-    }
-
-    /**
-     * 查询账号极简档案（透传 aiplatform）——按 externalId 查 id/externalId/displayName/createdAt 四字段。
-     *
-     * <p>对接 aiplatform {@code GET /api/backoffice/accounts/{externalId}}（#154 已冻结）：返回
-     * {@code ApiResponse<BackofficeAccountProfileResponse>}；externalId 未命中时 HTTP 404 +
-     * 数字业务码 6004（IDN_004）——原样经 {@link AiplatformUpstreamException} 透传北向。</p>
-     *
-     * @param externalId 外部身份标识（OIDC sub＝identity 账户 Id）
-     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 IDN_004 等，不做映射）
-     */
-    public AiplatformAccountProfileWireResponse getAccountProfile(String externalId) {
-        String url = baseUrl + "/api/backoffice/accounts/" + encode(externalId);
-        log.debug("AiplatformClient.getAccountProfile: {}", url);
-        try {
-            ApiResponse<AiplatformAccountProfileWireResponse> resp = openApiClient.get(url, ACCOUNT_PROFILE_TYPEREF);
-            return resp.data();
-        } catch (OpenApiClientException e) {
-            throw AiplatformUpstreamException.from(e);
-        }
     }
 
     /**
@@ -2955,43 +2928,6 @@ public class AiplatformClient {
         try {
             ApiResponse<List<AiplatformAgentToolSlotWireResponse>> resp =
                     openApiClient.get(url, AGENT_TOOL_SLOT_LIST_TYPEREF);
-            return resp.data();
-        } catch (OpenApiClientException e) {
-            throw AiplatformUpstreamException.from(e);
-        }
-    }
-
-    /**
-     * 增强工具开关（透传 aiplatform，技能线 T6 写口）——按工具注册名窄幅开关（旧路径，
-     * 等价 main 主智能体行），仅增强工具（web_search/fetch_url）接受：enabled=false 该工具
-     * 退出主智能体槽位装配面（模型不可见），true 回归——动态生效（下一轮命令构建即新装配，
-     * 进行中 run 不定格）。变更走配置留痕（与智能体配置同机制：值面有动才落痕、幂等回执
-     * 零写入、回滚＝旧值写回）。生成内核（executor）行同名工具走带槽位路径
-     * {@link #toggleAgentToolInSlot}。
-     *
-     * <p>对接 aiplatform {@code PUT /api/backoffice/agent-tools/{toolName}}（#252）：请求体
-     * {@code {enabled}} 单字段逐字镜像（Boolean 装箱——null 出站在场＝provider 判缺目标态
-     * 400 PRJ_037＝数字业务码 4037，无缺省翻转语义），HTTP <strong>PUT</strong> 动词
-     * ——经框架 {@link OpenApiClient#put}（与 {@code post} 同走 sendWithBody 序列化＋签名
-     * 路径，槽位指派/智能体配置先例），返回 {@code ApiResponse<BackofficeAgentToolResponse>}
-     * （回执＝开关后工具行，与清单嵌套行同形）。{@code toolName} 为字符串路径参数
-     * （工具注册名）原样出站——admin 透传不预校验：未知名 404 PRJ_035（4035——清单读面
-     * 即全集）、骨架/harness 内建 403 PRJ_036（4036——ADR-0021 编排权不下放配置）均
-     * provider 裁决原样透传。操作者身份经框架 {@code OpenApiClient} 自动带
-     * {@code X-User-Id/X-User-Name} 头（开关写必留痕，<strong>缺头 400 PRJ_034</strong>
-     * ＝数字业务码 4034）。</p>
-     *
-     * @param toolName 工具注册名（增强两件 web_search/fetch_url；admin 不预检）
-     * @param command  开关命令体（由应用层从北向命令映射而来——缺 body 传 null enabled，目标态合法性归 provider 写用例）
-     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_035、403 PRJ_036、400 PRJ_037/034 等，不做映射）
-     */
-    public AiplatformAgentToolWireResponse toggleAgentTool(
-            String toolName, AiplatformAgentToolToggleWireRequest command) {
-        String url = baseUrl + "/api/backoffice/agent-tools/" + encode(toolName);
-        log.debug("AiplatformClient.toggleAgentTool: {}", url);
-        try {
-            ApiResponse<AiplatformAgentToolWireResponse> resp =
-                    openApiClient.put(url, command, AGENT_TOOL_TYPEREF);
             return resp.data();
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);

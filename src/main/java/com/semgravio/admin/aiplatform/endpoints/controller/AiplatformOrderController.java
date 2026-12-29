@@ -56,9 +56,8 @@ import org.springframework.web.bind.annotation.RestController;
  * 北向请求 page 1-based、回显 provider 1-based 原值，全链零换算；provider clamp
  * （page≥1、size∈[1,100]）行为透传，BFF 不重复夹取。</p>
  *
- * <p>权限码（spec #62）：读 {@code order:read} 一码（#64）；四写操作各自独立成码
- * （{@code order:quote|scope|cancel|retry-archive}——scope #108）——最小授权（如只给
- * 定价员配报价、给商务配范围录入，而不给取消/归档）。操作者身份由框架 OpenApiClient
+ * <p>权限码两枚：读 {@code order:read} 一码；四写操作（报价/范围录入/取消/重试归档）共用
+ * {@code order:write} 一码——读写分权。操作者身份由框架 OpenApiClient
  * 自动透传 {@code X-User-Id/X-User-Name} 出站头（identity 同款），provider 落痕价目行
  * （报价）/订单行（取消/归档）；scope 工作副本现值语义无 append-only 留痕——操作者不落痕。
  * 认知口径：操作者＝admin 侧管理员，非 aiplatform 平台用户；北向无操作者字段，
@@ -169,8 +168,8 @@ public class AiplatformOrderController {
     @PostMapping("/{id}/quote")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:order:quote",
-            name = "AI 平台 / 订单报价改价",
+            value = "admin:aiplatform:order:write",
+            name = "AI 平台 / 订单维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "提交报价（已报价态重复提交＝改价）——透传 aiplatform",
@@ -196,8 +195,8 @@ public class AiplatformOrderController {
     @PostMapping("/{id}/scope")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:order:scope",
-            name = "AI 平台 / 订单范围录入",
+            value = "admin:aiplatform:order:write",
+            name = "AI 平台 / 订单维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "录入范围文本（三段整组替换）——透传 aiplatform",
@@ -214,8 +213,7 @@ public class AiplatformOrderController {
                     + "订单不存在（含畸形 id）404 ORD_001（数字业务码 5001）；"
                     + "三段缺失 400 ORD_029（5029）；超长（每段至多 2000 字）400 ORD_030（5030）；"
                     + "限未支付态：已支付/已终结 409 ORD_033（5033——已支付蕴含合同签署完成、"
-                    + "约定已定，不再受理）。独立写码 order:scope（读写分权、与其余三写码互不串"
-                    + "——合同底稿录入与定价/处置/归档分权授受）。")
+                    + "约定已定，不再受理）。写码 order:write（读写分权）。")
     public ApiResponse<AiplatformOrderResponse> scope(
             @PathVariable String id, @RequestBody AiplatformOrderScopeCommand command) {
         return ApiResponse.ok(orderAppService.enterScope(id, command));
@@ -224,8 +222,8 @@ public class AiplatformOrderController {
     @PostMapping("/{id}/cancel")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:order:cancel",
-            name = "AI 平台 / 订单取消",
+            value = "admin:aiplatform:order:write",
+            name = "AI 平台 / 订单维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "运营取消订单（限未支付态，签署完成后关门）——透传 aiplatform",
@@ -250,8 +248,8 @@ public class AiplatformOrderController {
     @PostMapping("/{id}/retry-archive")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:order:retry-archive",
-            name = "AI 平台 / 订单重试归档",
+            value = "admin:aiplatform:order:write",
+            name = "AI 平台 / 订单维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "重试归档（已支付未归档的卡单补归档——唯一归档触发口）——透传 aiplatform",
