@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import com.semgravio.admin.aiplatform.application.AiplatformProjectAppService;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformKeepRunningToggleCommand;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformProjectQuery;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformConversationEntryResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformPrdResponse;
@@ -28,6 +29,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -37,7 +40,8 @@ import org.springframework.validation.annotation.Validated;
  * AI 平台项目控制器——BFF 读路径（清单/详情/对话史/PRD/版本/文件区三端点），issue #65 + #71。
  *
  * <p>北向 {@code /api/admin/aiplatform/projects/**} 逐字镜像 aiplatform
- * {@code /api/backoffice/projects/**}（#159 清单+详情 / #162 深读三组 / #163 文件区）——查询
+ * {@code /api/backoffice/projects/**}（#159 清单+详情 / #162 深读三组 / #163 文件区；#740/#741
+ * 保持运行开关写口与读面字段，issue #159 镜像 aiplatform #739–#743）——查询
  * 参数名、缺省值、分页基准（page 1-based，缺省 1/20）与 provider controller 同形。错误经
  * {@code AiplatformUpstreamErrorAdvice} 原样透传（如 404 PRJ_001→4001、400 PRJ_014→4014、
  * 404 PRJ_015→4015、404 PRJ_028→4028、400 PRJ_020~023→4020~4023、404 WSP_016→1016、
@@ -45,7 +49,8 @@ import org.springframework.validation.annotation.Validated;
  *
  * <p>归档项目全读面照读（provider 工作区保留）；已删项目不可见（provider 真删无墓碑）——语义
  * 透传，BFF 不二次过滤。对话史/PRD/版本/文件区（文件树/文件内容/文件包）归
- * {@code project:read} 同一权限码（spec #62：深读三组与文件区是项目全貌的组成面，不设独立码）。</p>
+ * {@code project:read} 同一权限码（spec #62：深读三组与文件区是项目全貌的组成面，不设独立码）。
+ * 「保持运行」开关写口独立写码 {@code project:keep-running}（窄幅动刀面，与读码/回收写码分权）。</p>
  *
  * @since 0.1.0
  */
@@ -70,18 +75,20 @@ public class AiplatformProjectController {
             name = "AI 平台 / 项目查看",
             scope = AdminScopes.ADMIN
     )
-    @Operation(summary = "项目清单（四维检索，分页 1-based）——透传 aiplatform",
-            description = "监管工作清单：新项目在前（TSID 倒序，provider 定死）。四维可组合、均可缺省"
+    @Operation(summary = "项目清单（五维检索，分页 1-based）——透传 aiplatform",
+            description = "监管工作清单：新项目在前（TSID 倒序，provider 定死）。五维可组合、均可缺省"
                     + "（缺省＝全量）：① status 状态三档<strong>单选</strong>，Integer code（1=进行中 "
                     + "3=已归档；缺省＝全部，归档项目缺省含——照用户面状态过滤先例，与订单清单状态"
                     + "多选有意不同）；② createdFrom/createdTo 创建时间区间（ISO-8601，含两端，如 "
                     + "2026-09-01T00:00:00）；③ externalId 归属账号（provider 换算，换算不到＝空清单"
                     + " 200）；④ projectId 项目 id 精确（TSID 十进制，用户报障贴链接场景；查无/非数值"
-                    + "→空清单 200）。行带 ownerDisplayName（归属账号缺档/无主为 null）。不做项目名"
-                    + "模糊。page 1 基（缺省 1）、size 缺省 20（provider 上界 100），clamp 由 provider "
-                    + "执行、回显 provider 回报值。已删项目不可见（provider 真删无墓碑，BFF 不二次过滤）。"
-                    + "绑定裁决两段：非整数 code/非法时间在本服务绑定层 400（框架信封）；数值但未知的 "
-                    + "code（如 2——码位注销、或 99）由 provider 裁决 400 PRJ_014（数字业务码 4014）透传。")
+                    + "→空清单 200）；⑤ keepRunning 保持运行开关（#740：true=只看开着 / false=只看关闭，"
+                    + "缺省不筛、null 肢不出站）。行带 ownerDisplayName（归属账号缺档/无主为 null）与 "
+                    + "keepRunning（开关状态）。不做项目名模糊。page 1 基（缺省 1）、size 缺省 20（provider "
+                    + "上界 100），clamp 由 provider 执行、回显 provider 回报值。已删项目不可见（provider "
+                    + "真删无墓碑，BFF 不二次过滤）。绑定裁决两段：非整数 code/非法时间在本服务绑定层 400"
+                    + "（框架信封）；数值但未知的 code（如 2——码位注销、或 99）由 provider 裁决 400 "
+                    + "PRJ_014（数字业务码 4014）透传。")
     public ApiResponse<PageResponse<AiplatformProjectSummaryResponse>> projects(
             @RequestParam(required = false) Integer status,
             @RequestParam(required = false)
@@ -90,10 +97,12 @@ public class AiplatformProjectController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime createdTo,
             @RequestParam(required = false) String externalId,
             @RequestParam(required = false) String projectId,
+            @RequestParam(required = false) Boolean keepRunning,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.ok(projectAppService.list(
-                new AiplatformProjectQuery(status, createdFrom, createdTo, externalId, projectId), page, size));
+                new AiplatformProjectQuery(status, createdFrom, createdTo, externalId, projectId, keepRunning),
+                page, size));
     }
 
     @GetMapping("/{id}")
@@ -109,10 +118,40 @@ public class AiplatformProjectController {
                     + "latestOrder＝最近一张任意状态订单，支付归档后承接完整记录取单面；从未下单两者"
                     + "皆空）＋成本指针（costSummary：总成本按币种分桶直读不折算（键=ISO 4217 币种码、"
                     + "值 BigDecimal）+ unpriced 标记——true 时成本不完整；无用量＝空 cost + false "
-                    + "明确空态；明细下钻走成本域端点）。type/status 配 *Name。归档项目照读；"
+                    + "明确空态；明细下钻走成本域端点）＋保持运行四件（keepRunning 开关状态、"
+                    + "keepRunningNote 当前生效备注〔开关关着为 null〕、keepRunningEnabledAt 打开时间"
+                    + "〔首次打开那一刻，关着为 null〕、keepRunningStarting 唤醒在途「正在启动」标记"
+                    + "——#740/#741）。type/status 配 *Name。归档项目照读；"
                     + "项目不存在（含已删）404 PRJ_001（数字业务码 4001）。")
     public ApiResponse<AiplatformProjectDetailResponse> detail(@PathVariable String id) {
         return ApiResponse.ok(projectAppService.getDetail(id));
+    }
+
+    @PutMapping("/{id}/keep-running")
+    @RequireAuth
+    @RequirePermission(
+            value = "admin:aiplatform:project:keep-running",
+            name = "AI 平台 / 项目保持运行开关",
+            scope = AdminScopes.ADMIN
+    )
+    @Operation(summary = "打开/关闭项目「保持运行」开关（写后回更新后的项目详情）——透传 aiplatform",
+            description = "后台运营给单个项目手动打开/关闭「保持运行」开关（#740，issue #159 镜像 "
+                    + "aiplatform #739–#743）：开着期间平台不对该项目自动休眠、自动封存，容器和应用"
+                    + "保持运行；打开时若项目已休眠/封存，平台后台异步唤醒（详情 keepRunningStarting=true"
+                    + " 表示「正在启动」）；关闭即恢复正常回收（不重置闲置时间，下一次扫描按原闲置时间"
+                    + "照常回收）。请求体 { enabled, note? }：enabled 必填（无缺省翻转语义，缺即 400 "
+                    + "PRJ_112＝数字业务码 4112）；note 可选、至多 200 字，超长 400 PRJ_110＝4110"
+                    + "（空白归一 null）。操作人经 X-User-Id/X-User-Name 透传头携带且必填，缺失 400 "
+                    + "PRJ_109＝4109。从没生成过系统的项目打开开关被拒 409 PRJ_111＝4111（先完成一次"
+                    + "生成；关闭不受限）。每次调用（含重复打开/重复关闭）都落一条操作记录；重复同态"
+                    + "调用幂等成功，重复打开保持原打开时间。响应＝更新后的项目详情（含 keepRunning / "
+                    + "keepRunningNote / keepRunningEnabledAt / keepRunningStarting）。项目不存在或畸形 "
+                    + "id 404 PRJ_001（数字业务码 4001）。BFF 不额外收紧校验，错误信封原样透传。"
+                    + "本接口不触发休眠或唤醒。HTTP <strong>PUT</strong> 动词。")
+    public ApiResponse<AiplatformProjectDetailResponse> setKeepRunning(
+            @PathVariable String id,
+            @RequestBody(required = false) AiplatformKeepRunningToggleCommand command) {
+        return ApiResponse.ok(projectAppService.setKeepRunning(id, command));
     }
 
     @GetMapping("/{id}/conversation")

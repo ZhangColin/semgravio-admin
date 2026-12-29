@@ -3,6 +3,11 @@ spring:
     url: ${SPRING_DATASOURCE_URL}
     username: ${SPRING_DATASOURCE_USERNAME}
     password: ${SPRING_DATASOURCE_PASSWORD}
+  # prod 部署形态的迁移不在应用启动自跑——release.sh 先以一次性容器执行
+  # MigrateLauncher（--migrate-only，env 覆盖 SPRING_FLYWAY_ENABLED=true 回开本开关），
+  # 迁移不过整体不启动新版本。本地开发不走 prod profile，启动自跑不变。
+  flyway:
+    enabled: false
   data:
     redis:
       host: ${REDIS_HOST}

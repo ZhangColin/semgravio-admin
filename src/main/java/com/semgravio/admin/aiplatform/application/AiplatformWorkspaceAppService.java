@@ -148,7 +148,7 @@ public class AiplatformWorkspaceAppService {
     private static AiplatformWorkspaceSummaryResponse.ProjectRef toProjectRef(
             AiplatformWorkspaceSummaryWireResponse.ProjectRef wire) {
         return new AiplatformWorkspaceSummaryResponse.ProjectRef(
-                wire.projectId(), wire.name(), wire.archived());
+                wire.projectId(), wire.name(), wire.archived(), wire.keepRunning());
     }
 
     private static AiplatformWorkspaceDetailResponse.MiddlewareResourceObservation toMiddlewareResource(

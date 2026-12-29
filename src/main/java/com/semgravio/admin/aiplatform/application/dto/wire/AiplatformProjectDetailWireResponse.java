@@ -6,9 +6,9 @@ import java.util.Map;
 
 /**
  * aiplatform 项目详情的 wire 镜像——与 aiplatform {@code BackofficeProjectDetailResponse}
- * （#159 项目域 + #164 成本指针）字段同构：清单字段全量＋归属账号显示名＋订单引用＋成本指针。
- * 唯一超前肢：{@code needsUserSupplement}（#119）按 aiplatform #390 契约先行——provider
- * 发版前 wire 缺席＝null（未知），发版后同构恢复。
+ * （#159 项目域 + #164 成本指针 + #740/#741 保持运行四件）字段同构：清单字段全量＋归属账号
+ * 显示名＋订单引用＋成本指针＋保持运行四件。唯一超前肢：{@code needsUserSupplement}（#119）
+ * 按 aiplatform #390 契约先行——provider 发版前 wire 缺席＝null（未知），发版后同构恢复。
  *
  * <p>订单引用（照用户面先例，与订单域互链）：{@code activeOrder}＝未终结订单摘要（有值即冻结
  * 迭代）；{@code latestOrder}＝最近一张任意状态订单（支付归档后承接「完整记录」取单面）；从未
@@ -52,13 +52,6 @@ public record AiplatformProjectDetailWireResponse(
         /** 是否已归档（单向终点） */
         Boolean archived,
 
-        /**
-         * 「需用户补充」项目级盖帽标志（#338 置位/清零写口的回读肢——对接 aiplatform #390
-         * 读面增量）。Boolean 装箱：provider 发版前 wire 无此肢，缺席反序列化 null＝未下发
-         * （未知），不冒充 false；发版后真值直读。
-         */
-        Boolean needsUserSupplement,
-
         /** 创建时间 */
         LocalDateTime createdAt,
 
@@ -78,7 +71,27 @@ public record AiplatformProjectDetailWireResponse(
         AiplatformOrderBriefWireResponse latestOrder,
 
         /** 成本汇总指针（项目全量口径，明细下钻走成本域端点） */
-        CostSummary costSummary
+        CostSummary costSummary,
+
+        /**
+         * 「需用户补充」项目级盖帽标志（#338 置位/清零写口的回读肢——对接 aiplatform #390
+         * 读面增量）。Boolean 装箱：provider 发版前 wire 无此肢，缺席反序列化 null＝未下发
+         * （未知），不冒充 false；发版后真值直读。
+         */
+        Boolean needsUserSupplement,
+
+        /** 「保持运行」开关状态（#740：true=开着（平台不自动休眠/封存）/ false=关（默认）） */
+        Boolean keepRunning,
+
+        /** 当前生效的保持运行备注（#740；可选、至多 200 字；开关关着为 null） */
+        String keepRunningNote,
+
+        /** 保持运行打开时间（#740；首次打开那一刻，重复打开保持原值；开关关着为 null） */
+        LocalDateTime keepRunningEnabledAt,
+
+        /** 保持运行唤醒是否在途（#741，「正在启动」标记）：true=打开开关受理了唤醒或工作区正在置备中，
+         * 尚未落定；false=无唤醒在途 */
+        Boolean keepRunningStarting
 ) {
 
     /**

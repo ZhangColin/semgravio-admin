@@ -2,6 +2,7 @@ package com.semgravio.admin.aiplatform.application;
 
 import java.util.List;
 
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformKeepRunningToggleCommand;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformProjectQuery;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformConversationEntryResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformOrderBriefResponse;
@@ -15,6 +16,7 @@ import com.semgravio.admin.aiplatform.application.dto.response.AiplatformReclaim
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformVersionDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformVersionResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformConversationEntryWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKeepRunningToggleWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformOrderBriefWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPrdWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProjectDetailWireResponse;
@@ -33,8 +35,8 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 
 /**
- * aiplatform 项目域 BFF 应用服务——项目读路径聚合（清单四维检索 / 详情带订单引用与成本指针 /
- * 对话史 / PRD / 版本列表与详情 / 文件区三端点），issue #65 + #71。
+ * aiplatform 项目域 BFF 应用服务——项目读路径聚合（清单五维检索 / 详情带订单引用与成本指针 /
+ * 对话史 / PRD / 版本列表与详情 / 文件区三端点）＋「保持运行」开关写口，issue #65 + #71 + #159。
  *
  * <p>admin 作为 BFF：调接口 + DTO 转换，不持业务逻辑、不持项目数据、不记业务审计（审计归
  * aiplatform）。下游错误已由 {@link AiplatformClient} 统一翻译为 {@link AiplatformUpstreamException}
@@ -57,13 +59,14 @@ public class AiplatformProjectAppService {
     }
 
     /**
-     * 项目清单（四维检索，透传 aiplatform）——状态三档单选（1=进行中 3=已归档，缺省＝全部、
-     * 归档项目缺省含）/创建时间区间/externalId/projectId 精确，新项目在前（provider 定死 TSID 倒序）。
+     * 项目清单（五维检索，透传 aiplatform）——状态三档单选（1=进行中 3=已归档，缺省＝全部、
+     * 归档项目缺省含）/创建时间区间/externalId/projectId 精确/keepRunning 开关筛选，新项目在前
+     * （provider 定死 TSID 倒序）。
      */
     public PageResponse<AiplatformProjectSummaryResponse> list(AiplatformProjectQuery query, int page, int size) {
         PageResponse<AiplatformProjectSummaryWireResponse> wirePage = aiplatformClient.listProjects(
                 new AiplatformProjectListWireRequest(query.status(), query.createdFrom(), query.createdTo(),
-                        query.externalId(), query.projectId()),
+                        query.externalId(), query.projectId(), query.keepRunning()),
                 page, size);
         List<AiplatformProjectSummaryResponse> items = wirePage.items().stream()
                 .map(AiplatformProjectAppService::toSummary)
@@ -74,10 +77,28 @@ public class AiplatformProjectAppService {
 
     /**
      * 项目详情（透传 aiplatform）——清单字段全量 + 订单引用（activeOrder 未终结/latestOrder 最近）
-     * + 成本指针（costSummary：按币种 BigDecimal + unpriced 标记）。
+     * + 成本指针（costSummary：按币种 BigDecimal + unpriced 标记）+ 保持运行四件（#740/#741）。
      */
     public AiplatformProjectDetailResponse getDetail(String id) {
         return toDetail(aiplatformClient.getProject(id));
+    }
+
+    /**
+     * 「保持运行」开关写口（透传 aiplatform，issue #159 镜像 aiplatform #739–#743）——打开/关闭
+     * 项目上的手动开关，返回更新后的项目详情（含 keepRunning / keepRunningNote /
+     * keepRunningEnabledAt / keepRunningStarting）。请求体 {@code {enabled, note?}} 原样出站：
+     * enabled 必填（无缺省翻转语义）、note 可选至多 200 字，缺 enabled／备注超长／未生成项目
+     * 打开／操作者缺失（PRJ_112/PRJ_110/PRJ_111/PRJ_109）全归 provider 裁决原样透传，BFF 不
+     * 前置拦截不二次校验。操作者身份经框架 {@code RequestContext}→{@code X-User-Id/X-User-Name}
+     * 自动透传（缺失由 provider 400 PRJ_109 拒）。重复打开/重复关闭幂等成功；项目不存在 404
+     * PRJ_001 原样透传；本层不 try/catch。
+     */
+    public AiplatformProjectDetailResponse setKeepRunning(String id, AiplatformKeepRunningToggleCommand command) {
+        // 命令体可选绑定（provider 形态）：缺 body＝null 透传（provider 判 400 PRJ_112），admin 不前置拦截
+        return toDetail(aiplatformClient.setProjectKeepRunning(id,
+                new AiplatformKeepRunningToggleWireRequest(
+                        command == null ? null : command.enabled(),
+                        command == null ? null : command.note())));
     }
 
     /**
@@ -185,7 +206,7 @@ public class AiplatformProjectAppService {
                 wire.id(), wire.name(),
                 wire.ownerExternalId(), wire.ownerDisplayName(),
                 wire.type(), wire.typeName(), wire.status(), wire.statusName(), wire.archived(),
-                wire.createdAt(), wire.updatedAt());
+                wire.createdAt(), wire.updatedAt(), wire.keepRunning());
     }
 
     private static AiplatformProjectDetailResponse toDetail(AiplatformProjectDetailWireResponse wire) {
@@ -193,12 +214,14 @@ public class AiplatformProjectAppService {
                 wire.id(), wire.name(),
                 wire.ownerExternalId(), wire.ownerDisplayName(), wire.workspaceId(),
                 wire.type(), wire.typeName(), wire.status(), wire.statusName(), wire.archived(),
-                wire.needsUserSupplement(),
                 wire.createdAt(), wire.updatedAt(), wire.prdProducedAt(), wire.generatedAt(),
                 wire.activeOrder() == null ? null : toOrderBrief(wire.activeOrder()),
                 wire.latestOrder() == null ? null : toOrderBrief(wire.latestOrder()),
                 wire.costSummary() == null ? null : new AiplatformProjectDetailResponse.CostSummary(
-                        wire.costSummary().cost(), wire.costSummary().unpriced()));
+                        wire.costSummary().cost(), wire.costSummary().unpriced()),
+                wire.needsUserSupplement(),
+                wire.keepRunning(), wire.keepRunningNote(), wire.keepRunningEnabledAt(),
+                wire.keepRunningStarting());
     }
 
     private static AiplatformOrderBriefResponse toOrderBrief(AiplatformOrderBriefWireResponse wire) {

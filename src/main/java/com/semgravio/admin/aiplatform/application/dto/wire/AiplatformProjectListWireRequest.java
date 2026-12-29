@@ -30,6 +30,9 @@ public record AiplatformProjectListWireRequest(
         String externalId,
 
         /** 项目 id 精确（TSID 十进制；查无/非数值＝空清单 200） */
-        String projectId
+        String projectId,
+
+        /** 保持运行开关筛选（true=只看开着 / false=只看关闭；null = 全部，不携带） */
+        Boolean keepRunning
 ) {
 }

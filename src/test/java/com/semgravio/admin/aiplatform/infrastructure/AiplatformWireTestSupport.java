@@ -252,6 +252,55 @@ final class AiplatformWireTestSupport {
     }
 
     /**
+     * 项目域「保持运行」开关写口版（#740/#741，issue #159）——读口 {@code get} 与写口
+     * {@code put} 均按真实 {@link TypeReference} 反序列化；put 把命令体序列化进 wireBodySink
+     * （出站 JSON 形状断言——同技能指派/智能体配置先例），wire URL 记入 wireUrlSink。
+     */
+    static AiplatformProjectAppService keepRunningProjectAppServiceWithStubTransport(
+            String envelopeBody, String[] wireUrlSink, String[] wireBodySink) {
+        ObjectMapper mapper = bootDefaultMapper();
+        OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, mapper) {
+            @Override
+            public <T> T get(String url, TypeReference<T> typeReference) {
+                wireUrlSink[0] = url;
+                try {
+                    return mapper.readValue(envelopeBody, typeReference);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            }
+
+            @Override
+            public <T> T put(String url, Object body, TypeReference<T> typeReference) {
+                wireUrlSink[0] = url;
+                try {
+                    wireBodySink[0] = body == null ? null : mapper.writeValueAsString(body);
+                    return mapper.readValue(envelopeBody, typeReference);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        };
+        return new AiplatformProjectAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
+    }
+
+    /**
+     * 项目域「保持运行」开关写口错误版（issue #159）——{@code put} 始终抛
+     * {@link OpenApiClientException}（框架对 ≥400 的行为复刻：PRJ_109~112／PRJ_001 信封透传）。
+     */
+    static AiplatformProjectAppService keepRunningProjectAppServiceWithErrorTransport(
+            int statusCode, String errorBody, String[] wireUrlSink) {
+        OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, bootDefaultMapper()) {
+            @Override
+            public <T> T put(String url, Object body, TypeReference<T> typeReference) {
+                wireUrlSink[0] = url;
+                throw new OpenApiClientException(statusCode, errorBody);
+            }
+        };
+        return new AiplatformProjectAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
+    }
+
+    /**
      * 项目域版 {@link #accountAppServiceWithErrorTransport}——{@code get} 与 {@code download}
      * 都始终抛 {@link OpenApiClientException}（框架对 ≥400 的行为复刻：文件包的错误信封在
      * body 里、同读口）。
