@@ -46,7 +46,9 @@ import com.semgravio.admin.aiplatform.endpoints.controller.AiplatformResourceCon
 import com.semgravio.admin.aiplatform.endpoints.controller.AiplatformTimeBandRuleController;
 import com.semgravio.admin.aiplatform.endpoints.controller.AiplatformSkillController;
 import com.semgravio.admin.aiplatform.endpoints.controller.AiplatformUserController;
+import com.semgravio.admin.aiplatform.endpoints.controller.AiplatformWorkbenchController;
 import com.semgravio.admin.aiplatform.endpoints.controller.AiplatformWorkspaceController;
+import com.cartisan.security.annotation.RequireAuth;
 import com.cartisan.security.annotation.RequirePermission;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -55,9 +57,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * aiplatform BFF 北向全量冒烟复核（issue #161 权限底座重建后基线）：两条腿。
  * <ul>
  *   <li><b>swagger 全量可见</b>：拉 {@code /v3/api-docs}（springdoc 真实输出），与反射扫描
- *       二十五个 controller 的映射注解派生的期望集<b>精确相等</b>（前缀
+ *       二十六个 controller 的映射注解派生的期望集<b>精确相等</b>（前缀
  *       {@code /api/admin/aiplatform} 下既不缺端点也不多端点，方法逐一路径一致）。</li>
- *   <li><b>权限注解与权限码清单一致</b>：每个北向映射方法恰一个 {@code @RequirePermission}；
+ *   <li><b>权限注解与权限码清单一致</b>：每个北向映射方法恰一个 {@code @RequirePermission}
+ *       （唯一例外：工作台总览登录即可访问、无管理权限码——只挂 {@code @RequireAuth}）；
  *       distinct 权限码集合 == 46 个已挂端点的新码（spec #160 第 4 节全量）。</li>
  * </ul>
  *
@@ -72,7 +75,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * billing:read 注册（已挂端点码 45→46）。issue #164 项目与沙箱读面增强：新增项目「保持
  * 运行」操作记录读口（+1 端点），端点 139→140；issue #165 读面字段与筛选增强不增端点。
  * issue #168 付款面读口：新增待核验付款节点清单（+1 端点）与付款计划详情顶层项目/归属人
- * 六字段，端点 140→141。</p>
+ * 六字段，端点 140→141。issue #166 工作台待办聚合：新增 AiplatformWorkbenchController
+ * （{@code GET /api/admin/aiplatform/workbench/overview}，登录即可访问、无管理权限码），
+ * 端点 141→142、controller 25→26、46 码不变（权限门控端点仍 141、登录即可 1）。</p>
  *
  * <p>纯反射部分不依赖种子/登录；swagger 部分走 {@code RANDOM_PORT} 真实 MVC（api-docs 不在
  * 认证拦截范围）。运行期 RBAC 三态（无码 403、未登录 401、超管 bypass）由
@@ -84,8 +89,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class AiplatformNorthboundSmokeIntegrationTest {
 
-    /** 25 controller × 路径×方法去重后 = 141 端点（140 ＋ 待核验付款节点清单读口，issue #168）。 */
-    private static final int EXPECTED_ENDPOINT_COUNT = 141;
+    /**
+     * 26 controller × 路径×方法去重后 = 142 端点（141 ＋ 工作台总览读口，issue #166）；
+     * 其中 141 个挂 @RequirePermission（46 码体系全量）、1 个登录即可（工作台总览只挂 @RequireAuth）。
+     */
+    private static final int EXPECTED_ENDPOINT_COUNT = 142;
+    private static final int EXPECTED_PERMISSION_ANNOTATED_ENDPOINT_COUNT = 141;
+    private static final int EXPECTED_LOGIN_ONLY_ENDPOINT_COUNT = 1;
 
     private static final String ROUTE_PREFIX = "/api/admin/aiplatform";
 
@@ -114,7 +124,8 @@ class AiplatformNorthboundSmokeIntegrationTest {
             AiplatformRunRecordController.class,
             AiplatformCapabilityConfigController.class,
             AiplatformSafetyRecordController.class,
-            AiplatformUserController.class);
+            AiplatformUserController.class,
+            AiplatformWorkbenchController.class);
 
     /**
      * 已挂北向端点的 46 个新码（spec #160 第 4 节全量，issue #163 billing:read 挂端点后
@@ -183,8 +194,8 @@ class AiplatformNorthboundSmokeIntegrationTest {
     }
 
     @Test
-    @DisplayName("swagger 冒烟：/v3/api-docs 中 aiplatform 141 端点全量可见（与 controller 映射精确相等），旧路径不在场")
-    void given_openApiDocs_when_fetch_then_all141AiplatformEndpointsVisible() throws Exception {
+    @DisplayName("swagger 冒烟：/v3/api-docs 中 aiplatform 142 端点全量可见（与 controller 映射精确相等），旧路径不在场")
+    void given_openApiDocs_when_fetch_then_all142AiplatformEndpointsVisible() throws Exception {
         ResponseEntity<String> response = restTemplate.getForEntity(
                 "http://localhost:" + port + "/v3/api-docs", String.class);
         assertThat(response.getStatusCode()).as("api-docs 应可匿名拉取：%s", response.getBody())
@@ -193,7 +204,7 @@ class AiplatformNorthboundSmokeIntegrationTest {
         Map<String, Set<String>> expected = deriveFromControllers();
         int endpointPairCount = expected.values().stream().mapToInt(Set::size).sum();
         assertThat(endpointPairCount)
-                .as("二十五 controller 映射（路径×方法）对应为 141 端点（140 ＋ 待核验付款节点清单读口）")
+                .as("二十六 controller 映射（路径×方法）对应为 142 端点（141 ＋ 工作台总览读口）")
                 .isEqualTo(EXPECTED_ENDPOINT_COUNT);
 
         JsonNode paths = objectMapper.readTree(response.getBody()).path("paths");
@@ -248,6 +259,9 @@ class AiplatformNorthboundSmokeIntegrationTest {
                 ROUTE_PREFIX + "/projects/{id}/keep-running-actions");
         // 待核验付款节点清单读口在场（#168）
         assertThat(actualAiplatformPaths).contains(ROUTE_PREFIX + "/payment-nodes/pending");
+        // 工作台待办聚合总览读口在场（#166）
+        assertThat(actualAiplatformPaths).contains(ROUTE_PREFIX + "/workbench/overview");
+        assertThat(new TreeSet<>(expected.keySet())).contains(ROUTE_PREFIX + "/workbench/overview");
 
         // 逐路径断言 HTTP 方法一致（get/post/put/delete 逐一路径对齐）
         for (Map.Entry<String, Set<String>> entry : expected.entrySet()) {
@@ -260,10 +274,11 @@ class AiplatformNorthboundSmokeIntegrationTest {
     }
 
     @Test
-    @DisplayName("权限注解复核：每映射方法恰一码、46 个已挂端点新码清单精确一致（46 码体系全量）；旧码不再注册")
+    @DisplayName("权限注解复核：除工作台总览（登录即可、无权限码）外每映射方法恰一码、46 码清单精确一致（46 码体系全量）；旧码不再注册")
     void given_aiplatformControllers_when_scanPermissionAnnotations_then_codesMatchSpecList() {
         Set<String> codes = new TreeSet<>();
         int annotatedEndpointCount = 0;
+        int loginOnlyEndpointCount = 0;
 
         for (Class<?> controller : CONTROLLERS) {
             for (Method method : controller.getDeclaredMethods()) {
@@ -271,6 +286,18 @@ class AiplatformNorthboundSmokeIntegrationTest {
                     continue; // 非映射方法（辅助/私有方法不挂注解）
                 }
                 RequirePermission[] annotations = method.getAnnotationsByType(RequirePermission.class);
+                if (controller == AiplatformWorkbenchController.class && method.getName().equals("overview")) {
+                    // 工作台总览＝登录即可访问、无新权限码（spec #160 第 6 节）：零 @RequirePermission、
+                    // 必挂 @RequireAuth（未登录 401 由拦截器挡；块过滤由控制器按读码自算）
+                    assertThat(annotations)
+                            .as("工作台总览不得挂管理权限码（登录即可访问）")
+                            .isEmpty();
+                    assertThat(AnnotatedElementUtils.findMergedAnnotation(method, RequireAuth.class))
+                            .as("工作台总览必须挂 @RequireAuth（未登录 401）")
+                            .isNotNull();
+                    loginOnlyEndpointCount++;
+                    continue;
+                }
                 assertThat(annotations)
                         .as("%s#%s 是北向映射方法，必须恰挂一个 @RequirePermission（无裸奔端点）",
                                 controller.getSimpleName(), method.getName())
@@ -281,7 +308,13 @@ class AiplatformNorthboundSmokeIntegrationTest {
         }
 
         assertThat(annotatedEndpointCount)
-                .as("带权限注解的端点计数应为 141（与 swagger 冒烟的映射计数同一事实源）")
+                .as("带权限注解的端点计数应为 141（142 端点减工作台总览登录即可 1 个）")
+                .isEqualTo(EXPECTED_PERMISSION_ANNOTATED_ENDPOINT_COUNT);
+        assertThat(loginOnlyEndpointCount)
+                .as("登录即可端点计数应为 1（工作台总览）")
+                .isEqualTo(EXPECTED_LOGIN_ONLY_ENDPOINT_COUNT);
+        assertThat(annotatedEndpointCount + loginOnlyEndpointCount)
+                .as("带权限注解＋登录即可合计＝全量端点计数 142（与 swagger 冒烟映射计数同一事实源）")
                 .isEqualTo(EXPECTED_ENDPOINT_COUNT);
         assertThat(codes)
                 .as("distinct 权限码集合应与 46 个已挂端点新码清单精确一致（46 码体系全量）")
@@ -387,7 +420,7 @@ class AiplatformNorthboundSmokeIntegrationTest {
     }
 
     /**
-     * 反射扫描二十五个 controller 的映射注解，派生「路径 → HTTP 方法集」期望集
+     * 反射扫描二十六个 controller 的映射注解，派生「路径 → HTTP 方法集」期望集
      * （类级 + 方法级 {@code @RequestMapping} 合并；路径取首个值——本包约定每方法单路径）。
      */
     private static Map<String, Set<String>> deriveFromControllers() {

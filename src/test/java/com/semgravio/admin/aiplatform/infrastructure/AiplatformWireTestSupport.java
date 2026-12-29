@@ -1,5 +1,8 @@
 package com.semgravio.admin.aiplatform.infrastructure;
 
+import java.util.List;
+import java.util.Map;
+
 import com.semgravio.admin.aiplatform.application.AiplatformCapabilityConfigAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformAgentConfigAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformAgentToolAppService;
@@ -24,6 +27,7 @@ import com.semgravio.admin.aiplatform.application.AiplatformSkillAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformSedimentDraftAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformTimeBandRuleAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformUserAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformWorkbenchAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformWorkspaceAppService;
 import com.cartisan.openapi.client.BinaryResponse;
 import com.cartisan.openapi.client.OpenApiClient;
@@ -2030,6 +2034,52 @@ final class AiplatformWireTestSupport {
             }
         };
         return new AiplatformCapabilityConfigAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
+    }
+
+    /**
+     * 工作台聚合域版 stub 传输（issue #166）：按 URL 片段路由到对应平台成功信封（真实
+     * {@code TypeReference} 反序列化 + 真实七域 AppService 映射 + 真实工作台聚合），
+     * {@code urlSink} 记录全部出站 URL（顺序即聚合顺序）；可选 {@code failingPath} 命中时
+     * 按框架对 ≥400 的行为抛 {@link OpenApiClientException}（body 为平台错误信封原文——
+     * 工作台降级路径的错误信封原样来源）。
+     */
+    static AiplatformWorkbenchAppService workbenchAppServiceWithStubTransport(
+            Map<String, String> envelopeByPath, List<String> urlSink) {
+        return workbenchAppServiceWithStubTransport(envelopeByPath, null, 0, null, urlSink);
+    }
+
+    static AiplatformWorkbenchAppService workbenchAppServiceWithStubTransport(
+            Map<String, String> envelopeByPath, String failingPath, int errorStatus, String errorBody,
+            List<String> urlSink) {
+        ObjectMapper mapper = bootDefaultMapper();
+        OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, mapper) {
+            @Override
+            public <T> T get(String url, TypeReference<T> typeReference) {
+                urlSink.add(url);
+                if (failingPath != null && url.contains(failingPath)) {
+                    throw new OpenApiClientException(errorStatus, errorBody);
+                }
+                for (Map.Entry<String, String> entry : envelopeByPath.entrySet()) {
+                    if (url.contains(entry.getKey())) {
+                        try {
+                            return mapper.readValue(entry.getValue(), typeReference);
+                        } catch (Exception e) {
+                            throw new RuntimeException(e);
+                        }
+                    }
+                }
+                throw new IllegalStateException("工作台契约 stub 未配置该 URL：" + url);
+            }
+        };
+        AiplatformClient client = new AiplatformClient(stubTransport, "http://stub-aiplatform");
+        return new AiplatformWorkbenchAppService(
+                new AiplatformPaymentAppService(client),
+                new AiplatformSedimentDraftAppService(client),
+                new AiplatformProviderAccountAppService(client),
+                new AiplatformResourceAppService(client),
+                new AiplatformProjectAppService(client),
+                new AiplatformContractAppService(client),
+                new AiplatformOrderAppService(client));
     }
 
     private static ObjectMapper bootDefaultMapper() {

@@ -4443,6 +4443,118 @@ class AiplatformSpringDocContractIntegrationTest {
                 "missedRounds", "hitCount", "latestHitAt", "hasHit");
     }
 
+    @Test
+    @DisplayName("swagger 契约：工作台待办聚合总览（#166）——登录即可/无新码/按读码过滤块/降级记录自描述；六类块、入口、错误信封与嵌套 schema 声明序类型")
+    void given_ticket166WorkbenchOverview_when_readOperationsAndSchemas_then_shapesSelfDescribed() throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+
+        // 1) 单读口 GET-only、无查询参数/请求体；登录即可（无新权限码）、按调用者读码过滤、来源不可用降级
+        String path = "/api/admin/aiplatform/workbench/overview";
+        assertThat(paths.path(path).fieldNames()).toIterable()
+                .as("工作台总览路径的 HTTP 方法").containsExactly("get");
+        JsonNode op = paths.path(path).path("get");
+        assertThat(op.isMissingNode()).as("api-docs 应含工作台总览端点").isFalse();
+        assertThat(op.path("summary").asText(""))
+                .contains("工作台").contains("待办聚合").contains("登录即可").contains("读码");
+        assertThat(op.path("description").asText(""))
+                .contains("待核验付款凭证").contains("payment-nodes/pending").contains("payment:read")
+                .contains("待审核数据标注").contains("sediment-drafts?status=1").contains("sediment-draft:read")
+                .contains("供应商余额告警").contains("balance-alerts").contains("provider-account:read")
+                .contains("资源异常").contains("resources/overview").contains("无主").contains("在册失联")
+                .contains("resource:read")
+                .contains("保持运行启动中项目").contains("keepRunning=true&containerStatus=2")
+                .contains("project:read")
+                .contains("处理中合同/订单").contains("status=1,2,3")
+                .contains("contract:read").contains("order:read")
+                .contains("登录即可访问，无新权限码").contains("未登录 401")
+                .contains("按调用者读码过滤块").contains("无对应读码的块字段不出现")
+                .contains("超管").contains("bypass")
+                .contains("降级并记录").contains("degraded=true").contains("httpStatus/code/message")
+                .contains("原样不映射").contains("warn").contains("缺测≠零");
+        assertThat(op.path("parameters").isMissingNode() || op.path("parameters").isEmpty()).isTrue();
+        assertThat(op.path("requestBody").isMissingNode()).isTrue();
+
+        // 2) 顶层响应 schema：聚合时刻＋六类块按固定声明序（无权限块经 NON_NULL 省略）
+        assertPropertyOrder("AiplatformWorkbenchOverviewResponse",
+                "generatedAt", "pendingPaymentVouchers", "pendingSedimentDrafts",
+                "providerBalanceAlerts", "resourceAnomalies", "keepRunningStartingProjects",
+                "inProgressContractsOrders");
+        assertPropertyType("AiplatformWorkbenchOverviewResponse", "generatedAt", "string", "date-time");
+        for (String blockField : List.of("pendingPaymentVouchers", "pendingSedimentDrafts",
+                "providerBalanceAlerts", "resourceAnomalies", "keepRunningStartingProjects",
+                "inProgressContractsOrders")) {
+            assertThat(property("AiplatformWorkbenchOverviewResponse", blockField).isMissingNode())
+                    .as("AiplatformWorkbenchOverviewResponse.%s 应在场", blockField).isFalse();
+        }
+        assertThat(property("AiplatformWorkbenchOverviewResponse", "generatedAt")
+                .path("description").asText("")).contains("聚合时刻");
+
+        // 3) 单来源块 schema：统一五件（degraded/count/entry/items/error）
+        for (String schema : List.of("PendingPaymentVouchersBlock", "PendingSedimentDraftsBlock",
+                "ProviderBalanceAlertsBlock", "KeepRunningStartingProjectsBlock",
+                "InProgressContractsPart", "InProgressOrdersPart")) {
+            assertPropertyOrder(schema, "degraded", "count", "entry", "items", "error");
+            assertPropertyType(schema, "degraded", "boolean", "");
+            assertPropertyType(schema, "count", "integer", "int64");
+            assertThat(property(schema, "degraded").path("description").asText(""))
+                    .contains("来源不可用").contains("error");
+            assertThat(property(schema, "count").path("description").asText("")).contains("降级时 null");
+            assertThat(property(schema, "items").path("description").asText("")).contains("降级时 null");
+            assertThat(property(schema, "error").isMissingNode()).isFalse();
+            assertThat(property(schema, "entry").isMissingNode()).isFalse();
+        }
+
+        // 4) 资源异常块：五件＋四项分解；明细行三件
+        assertPropertyOrder("ResourceAnomaliesBlock",
+                "degraded", "count", "entry", "items",
+                "orphanContainerCount", "orphanVolumeCount", "lostWorkspaceCount", "sampledAt", "error");
+        assertPropertyType("ResourceAnomaliesBlock", "degraded", "boolean", "");
+        assertPropertyType("ResourceAnomaliesBlock", "count", "integer", "int64");
+        assertPropertyType("ResourceAnomaliesBlock", "orphanContainerCount", "integer", "int64");
+        assertPropertyType("ResourceAnomaliesBlock", "orphanVolumeCount", "integer", "int64");
+        assertPropertyType("ResourceAnomaliesBlock", "lostWorkspaceCount", "integer", "int64");
+        assertPropertyType("ResourceAnomaliesBlock", "sampledAt", "string", "date-time");
+        assertThat(property("ResourceAnomaliesBlock", "count").path("description").asText(""))
+                .contains("无主容器").contains("无主卷").contains("在册失联").contains("缺测≠零");
+        assertThat(property("ResourceAnomaliesBlock", "orphanContainerCount").path("description").asText(""))
+                .contains("从未采样").contains("缺测≠零");
+        assertPropertyOrder("ResourceAnomalyItem", "kind", "kindName", "count");
+        assertPropertyType("ResourceAnomalyItem", "kind", "integer", "int32");
+        assertPropertyType("ResourceAnomalyItem", "kindName", "string", "");
+        assertPropertyType("ResourceAnomalyItem", "count", "integer", "int64");
+        assertThat(property("ResourceAnomalyItem", "kind").path("description").asText(""))
+                .contains("1=无主容器").contains("2=无主卷").contains("3=在册失联");
+
+        // 5) 处理中合同/订单块：degraded/count/error/contracts/orders；两子块与各自入口
+        assertPropertyOrder("InProgressContractsOrdersBlock",
+                "degraded", "count", "error", "contracts", "orders");
+        assertPropertyType("InProgressContractsOrdersBlock", "degraded", "boolean", "");
+        assertPropertyType("InProgressContractsOrdersBlock", "count", "integer", "int64");
+        assertThat(property("InProgressContractsOrdersBlock", "count").path("description").asText(""))
+                .contains("任一已含子块降级则 null");
+        assertThat(property("InProgressContractsOrdersBlock", "contracts").isMissingNode()).isFalse();
+        assertThat(property("InProgressContractsOrdersBlock", "orders").isMissingNode()).isFalse();
+        assertThat(property("InProgressContractsPart", "entry").isMissingNode()).isFalse();
+        assertThat(property("InProgressOrdersPart", "entry").isMissingNode()).isFalse();
+
+        // 6) 跳转入口与降级错误信封（下游错误原样：httpStatus/code/message）
+        assertPropertyOrder("WorkbenchEntry", "routePath", "query");
+        assertPropertyType("WorkbenchEntry", "routePath", "string", "");
+        assertPropertyType("WorkbenchEntry", "query", "object", "");
+        assertThat(property("WorkbenchEntry", "routePath").path("description").asText(""))
+                .contains("admin-web").contains("route_path").contains("待核验付款清单");
+        assertPropertyOrder("WorkbenchUpstreamError", "httpStatus", "code", "message");
+        assertPropertyType("WorkbenchUpstreamError", "httpStatus", "integer", "int32");
+        assertPropertyType("WorkbenchUpstreamError", "code", "integer", "int32");
+        assertPropertyType("WorkbenchUpstreamError", "message", "string", "");
+        assertThat(property("WorkbenchUpstreamError", "httpStatus").path("description").asText(""))
+                .contains("下游 HTTP 状态").contains("原样");
+        assertThat(property("WorkbenchUpstreamError", "code").path("description").asText(""))
+                .contains("数字业务码").contains("不映射");
+        assertThat(property("WorkbenchUpstreamError", "message").path("description").asText(""))
+                .contains("原文");
+    }
+
     /** components.schemas.{schema}.properties.{field}（缺失即契约漂移，直接失败）。 */
     private JsonNode property(String schema, String field) throws Exception {
         JsonNode property = schemas().path(schema).path("properties").path(field);

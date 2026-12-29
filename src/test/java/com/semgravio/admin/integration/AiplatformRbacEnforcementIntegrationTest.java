@@ -9,8 +9,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -719,6 +721,9 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String SAFETY_RECORDS_ENDPOINT = "/api/admin/aiplatform/safety-records";
     private static final String SAFETY_RECORD_WEEKLY_COUNTS_ENDPOINT =
             SAFETY_RECORDS_ENDPOINT + "/weekly-counts";
+    // 工作台待办聚合（issue #166——父 spec #160 第 6 节「工作台」：登录即可访问、无新权限码；
+    // 按调用者读码过滤块；六类块由 BFF 组合各域既有清单/计数口）
+    private static final String WORKBENCH_OVERVIEW_ENDPOINT = "/api/admin/aiplatform/workbench/overview";
 
     private final AdminUserManagementAppService userAppService;
     private final RoleManagementAppService roleAppService;
@@ -767,6 +772,7 @@ class AiplatformRbacEnforcementIntegrationTest {
     private String usernameWithSafetyRecordOnly;
     private String usernameWithUserReadOnly;
     private String usernameWithBillingReadOnly;
+    private String usernameWithWorkbenchSubset;
 
     // 在 mocked client 调用瞬间抓取 RequestContext——证明 operator 身份抵达出站调用点
     // （供 OpenApiClient 带 X-User-Id/X-User-Name 出站头，issue #66/#69/#70 断言必带）
@@ -892,6 +898,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         usernameWithSafetyRecordOnly = "aiplasro" + suffix;
         usernameWithUserReadOnly = "aiplauro" + suffix;
         usernameWithBillingReadOnly = "aiplabro" + suffix;
+        usernameWithWorkbenchSubset = "aiplawbs" + suffix;
 
         Long readRoleId = roleAppService.create(
                 new CreateRoleCommand("AI平台读权限_" + suffix, "AIPLAREAD_" + suffix,
@@ -1386,6 +1393,19 @@ class AiplatformRbacEnforcementIntegrationTest {
                         "余额流水观测员_" + suffix, null, null, null));
         userAppService.assignRoles(billingReadOnlyUserId,
                 new AssignRolesCommand(List.of(billingReadOnlyRoleId)));
+
+        // 工作台子集读码（#166）：仅 payment:read + contract:read——钉死工作台按调用者读码过滤块
+        // （只出对应块；处理中合同/订单块只含合同子块、订单子块缺席；无码来源不被触达）
+        Long workbenchSubsetRoleId = roleAppService.create(
+                new CreateRoleCommand("AI平台工作台子集读_" + suffix, "AIPLAWBS_" + suffix,
+                        "AI 平台工作台待办块子集读权限（付款核验＋合同）", 134, null));
+        roleAppService.assignPermissions(workbenchSubsetRoleId,
+                new AssignPermissionsCommand(List.of(PAYMENT_READ_PERMISSION, CONTRACT_READ_PERMISSION)));
+        Long workbenchSubsetUserId = userAppService.create(
+                new CreateAdminUserCommand(usernameWithWorkbenchSubset, PASSWORD,
+                        "工作台子集运营_" + suffix, null, null, null));
+        userAppService.assignRoles(workbenchSubsetUserId,
+                new AssignRolesCommand(List.of(workbenchSubsetRoleId)));
 
         // 200 用例：aiplatform 下游 mock，证明通路接通（不依赖真实 aiplatform 服务）
         when(aiplatformClient.listOrders(any(), anyInt(), anyInt())).thenReturn(new PageResponse<>(
@@ -9442,6 +9462,235 @@ class AiplatformRbacEnforcementIntegrationTest {
         JsonNode notFoundRoot = objectMapper.readTree(notFound.getBody());
         assertThat(notFoundRoot.path("code").asInt()).isEqualTo(404);
         assertThat(notFoundRoot.path("message").asText()).isEqualTo("Resource not found");
+    }
+
+    // ========== 工作台待办聚合（父 spec #160 第 6 节「工作台」，issue #166） ==========
+
+    @Test
+    @DisplayName("未登录访问工作台总览返回 401")
+    void given_unauthenticated_when_workbenchOverview_then_401() {
+        assertThat(getWithToken(WORKBENCH_OVERVIEW_ENDPOINT, null).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    @DisplayName("登录即可访问（无任何权限码也 200 不 403）：全读码角色→六类块齐备（计数/入口/前若干条，出站筛选透传）；超管 bypass 全可见")
+    void given_authenticatedReadUser_when_workbenchOverview_then_200AllBlocksAggregated() throws Exception {
+        // 1) 全读码角色（SetUp 的只读角色含七个来源读码）→ 六类块齐备
+        String token = login(usernameWithReadPermission);
+        ResponseEntity<String> response = getWithToken(WORKBENCH_OVERVIEW_ENDPOINT, token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode root = objectMapper.readTree(response.getBody());
+        assertThat(root.path("code").asInt()).isEqualTo(200);
+        JsonNode data = root.path("data");
+        assertThat(data.path("generatedAt").asText()).isNotBlank();
+
+        // ① 待核验付款凭证：pending 清单 total=2、前若干条两条、入口＋未降级时 error 不出现
+        JsonNode payment = data.path("pendingPaymentVouchers");
+        assertThat(payment.isMissingNode()).isFalse();
+        assertThat(payment.path("degraded").asBoolean()).isFalse();
+        assertThat(payment.path("count").asLong()).isEqualTo(2L);
+        assertThat(payment.path("entry").path("routePath").asText()).isEqualTo("/aiplatform/payment/pending");
+        assertThat(payment.path("items").size()).isEqualTo(2);
+        assertThat(payment.path("items").get(0).path("nodeId").asText()).isEqualTo(PAYMENT_NODE_ID);
+        assertThat(payment.path("items").get(0).path("ownerKindName").asText()).isEqualTo("账号");
+        assertThat(payment.path("error").isMissingNode()).isTrue();
+        verify(aiplatformClient).listPendingPaymentNodes(1, 5);
+
+        // ② 待审核数据标注：status=1 筛选出站（分页 1/5）、total=2
+        JsonNode sediment = data.path("pendingSedimentDrafts");
+        assertThat(sediment.path("degraded").asBoolean()).isFalse();
+        assertThat(sediment.path("count").asLong()).isEqualTo(2L);
+        assertThat(sediment.path("entry").path("routePath").asText()).isEqualTo("/aiplatform/sediment/draft");
+        assertThat(sediment.path("entry").path("query").path("status").asText()).isEqualTo("1");
+        assertThat(sediment.path("items").size()).isEqualTo(2);
+        assertThat(sediment.path("items").get(0).path("title").asText()).isEqualTo("排课冲突处理案例");
+        ArgumentCaptor<AiplatformSedimentDraftListWireRequest> sedimentFilter =
+                ArgumentCaptor.forClass(AiplatformSedimentDraftListWireRequest.class);
+        verify(aiplatformClient).listSedimentDrafts(sedimentFilter.capture(), eq(1), eq(5));
+        assertThat(sedimentFilter.getValue())
+                .isEqualTo(new AiplatformSedimentDraftListWireRequest(null, null, 1, null));
+
+        // ③ 供应商余额告警：告警行数即计数（告警行 1 条）
+        JsonNode alerts = data.path("providerBalanceAlerts");
+        assertThat(alerts.path("degraded").asBoolean()).isFalse();
+        assertThat(alerts.path("count").asLong()).isEqualTo(1L);
+        assertThat(alerts.path("entry").path("routePath").asText()).isEqualTo("/aiplatform/provider/account");
+        assertThat(alerts.path("items").size()).isEqualTo(1);
+        assertThat(alerts.path("items").get(0).path("providerKey").asText()).isEqualTo("deepseek");
+        assertThat(alerts.path("items").get(0).path("low").asBoolean()).isTrue();
+
+        // ④ 资源异常：无主容器 1＋无主卷 1＋在册失联 2＝4，明细三类
+        JsonNode resource = data.path("resourceAnomalies");
+        assertThat(resource.path("degraded").asBoolean()).isFalse();
+        assertThat(resource.path("count").asLong()).isEqualTo(4L);
+        assertThat(resource.path("entry").path("routePath").asText()).isEqualTo("/aiplatform/resource");
+        assertThat(resource.path("orphanContainerCount").asLong()).isEqualTo(1L);
+        assertThat(resource.path("orphanVolumeCount").asLong()).isEqualTo(1L);
+        assertThat(resource.path("lostWorkspaceCount").asLong()).isEqualTo(2L);
+        assertThat(resource.path("sampledAt").asText()).isEqualTo("2026-11-13T10:30:00");
+        assertThat(resource.path("items").size()).isEqualTo(3);
+
+        // ⑤ 保持运行启动中项目：keepRunning=true&containerStatus=2 组合筛选出站、total=7
+        JsonNode projects = data.path("keepRunningStartingProjects");
+        assertThat(projects.path("degraded").asBoolean()).isFalse();
+        assertThat(projects.path("count").asLong()).isEqualTo(7L);
+        assertThat(projects.path("entry").path("routePath").asText()).isEqualTo("/aiplatform/project");
+        assertThat(projects.path("entry").path("query").path("keepRunning").asText()).isEqualTo("true");
+        assertThat(projects.path("entry").path("query").path("containerStatus").asText()).isEqualTo("2");
+        assertThat(projects.path("items").size()).isEqualTo(1);
+        ArgumentCaptor<AiplatformProjectListWireRequest> projectFilter =
+                ArgumentCaptor.forClass(AiplatformProjectListWireRequest.class);
+        verify(aiplatformClient).listProjects(projectFilter.capture(), eq(1), eq(5));
+        assertThat(projectFilter.getValue())
+                .isEqualTo(new AiplatformProjectListWireRequest(null, null, null, null, null, true, null, 2));
+
+        // ⑥ 处理中合同/订单：两来源 status=1,2,3 筛选出站；合同 total=6、订单 total=42，合计 48
+        JsonNode inProgress = data.path("inProgressContractsOrders");
+        assertThat(inProgress.path("degraded").asBoolean()).isFalse();
+        assertThat(inProgress.path("count").asLong()).isEqualTo(48L);
+        assertThat(inProgress.path("error").isMissingNode()).isTrue();
+        assertThat(inProgress.path("contracts").path("count").asLong()).isEqualTo(6L);
+        assertThat(inProgress.path("contracts").path("entry").path("routePath").asText())
+                .isEqualTo("/aiplatform/contract");
+        assertThat(inProgress.path("contracts").path("entry").path("query").path("status").asText())
+                .isEqualTo("1,2,3");
+        assertThat(inProgress.path("contracts").path("items").size()).isEqualTo(1);
+        assertThat(inProgress.path("orders").path("count").asLong()).isEqualTo(42L);
+        assertThat(inProgress.path("orders").path("entry").path("routePath").asText())
+                .isEqualTo("/aiplatform/order");
+        assertThat(inProgress.path("orders").path("entry").path("query").path("status").asText())
+                .isEqualTo("1,2,3");
+        assertThat(inProgress.path("orders").path("items").size()).isEqualTo(1);
+        ArgumentCaptor<AiplatformContractListWireRequest> contractFilter =
+                ArgumentCaptor.forClass(AiplatformContractListWireRequest.class);
+        verify(aiplatformClient).listContracts(contractFilter.capture(), eq(1), eq(5));
+        assertThat(contractFilter.getValue()).isEqualTo(
+                new AiplatformContractListWireRequest(List.of(1, 2, 3), null, null, null, null, null));
+        ArgumentCaptor<AiplatformOrderListWireRequest> orderFilter =
+                ArgumentCaptor.forClass(AiplatformOrderListWireRequest.class);
+        verify(aiplatformClient).listOrders(orderFilter.capture(), eq(1), eq(5));
+        assertThat(orderFilter.getValue()).isEqualTo(
+                new AiplatformOrderListWireRequest(List.of(1, 2, 3), null, null, null, null, null));
+
+        // 2) 超管（SUPER_ADMIN 角色、未授予任何 aiplatform 读码）→ 框架 bypass 口径全读码可见
+        String superToken = loginFreshSuperAdmin("aiplawbsg");
+        ResponseEntity<String> superResponse = getWithToken(WORKBENCH_OVERVIEW_ENDPOINT, superToken);
+        assertThat(superResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode superData = objectMapper.readTree(superResponse.getBody()).path("data");
+        assertThat(superData.path("pendingPaymentVouchers").isMissingNode()).isFalse();
+        assertThat(superData.path("pendingSedimentDrafts").isMissingNode()).isFalse();
+        assertThat(superData.path("providerBalanceAlerts").isMissingNode()).isFalse();
+        assertThat(superData.path("resourceAnomalies").isMissingNode()).isFalse();
+        assertThat(superData.path("keepRunningStartingProjects").isMissingNode()).isFalse();
+        assertThat(superData.path("inProgressContractsOrders").isMissingNode()).isFalse();
+        assertThat(superData.path("inProgressContractsOrders").path("count").asLong()).isEqualTo(48L);
+    }
+
+    @Test
+    @DisplayName("按调用者读码过滤块：仅 payment:read＋contract:read → 只出现付款块与处理中合同子块，其余块缺席且不触达来源")
+    void given_subsetReadCodes_when_workbenchOverview_then_onlyAuthorizedBlocksPresent() throws Exception {
+        String token = login(usernameWithWorkbenchSubset);
+        ResponseEntity<String> response = getWithToken(WORKBENCH_OVERVIEW_ENDPOINT, token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode data = objectMapper.readTree(response.getBody()).path("data");
+
+        // 有读码的两块出现；无读码的块字段不出现（NON_NULL 省略）
+        assertThat(data.path("pendingPaymentVouchers").isMissingNode()).isFalse();
+        assertThat(data.path("pendingPaymentVouchers").path("count").asLong()).isEqualTo(2L);
+        JsonNode inProgress = data.path("inProgressContractsOrders");
+        assertThat(inProgress.isMissingNode()).isFalse();
+        assertThat(inProgress.path("contracts").isMissingNode()).isFalse();
+        assertThat(inProgress.path("contracts").path("count").asLong()).isEqualTo(6L);
+        // 订单子块缺席、合计仅合同数
+        assertThat(inProgress.path("orders").isMissingNode()).isTrue();
+        assertThat(inProgress.path("count").asLong()).isEqualTo(6L);
+        assertThat(data.path("pendingSedimentDrafts").isMissingNode()).isTrue();
+        assertThat(data.path("providerBalanceAlerts").isMissingNode()).isTrue();
+        assertThat(data.path("resourceAnomalies").isMissingNode()).isTrue();
+        assertThat(data.path("keepRunningStartingProjects").isMissingNode()).isTrue();
+
+        // 无读码来源未被触达（不查询、不越权凑数）
+        verify(aiplatformClient, never()).listSedimentDrafts(any(), anyInt(), anyInt());
+        verify(aiplatformClient, never()).getProviderAccountBalanceAlerts();
+        verify(aiplatformClient, never()).getResourceOverview();
+        verify(aiplatformClient, never()).listProjects(any(), anyInt(), anyInt());
+        verify(aiplatformClient, never()).listOrders(any(), anyInt(), anyInt());
+    }
+
+    @Test
+    @DisplayName("登录但无任何权限码（或仅写码）→ 200 空工作台（六块全不出、不触达来源；登录即可见不 403）")
+    void given_loginUserWithoutReadCodes_when_workbenchOverview_then_200EmptyAndNoSourceTouched() {
+        // 无角色用户
+        String noPermToken = login(usernameWithoutPermission);
+        ResponseEntity<String> noPermResponse = getWithToken(WORKBENCH_OVERVIEW_ENDPOINT, noPermToken);
+        assertThat(noPermResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        try {
+            JsonNode data = objectMapper.readTree(noPermResponse.getBody()).path("data");
+            assertThat(data.path("generatedAt").asText()).isNotBlank();
+            assertThat(data.path("pendingPaymentVouchers").isMissingNode()).isTrue();
+            assertThat(data.path("pendingSedimentDrafts").isMissingNode()).isTrue();
+            assertThat(data.path("providerBalanceAlerts").isMissingNode()).isTrue();
+            assertThat(data.path("resourceAnomalies").isMissingNode()).isTrue();
+            assertThat(data.path("keepRunningStartingProjects").isMissingNode()).isTrue();
+            assertThat(data.path("inProgressContractsOrders").isMissingNode()).isTrue();
+        } catch (Exception e) {
+            throw new AssertionError("解析工作台响应失败：" + noPermResponse.getBody(), e);
+        }
+        verifyNoInteractions(aiplatformClient);
+
+        // 仅写码用户（payment:write + payment:verify，无读码）→ 写码不放行块（读写分权）
+        String writeToken = login(usernameWithPaymentWrite);
+        ResponseEntity<String> writeResponse = getWithToken(WORKBENCH_OVERVIEW_ENDPOINT, writeToken);
+        assertThat(writeResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        try {
+            JsonNode data = objectMapper.readTree(writeResponse.getBody()).path("data");
+            assertThat(data.path("pendingPaymentVouchers").isMissingNode()).isTrue();
+            assertThat(data.path("inProgressContractsOrders").isMissingNode()).isTrue();
+        } catch (Exception e) {
+            throw new AssertionError("解析工作台响应失败：" + writeResponse.getBody(), e);
+        }
+        verifyNoInteractions(aiplatformClient);
+    }
+
+    @Test
+    @DisplayName("某来源不可用降级：整响应仍 200、该块 degraded=true 且错误信封原值透传，其余块照常")
+    void given_downstreamUnavailable_when_workbenchOverview_then_blockDegradedAndEnvelopePassedThrough()
+            throws Exception {
+        when(aiplatformClient.listPendingPaymentNodes(anyInt(), anyInt()))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(500,
+                        "{\"code\":1002,\"message\":\"WSP_002 平台环境异常\",\"data\":null}")));
+
+        String token = login(usernameWithReadPermission);
+        ResponseEntity<String> response = getWithToken(WORKBENCH_OVERVIEW_ENDPOINT, token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode root = objectMapper.readTree(response.getBody());
+        assertThat(root.path("code").asInt()).isEqualTo(200);
+        JsonNode data = root.path("data");
+
+        // 降级块：degraded=true、count/items 不出现（null 省略）、入口仍在、error 携下游错误信封原值
+        JsonNode payment = data.path("pendingPaymentVouchers");
+        assertThat(payment.isMissingNode()).isFalse();
+        assertThat(payment.path("degraded").asBoolean()).isTrue();
+        assertThat(payment.path("count").isMissingNode()).isTrue();
+        assertThat(payment.path("items").isMissingNode()).isTrue();
+        assertThat(payment.path("entry").path("routePath").asText()).isEqualTo("/aiplatform/payment/pending");
+        JsonNode error = payment.path("error");
+        assertThat(error.path("httpStatus").asInt()).isEqualTo(500);
+        assertThat(error.path("code").asInt()).isEqualTo(1002);
+        assertThat(error.path("message").asText()).isEqualTo("WSP_002 平台环境异常");
+
+        // 其余块不受连累
+        assertThat(data.path("pendingSedimentDrafts").path("degraded").asBoolean()).isFalse();
+        assertThat(data.path("pendingSedimentDrafts").path("count").asLong()).isEqualTo(2L);
+        assertThat(data.path("providerBalanceAlerts").path("degraded").asBoolean()).isFalse();
+        assertThat(data.path("resourceAnomalies").path("degraded").asBoolean()).isFalse();
+        assertThat(data.path("keepRunningStartingProjects").path("degraded").asBoolean()).isFalse();
+        assertThat(data.path("inProgressContractsOrders").path("degraded").asBoolean()).isFalse();
+        assertThat(data.path("inProgressContractsOrders").path("count").asLong()).isEqualTo(48L);
     }
 
     // ========== 错误信封透传（忠实透传，不做映射） ==========
