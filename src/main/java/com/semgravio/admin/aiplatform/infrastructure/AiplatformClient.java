@@ -8,6 +8,10 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import com.semgravio.admin.aiplatform.application.AiplatformUpstreamException;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingActionRecordWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingEntryWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUserDetailWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUserSummaryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigUpdateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigWireResponse;
@@ -457,6 +461,21 @@ public class AiplatformClient {
     // 计费运营参数调整口回执＝ApiResponse<Void>（data null——参数行 UPDATE 自带操作者留痕、非 append-only，
     // 无回读面：信封即回执，同模型配置删除口形制）
     private static final TypeReference<ApiResponse<Void>> BILLING_VOID_TYPEREF =
+            new TypeReference<>() {};
+
+    // 平台用户域（#745/#750/#751，issue #162）：账号清单＝PageResponse（page 1-based、total JSON
+    // string）；账号详情＝单对象（IDN_004 404 原样透传）；用户流水/操作记录清单＝PageResponse
+    // （按 accountId 筛选，新在前）
+    private static final TypeReference<ApiResponse<PageResponse<AiplatformUserSummaryWireResponse>>> ACCOUNT_PAGE_TYPEREF =
+            new TypeReference<>() {};
+
+    private static final TypeReference<ApiResponse<AiplatformUserDetailWireResponse>> ACCOUNT_DETAIL_TYPEREF =
+            new TypeReference<>() {};
+
+    private static final TypeReference<ApiResponse<PageResponse<AiplatformBillingEntryWireResponse>>> BILLING_ENTRY_PAGE_TYPEREF =
+            new TypeReference<>() {};
+
+    private static final TypeReference<ApiResponse<PageResponse<AiplatformBillingActionRecordWireResponse>>> BILLING_ACTION_RECORD_PAGE_TYPEREF =
             new TypeReference<>() {};
 
     // 飞轮域（#643，issue #145——父 spec #137 阶段 8）：飞轮三个数统计回执＝自定义分页对象
@@ -3851,16 +3870,16 @@ public class AiplatformClient {
     // ---------- 账户运营域（issue #144，父 spec #137 阶段 7——provider aiplatform #535 计费⑤／ADR-0047）----------
 
     /**
-     * 赠送（透传 aiplatform，账户运营域写口）——入账＋流水＋动作留痕三行同事务；目标账户与项目
-     * 恰选其一（账户池为缺省去向；向项目池入账即选定该项目扣减源——动作即选择）。
+     * 赠送（透传 aiplatform，用户路径动账写口，issue #162）——入账＋流水＋动作留痕三行同事务；
+     * 北向 {@code POST /api/admin/aiplatform/users/{accountId}/billing/grant} 的用户路径
+     * {@code accountId} 映射为平台命令体的 {@code accountId} 单目标（{@code projectId} 恒 null）。
      *
      * <p>对接 aiplatform {@code POST /api/backoffice/billing/grant}（#535）：请求体
      * {@code {accountId, projectId, amountFen, note}} 逐字镜像 {@code GrantCommand}，返回
      * {@code ApiResponse<BackofficeActionView>}（动作回执六件）。操作者身份经框架
-     * {@code OpenApiClient} 自动带 {@code X-User-Id/X-User-Name} 头（<strong>缺头落空 NULL</strong>
-     * ——provider 账户运营面无操作者守卫，区别于 PRJ 域写口的 PRJ_034）。目标不恰一 400 BILL_001
-     * （数字业务码 8001）、金额缺省/非正 400 BILL_002（8002）、备注超 500 字 400 BILL_006（8006
-     * ——源码实有，swagger 端点错误清单漏列）——均原样透传。</p>
+     * {@code OpenApiClient} 自动带 {@code X-User-Id/X-User-Name} 头（平台 #754 起缺任一 400
+     * BILL_028，由 provider 裁决原样透传）。金额缺省/非正 400 BILL_002（数字业务码 8002）、
+     * 备注超 500 字 400 BILL_006（8006）——均原样透传。</p>
      *
      * @param command 赠送命令体（由应用层从北向命令映射而来——null 肢保真直通，合法性归 provider 写用例）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 BILL_001/002/006 等，不做映射）
@@ -3878,17 +3897,18 @@ public class AiplatformClient {
     }
 
     /**
-     * 手动充值录入（透传 aiplatform，账户运营域写口）——对公转账的仿凭证核验留痕：实到金额/到账
-     * 时间/依据三字段必填（任一缺失即拒 400 BILL_021、零副作用——必填即拒单一口径），核验字段随
-     * 动作明细（detail JSONB）落痕；入账口径与赠送同（项目池入账即选定该项目扣减源）。
+     * 手动充值录入（透传 aiplatform，用户路径动账写口，issue #162）——对公转账的仿凭证核验留痕：
+     * 实到金额/到账时间/依据三字段必填（任一缺失即拒 400 BILL_021、零副作用——必填即拒单一口径），
+     * 核验字段随动作明细（detail JSONB）落痕；北向用户路径 {@code accountId} 映射为平台命令体
+     * {@code accountId} 单目标（{@code projectId} 恒 null）。
      *
      * <p>对接 aiplatform {@code POST /api/backoffice/billing/manual-topups}（#535）：请求体
      * {@code {accountId, projectId, receivedAmountFen, receivedAt, evidence, note}} 逐字镜像
      * {@code ManualTopupCommand}（receivedAt Instant 出站 ISO-8601 UTC 带 Z），返回
      * {@code ApiResponse<BackofficeActionView>}（动作回执六件）。操作者经框架自动带
-     * {@code X-User-Id/X-User-Name} 头（缺头落空 NULL——同赠送口）。凭证字段不完整 400 BILL_021
-     * （数字业务码 8021）、实到金额显式非正 400 BILL_002（8002）、目标不恰一 400 BILL_001（8001）、
-     * 备注超 500 字 400 BILL_006（8006——源码实有，swagger 端点错误清单漏列）——均原样透传。</p>
+     * {@code X-User-Id/X-User-Name} 头（平台 #754 起缺任一 400 BILL_028）。凭证字段不完整 400
+     * BILL_021（数字业务码 8021）、实到金额显式非正 400 BILL_002（8002）、备注超 500 字 400
+     * BILL_006（8006）——均原样透传。</p>
      *
      * @param command 手动充值命令体（由应用层从北向命令映射而来——null 肢保真直通，合法性归 provider 写用例）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 BILL_001/002/006/021 等，不做映射）
@@ -3906,17 +3926,18 @@ public class AiplatformClient {
     }
 
     /**
-     * 余额调整（透传 aiplatform，账户运营域写口）——平台故障退款返还与运营纠错的同载体：目标池
-     * 必须已存在（从未入账 404 BILL_022——调整不是入账，先走入账）；调整额非零带符号（正＝补入/
-     * 返还、负＝追回），原因必填。池变动＋流水调整行＋动作留痕三行同事务。
+     * 余额调整（透传 aiplatform，用户路径动账写口，issue #162）——平台故障退款返还与运营纠错的
+     * 同载体：目标池必须已存在（从未入账 404 BILL_022——调整不是入账，先走入账）；调整额非零带
+     * 符号（正＝补入/返还、负＝追回），原因必填。池变动＋流水调整行＋动作留痕三行同事务。北向
+     * 用户路径 {@code accountId} 映射为平台命令体 {@code accountId} 单目标（{@code projectId}
+     * 恒 null）。
      *
      * <p>对接 aiplatform {@code POST /api/backoffice/billing/adjustments}（#535）：请求体
      * {@code {accountId, projectId, delta, reason}} 逐字镜像 {@code BalanceAdjustCommand}，返回
      * {@code ApiResponse<BackofficeActionView>}（动作回执六件）。操作者经框架自动带
-     * {@code X-User-Id/X-User-Name} 头（缺头落空 NULL——同赠送口）。目标不恰一 400 BILL_001
-     * （数字业务码 8001）、池不存在 404 BILL_022（8022）、调整额缺省/0 400 BILL_003（8003）、
-     * 原因缺失 400 BILL_005（8005）、原因超 500 字 400 BILL_006（8006——源码实有，swagger 端点
-     * 错误清单漏列）——均原样透传。</p>
+     * {@code X-User-Id/X-User-Name} 头（平台 #754 起缺任一 400 BILL_028）。池不存在 404
+     * BILL_022（8022）、调整额缺省/0 400 BILL_003（8003）、原因缺失 400 BILL_005（8005）、原因
+     * 超 500 字 400 BILL_006（8006）——均原样透传。</p>
      *
      * @param command 余额调整命令体（由应用层从北向命令映射而来——null 肢保真直通，合法性归 provider 写用例）
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 BILL_001/003/005/006、404 BILL_022 等，不做映射）
@@ -3942,7 +3963,7 @@ public class AiplatformClient {
      * （#535）：请求体 {@code {source, accountId}} 逐字镜像 {@code ReselectSourceCommand}（source
      * Integer code 1=账户余额 2=项目余额），返回 {@code ApiResponse<BackofficeActionView>}。
      * {@code projectId} Long 路径参数直接拼入 URL（admin 不预检）。操作者经框架自动带
-     * {@code X-User-Id/X-User-Name} 头（缺头落空 NULL——同赠送口）。源码缺失/未知 400 BILL_024
+     * {@code X-User-Id/X-User-Name} 头（平台 #754 起缺任一 400 BILL_028）。源码缺失/未知 400 BILL_024
      * （数字业务码 8024）、选账户余额缺账户定格（所选账户 id）400 BILL_009（8009）——均原样透传。</p>
      *
      * @param projectId 项目寻址（admin 不预检）
@@ -3971,7 +3992,7 @@ public class AiplatformClient {
      * {@code {value}} 逐字镜像 {@code AdjustParamCommand}（value BigDecimal 出站 JSON 明文小数——
      * WRITE_BIGDECIMAL_AS_PLAIN），返回 {@code ApiResponse<Void>}（data null——信封即回执，无回读面；
      * 同模型配置删除口形制）。{@code paramKey} 字符串路径参数原样出站（admin 不预校验）。操作者
-     * 经框架自动带 {@code X-User-Id/X-User-Name} 头（缺头落空 NULL——同赠送口）。键不存在 404
+     * 经框架自动带 {@code X-User-Id/X-User-Name} 头（平台 #754 起缺任一 400 BILL_028）。键不存在 404
      * BILL_015（数字业务码 8015）、值非正 400 BILL_016（8016）——均原样透传。</p>
      *
      * @param paramKey 参数自然键（admin 不预检——未知键由 provider 判 404 BILL_015）
@@ -3983,6 +4004,145 @@ public class AiplatformClient {
         log.debug("AiplatformClient.adjustParam: {}", url);
         try {
             openApiClient.post(url, command, BILLING_VOID_TYPEREF);
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    // ---------- 平台用户域（#745/#750/#751，issue #162——用户读面与名下流水/操作记录）----------
+
+    /**
+     * 平台账号清单（透传 aiplatform，平台用户域读口）——仅列平台账号（idn_accounts），不含访客；
+     * 新账号在前（TSID 倒序，provider 定死）。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/accounts}（#745）：返回
+     * {@code ApiResponse<PageResponse<BackofficeAccountSummaryResponse>>}。keyword 可选，匹配显示名
+     * 或任一登录标识（包含匹配、大小写不敏感；空白/缺省＝全量——null 肢不出站）；page 1-based
+     * 直传零换算，provider clamp（page≥1、size∈[1,100] 默认 20）行为透传、本客户端不重复夹取。</p>
+     *
+     * @param keyword 关键词（可空）
+     * @param page    页码，<strong>1-based</strong>（北向原样直传）
+     * @param size    每页大小
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（不做映射）
+     */
+    public PageResponse<AiplatformUserSummaryWireResponse> listAccounts(String keyword, int page, int size) {
+        StringBuilder url = new StringBuilder(baseUrl)
+                .append("/api/backoffice/accounts?page=").append(page)
+                .append("&size=").append(size);
+        appendParam(url, "keyword", keyword);
+        log.debug("AiplatformClient.listAccounts: {}", url);
+        try {
+            ApiResponse<PageResponse<AiplatformUserSummaryWireResponse>> resp =
+                    openApiClient.get(url.toString(), ACCOUNT_PAGE_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 平台账号详情（透传 aiplatform，按稳定寻址键 accountId）——清单字段全量＋进行中/已归档项目数；
+     * accountId 不存在或非数值 404 IDN_004（数字业务码 6004）原样透传。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/accounts/{accountId}}（#745）：返回
+     * {@code ApiResponse<BackofficeAccountDetailResponse>}。</p>
+     *
+     * @param accountId 账号标识（TSID 十进制字符串，原样编码拼入路径——非数值由 provider 判 404 IDN_004）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 IDN_004 等，不做映射）
+     */
+    public AiplatformUserDetailWireResponse getAccount(String accountId) {
+        String url = baseUrl + "/api/backoffice/accounts/" + encode(accountId);
+        log.debug("AiplatformClient.getAccount: {}", url);
+        try {
+            ApiResponse<AiplatformUserDetailWireResponse> resp =
+                    openApiClient.get(url, ACCOUNT_DETAIL_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 按归属账号查项目清单（透传 aiplatform，供平台用户详情「名下项目」组合端点）——出站
+     * {@code GET /api/backoffice/projects?ownerAccountId=}，精确筛选；查无/非数值返回空清单 200。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/projects}（#159/#744 归属人四字段）：返回
+     * {@code ApiResponse<PageResponse<BackofficeProjectSummaryResponse>>}；page 1-based 直传。</p>
+     *
+     * @param ownerAccountId 归属账号 id（精确；原样出站）
+     * @param page           页码，<strong>1-based</strong>
+     * @param size           每页大小
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（不做映射）
+     */
+    public PageResponse<AiplatformProjectSummaryWireResponse> listProjectsByOwner(
+            String ownerAccountId, int page, int size) {
+        StringBuilder url = new StringBuilder(baseUrl)
+                .append("/api/backoffice/projects?page=").append(page)
+                .append("&size=").append(size);
+        appendParam(url, "ownerAccountId", ownerAccountId);
+        log.debug("AiplatformClient.listProjectsByOwner: {}", url);
+        try {
+            ApiResponse<PageResponse<AiplatformProjectSummaryWireResponse>> resp =
+                    openApiClient.get(url.toString(), PROJECT_PAGE_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 按账户查流水清单（透传 aiplatform，用户路径流水读口）——该账户池全部流水（含为项目扣减的行），
+     * 新在前（id 倒序，provider 定死）。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/billing/entries?accountId=}（#750）：返回
+     * {@code ApiResponse<PageResponse<BackofficeBillingEntryResponse>>}。非数值/查无过滤值＝空页
+     * 200（provider 裁决）；page 1-based 直传。</p>
+     *
+     * @param accountId 账户 id（原样出站为 accountId 查询参数）
+     * @param page      页码，<strong>1-based</strong>
+     * @param size      每页大小
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（不做映射）
+     */
+    public PageResponse<AiplatformBillingEntryWireResponse> listBillingEntriesByAccount(
+            String accountId, int page, int size) {
+        StringBuilder url = new StringBuilder(baseUrl)
+                .append("/api/backoffice/billing/entries?page=").append(page)
+                .append("&size=").append(size);
+        appendParam(url, "accountId", accountId);
+        log.debug("AiplatformClient.listBillingEntriesByAccount: {}", url);
+        try {
+            ApiResponse<PageResponse<AiplatformBillingEntryWireResponse>> resp =
+                    openApiClient.get(url.toString(), BILLING_ENTRY_PAGE_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 按账户查运营操作记录清单（透传 aiplatform，用户路径操作记录读口）——动作账户锚精确，新在前
+     * （id 倒序，provider 定死）。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/billing/actions?accountId=}（#751）：返回
+     * {@code ApiResponse<PageResponse<BackofficeBillingActionResponse>>}。非数值/查无过滤值＝空页
+     * 200（provider 裁决）；page 1-based 直传。</p>
+     *
+     * @param accountId 账户 id（原样出站为 accountId 查询参数）
+     * @param page      页码，<strong>1-based</strong>
+     * @param size      每页大小
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（不做映射）
+     */
+    public PageResponse<AiplatformBillingActionRecordWireResponse> listBillingActionsByAccount(
+            String accountId, int page, int size) {
+        StringBuilder url = new StringBuilder(baseUrl)
+                .append("/api/backoffice/billing/actions?page=").append(page)
+                .append("&size=").append(size);
+        appendParam(url, "accountId", accountId);
+        log.debug("AiplatformClient.listBillingActionsByAccount: {}", url);
+        try {
+            ApiResponse<PageResponse<AiplatformBillingActionRecordWireResponse>> resp =
+                    openApiClient.get(url.toString(), BILLING_ACTION_RECORD_PAGE_TYPEREF);
+            return resp.data();
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);
         }

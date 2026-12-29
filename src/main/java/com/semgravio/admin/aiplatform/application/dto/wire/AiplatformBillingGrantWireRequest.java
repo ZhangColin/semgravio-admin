@@ -2,7 +2,9 @@ package com.semgravio.admin.aiplatform.application.dto.wire;
 
 /**
  * aiplatform 赠送命令体的 wire 镜像——与 aiplatform {@code GrantCommand}（#535）字段同构：
- * {@code {accountId, projectId, amountFen, note}}（字段序同 swagger）。
+ * {@code {accountId, projectId, amountFen, note}}（字段序同 swagger）。issue #162 起由用户路径
+ * {@code /users/{accountId}/billing/grant} 映射而来：{@code accountId} 取路径单目标、{@code projectId}
+ * 恒 null（原项目池混合入口已删除）。
  *
  * <p>出站序列化口径：accountId/projectId/amountFen 为 Long → JSON string（cartisan-web 全局
  * Long→ToStringSerializer，provider 默认可回读——同订单 quote 的 amount）；null 肢照常序列化

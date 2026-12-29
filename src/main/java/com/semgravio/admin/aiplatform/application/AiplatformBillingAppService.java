@@ -17,16 +17,17 @@ import org.springframework.stereotype.Service;
 
 /**
  * aiplatform 账户运营域 BFF 应用服务——赠送/手动充值录入/余额调整/扣减源调整/计费运营参数调整
- * 五写口（父 spec #137 阶段 7，issue #144，镜像 aiplatform #535 计费⑤／ADR-0047「后台账户运营」）。
+ * 五写口（父 spec #137 阶段 7，issue #144；issue #162 起赠送/手动充值/余额调整改挂用户路径
+ * {@code /users/{accountId}/billing/**}，出站仍为平台原路径并带 {@code accountId} 单目标）。
  * 账户与余额归 aiplatform business.billing 上下文——admin 不持余额、不做账、不校验账务规则，
  * 只做命令体北向→wire 逐字段映射与回执 wire→北向逐字段映射。
  *
- * <p>admin 作为 BFF 忠实透传：目标恰选其一、金额正负、凭证三字段必填、池是否已存在、扣减源码
- * 取值、参数键是否存在等守卫全归 provider 写用例裁决；错误经 {@link AiplatformClient} 统一翻译为
+ * <p>admin 作为 BFF 忠实透传：金额正负、凭证三字段必填、池是否已存在、扣减源码取值、参数键是否
+ * 存在等守卫全归 provider 写用例裁决；错误经 {@link AiplatformClient} 统一翻译为
  * {@link AiplatformUpstreamException} 原样透传（BILL 域码 8：BILL_nnn→8nnn），本层不 try/catch。
  * 命令体可空肢在 wire 请求体上保真（null 在场，不臆造默认值）。操作者不在命令体——经框架
- * {@code RequestContext}→{@code X-User-Id/X-User-Name} 自动透传出站落痕，<strong>缺头落空
- * NULL</strong>（provider 账户运营面无操作者守卫，admin 同样不拦）。</p>
+ * {@code RequestContext}→{@code X-User-Id/X-User-Name} 自动透传出站落痕（平台 #754 起缺任一
+ * 400 BILL_028，由 provider 裁决原样透传）。</p>
  *
  * @since 0.1.0
  */
@@ -40,33 +41,38 @@ public class AiplatformBillingAppService {
     }
 
     /**
-     * 赠送（透传 aiplatform）——入账＋流水＋动作留痕三行同事务；目标账户与项目恰选其一（账户池
-     * 为缺省去向；项目池入账即选定该项目扣减源——动作即选择）。回执＝动作回执六件。
+     * 赠送（透传 aiplatform，用户路径）——入账＋流水＋动作留痕三行同事务；目标账户由用户路径
+     * {@code accountId} 指定为唯一目标（出站 {@code accountId} 单目标、{@code projectId} 恒 null，
+     * 入该账户池；账户池惰性建）。回执＝动作回执六件。
      */
-    public AiplatformBillingActionResponse grant(AiplatformBillingGrantCommand command) {
+    public AiplatformBillingActionResponse grant(Long accountId, AiplatformBillingGrantCommand command) {
         return toAction(aiplatformClient.grant(new AiplatformBillingGrantWireRequest(
-                command.accountId(), command.projectId(), command.amountFen(), command.note())));
+                accountId, null, command.amountFen(), command.note())));
     }
 
     /**
-     * 手动充值录入（透传 aiplatform）——对公转账的仿凭证核验留痕：实到金额/到账时间/依据三字段
-     * 必填（缺失 400 BILL_021，零副作用），核验字段随动作明细落痕；入账口径与赠送同（项目池入账
-     * 即选源）。回执＝动作回执六件。
+     * 手动充值录入（透传 aiplatform，用户路径）——对公转账的仿凭证核验留痕：实到金额/到账时间/
+     * 依据三字段必填（缺失 400 BILL_021，零副作用），核验字段随动作明细落痕；目标账户由用户路径
+     * {@code accountId} 指定为唯一目标（出站 {@code accountId} 单目标、{@code projectId} 恒 null）。
+     * 回执＝动作回执六件。
      */
-    public AiplatformBillingActionResponse recordManualTopup(AiplatformBillingManualTopupCommand command) {
+    public AiplatformBillingActionResponse recordManualTopup(
+            Long accountId, AiplatformBillingManualTopupCommand command) {
         return toAction(aiplatformClient.recordManualTopup(new AiplatformBillingManualTopupWireRequest(
-                command.accountId(), command.projectId(), command.receivedAmountFen(),
+                accountId, null, command.receivedAmountFen(),
                 command.receivedAt(), command.evidence(), command.note())));
     }
 
     /**
-     * 余额调整（透传 aiplatform）——平台故障退款返还与运营纠错的同载体：目标池必须已存在（404
-     * BILL_022，调整不是入账）；调整额非零带符号（正＝补入/返还、负＝追回），原因必填。回执＝动作
-     * 回执六件。
+     * 余额调整（透传 aiplatform，用户路径）——平台故障退款返还与运营纠错的同载体：目标账户池
+     * 必须已存在（404 BILL_022，调整不是入账）；调整额非零带符号（正＝补入/返还、负＝追回），
+     * 原因必填。目标账户由用户路径 {@code accountId} 指定为唯一目标（出站 {@code accountId}
+     * 单目标、{@code projectId} 恒 null）。回执＝动作回执六件。
      */
-    public AiplatformBillingActionResponse adjustBalance(AiplatformBillingBalanceAdjustCommand command) {
+    public AiplatformBillingActionResponse adjustBalance(
+            Long accountId, AiplatformBillingBalanceAdjustCommand command) {
         return toAction(aiplatformClient.adjustBalance(new AiplatformBillingBalanceAdjustWireRequest(
-                command.accountId(), command.projectId(), command.delta(), command.reason())));
+                accountId, null, command.delta(), command.reason())));
     }
 
     /**

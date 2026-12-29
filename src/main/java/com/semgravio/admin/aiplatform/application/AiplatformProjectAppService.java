@@ -76,6 +76,20 @@ public class AiplatformProjectAppService {
     }
 
     /**
+     * 按归属账号查项目清单（供平台用户详情「名下项目」组合端点使用，issue #162）——出站
+     * {@code GET /api/backoffice/projects?ownerAccountId=}，精确筛选；查无/非数值返回空清单 200。
+     * 行映射与项目清单同形（复用 {@link #toSummary}）。
+     */
+    public PageResponse<AiplatformProjectSummaryResponse> listByOwner(String ownerAccountId, int page, int size) {
+        PageResponse<AiplatformProjectSummaryWireResponse> wirePage =
+                aiplatformClient.listProjectsByOwner(ownerAccountId, page, size);
+        List<AiplatformProjectSummaryResponse> items = wirePage.items().stream()
+                .map(AiplatformProjectAppService::toSummary)
+                .toList();
+        return new PageResponse<>(items, wirePage.total(), wirePage.page(), wirePage.size());
+    }
+
+    /**
      * 项目详情（透传 aiplatform）——清单字段全量 + 订单引用（activeOrder 未终结/latestOrder 最近）
      * + 成本指针（costSummary：按币种 BigDecimal + unpriced 标记）+ 保持运行四件（#740/#741）。
      */

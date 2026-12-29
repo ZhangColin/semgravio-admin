@@ -59,8 +59,9 @@ import cn.dev33.satoken.config.SaTokenConfig;
  *   <li>超管 /menus/my：工作台行（无管理权限码即可见）、AI 平台目录下 5 个二级目录 +
  *       19 叶（业务运营 5 / 资金与成本 3 / 内容与知识 3 / 平台配置 5 / 观测与治理 3），
  *       退役三叶（230 指派配置 / 310 时段规则 / 320 飞轮三个数）不在树；其他四域菜单原样；</li>
- *   <li>非超管：角色配 19 叶种子（祖先补全出目录）+ 44 个已挂端点的新码（46 码体系中
- *       user:read / billing:read 待 #162/#163 挂端点后注册）→ 菜单与权限均汇总可见；</li>
+ *   <li>非超管：角色配 19 叶种子（祖先补全出目录）+ 45 个已挂端点的新码（46 码体系中
+ *       billing:read 待 #163 挂端点后注册；user:read 已随 #162 平台用户端点注册）→ 菜单与权限
+ *       均汇总可见；</li>
  *   <li>五个模板角色（运营/财务/内容审核/配置管理员/只读）由 V34 幂等种入并绑定对应菜单叶
  *       与权限码；只读角色行为：登录可见 5 目录 + 19 叶、权限汇总为全部 21 个读码；</li>
  *   <li>禁用角色后菜单与权限贡献均剔除（既有汇总口径在新种子上不回归）。</li>
@@ -169,13 +170,12 @@ class AiplatformMenuSeedVisibilityIntegrationTest {
             "admin:aiplatform:resource:sweep");
 
     /**
-     * 已挂北向端点的 44 码（46 码体系中 user:read 与 billing:read 尚无端点注解——
-     * PermissionScanner 未扫描注册，经 assignPermissions API 只能授这 44 码；两码在模板角色
-     * 种子里已直接落库，待 #162 平台用户 / #163 余额与流水读口落地后由注解注册）。
+     * 已挂北向端点的 45 码（46 码体系中 billing:read 尚无端点注解——PermissionScanner 未扫描
+     * 注册，经 assignPermissions API 只能授这 45 码；billing:read 在模板角色种子里已直接落库，
+     * 待 #163 余额与流水读口落地后由注解注册；user:read 已随 #162 平台用户五读口端点注册）。
      */
-    private static final List<String> ENDPOINT_REGISTERED_44_PERMISSIONS = ALL_46_PERMISSIONS.stream()
-            .filter(code -> !code.equals("admin:aiplatform:user:read")
-                    && !code.equals("admin:aiplatform:billing:read"))
+    private static final List<String> ENDPOINT_REGISTERED_45_PERMISSIONS = ALL_46_PERMISSIONS.stream()
+            .filter(code -> !code.equals("admin:aiplatform:billing:read"))
             .toList();
 
     private final AdminUserManagementAppService userAppService;
@@ -333,15 +333,15 @@ class AiplatformMenuSeedVisibilityIntegrationTest {
     }
 
     @Test
-    @DisplayName("非超管：角色配 19 叶 + 已挂端点 44 新码 → 菜单与权限均汇总可见")
+    @DisplayName("非超管：角色配 19 叶 + 已挂端点 45 新码 → 菜单与权限均汇总可见")
     void given_roleWithSeedMenusAndEndpointPermissions_when_my_then_treeVisibleAndPermissionsAggregated() {
         Long roleId = roleAppService.create(
                 new CreateRoleCommand("AI平台运营_" + suffix, "AIPLAMENU_" + suffix,
-                        "AI 平台十九叶菜单 + 已挂端点 44 新码", 88, null));
+                        "AI 平台十九叶菜单 + 已挂端点 45 新码", 88, null));
         // 只分配叶子 id——目录经祖先链补全出现（MenuTreeAssembler 既定行为在真种子上复证）
         roleAppService.assignMenus(roleId, new AssignMenusCommand(AIPLATFORM_LEAF_IDS));
         roleAppService.assignPermissions(roleId,
-                new AssignPermissionsCommand(ENDPOINT_REGISTERED_44_PERMISSIONS));
+                new AssignPermissionsCommand(ENDPOINT_REGISTERED_45_PERMISSIONS));
         String username = "aiplatop" + suffix;
         Long userId = userAppService.create(
                 new CreateAdminUserCommand(username, PASSWORD, "AI 平台运营", null, null, null));
@@ -349,7 +349,7 @@ class AiplatformMenuSeedVisibilityIntegrationTest {
         String token = login(username);
 
         assertThat(ALL_46_PERMISSIONS).hasSize(46);
-        assertThat(ENDPOINT_REGISTERED_44_PERMISSIONS).hasSize(44);
+        assertThat(ENDPOINT_REGISTERED_45_PERMISSIONS).hasSize(45);
         assertThat(AIPLATFORM_LEAF_IDS).hasSize(19);
 
         // 菜单：5 目录 + 19 叶（消费面下发即运营登录可见）
@@ -364,10 +364,10 @@ class AiplatformMenuSeedVisibilityIntegrationTest {
                     .containsExactlyElementsOf(NEW_TREE.get(dirRoute));
         }
 
-        // 权限汇总：/auth/current permissions = 已挂端点的 44 新码全集
+        // 权限汇总：/auth/current permissions = 已挂端点的 45 新码全集
         JsonNode current = okData(getWithToken("/api/admin/auth/current", token));
         assertThat(plainStringList(current.path("permissions")))
-                .containsExactlyInAnyOrderElementsOf(ENDPOINT_REGISTERED_44_PERMISSIONS);
+                .containsExactlyInAnyOrderElementsOf(ENDPOINT_REGISTERED_45_PERMISSIONS);
     }
 
     @Test

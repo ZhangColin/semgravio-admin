@@ -45,6 +45,7 @@ import com.semgravio.admin.aiplatform.endpoints.controller.AiplatformSedimentDra
 import com.semgravio.admin.aiplatform.endpoints.controller.AiplatformResourceController;
 import com.semgravio.admin.aiplatform.endpoints.controller.AiplatformTimeBandRuleController;
 import com.semgravio.admin.aiplatform.endpoints.controller.AiplatformSkillController;
+import com.semgravio.admin.aiplatform.endpoints.controller.AiplatformUserController;
 import com.semgravio.admin.aiplatform.endpoints.controller.AiplatformWorkspaceController;
 import com.cartisan.security.annotation.RequirePermission;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -57,14 +58,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *       二十四个 controller 的映射注解派生的期望集<b>精确相等</b>（前缀
  *       {@code /api/admin/aiplatform} 下既不缺端点也不多端点，方法逐一路径一致）。</li>
  *   <li><b>权限注解与权限码清单一致</b>：每个北向映射方法恰一个 {@code @RequirePermission}；
- *       distinct 权限码集合 == 44 个已挂端点的新码（46 码体系中 user:read 与 billing:read
- *       待 #162/#163 挂端点后注册）。</li>
+ *       distinct 权限码集合 == 45 个已挂端点的新码（46 码体系中 billing:read 待 #163
+ *       挂端点后注册）。</li>
  * </ul>
  *
  * <p>issue #161 收口：旧 {@code PUT /agent-tools/{toolName}} 与
  * {@code GET /accounts/{externalId}}（含整个账号档案 controller）随平台删除，端点
  * 131→129、controller 25→24；全部北向端点改挂 46 码新体系（域级 read/write 两档 +
- * 敏感动作独立码）。</p>
+ * 敏感动作独立码）。issue #162 平台用户落地：新增 AiplatformUserController（5 读口 +
+ * 3 用户路径动账写口）、删除旧混合写口 {@code /billing/grant|manual-topups|adjustments}
+ * （3 端点），端点 129→134、controller 24→25，user:read 注册（已挂端点码 44→45）。</p>
  *
  * <p>纯反射部分不依赖种子/登录；swagger 部分走 {@code RANDOM_PORT} 真实 MVC（api-docs 不在
  * 认证拦截范围）。运行期 RBAC 三态（无码 403、未登录 401、超管 bypass）由
@@ -76,8 +79,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class AiplatformNorthboundSmokeIntegrationTest {
 
-    /** 24 controller × 路径×方法去重后 = 129 端点（131 − 旧 agent-tools/{toolName} PUT − 旧 accounts/{externalId} GET）。 */
-    private static final int EXPECTED_ENDPOINT_COUNT = 129;
+    /** 25 controller × 路径×方法去重后 = 134 端点（129 − 旧混合 billing 三写口 ＋ 平台用户八端点）。 */
+    private static final int EXPECTED_ENDPOINT_COUNT = 134;
 
     private static final String ROUTE_PREFIX = "/api/admin/aiplatform";
 
@@ -105,15 +108,17 @@ class AiplatformNorthboundSmokeIntegrationTest {
             AiplatformKnowledgeController.class,
             AiplatformRunRecordController.class,
             AiplatformCapabilityConfigController.class,
-            AiplatformSafetyRecordController.class);
+            AiplatformSafetyRecordController.class,
+            AiplatformUserController.class);
 
     /**
-     * 已挂北向端点的 44 个新码（46 码体系 − user:read − billing:read）。
+     * 已挂北向端点的 45 个新码（46 码体系 − billing:read，待 #163 挂端点）。
      * 域级 read/write 两档 + 敏感动作独立码（project:reclaim / workspace:reclaim /
      * contract:withdraw / contract:void / payment:verify / billing:grant|manual-topup|adjust|
      * deduction-source|param / resource:sweep）。
      */
     private static final Set<String> EXPECTED_PERMISSION_CODES = Set.of(
+            "admin:aiplatform:user:read",
             "admin:aiplatform:project:read",
             "admin:aiplatform:project:write",
             "admin:aiplatform:project:reclaim",
@@ -172,8 +177,8 @@ class AiplatformNorthboundSmokeIntegrationTest {
     }
 
     @Test
-    @DisplayName("swagger 冒烟：/v3/api-docs 中 aiplatform 129 端点全量可见（与 controller 映射精确相等），旧路径不在场")
-    void given_openApiDocs_when_fetch_then_all129AiplatformEndpointsVisible() throws Exception {
+    @DisplayName("swagger 冒烟：/v3/api-docs 中 aiplatform 134 端点全量可见（与 controller 映射精确相等），旧路径不在场")
+    void given_openApiDocs_when_fetch_then_all134AiplatformEndpointsVisible() throws Exception {
         ResponseEntity<String> response = restTemplate.getForEntity(
                 "http://localhost:" + port + "/v3/api-docs", String.class);
         assertThat(response.getStatusCode()).as("api-docs 应可匿名拉取：%s", response.getBody())
@@ -182,7 +187,7 @@ class AiplatformNorthboundSmokeIntegrationTest {
         Map<String, Set<String>> expected = deriveFromControllers();
         int endpointPairCount = expected.values().stream().mapToInt(Set::size).sum();
         assertThat(endpointPairCount)
-                .as("二十四 controller 映射（路径×方法）对应为 129 端点（131 − 旧工具面路径 − 旧账号档案）")
+                .as("二十五 controller 映射（路径×方法）对应为 134 端点（129 − 旧混合 billing 三写口 ＋ 用户八端点）")
                 .isEqualTo(EXPECTED_ENDPOINT_COUNT);
 
         JsonNode paths = objectMapper.readTree(response.getBody()).path("paths");
@@ -203,12 +208,25 @@ class AiplatformNorthboundSmokeIntegrationTest {
         assertThat(actualAiplatformPaths).doesNotContain(
                 ROUTE_PREFIX + "/agent-tools/{toolName}",
                 ROUTE_PREFIX + "/accounts/{externalId}",
+                ROUTE_PREFIX + "/billing/grant",
+                ROUTE_PREFIX + "/billing/manual-topups",
+                ROUTE_PREFIX + "/billing/adjustments",
                 ROUTE_PREFIX + "/model-providers",
                 ROUTE_PREFIX + "/model-providers/{providerKey}",
                 ROUTE_PREFIX + "/model-providers/{providerKey}/remote-models",
                 ROUTE_PREFIX + "/model-providers/{providerKey}/traces");
         // 带槽位的工具面写口仍在场
         assertThat(actualAiplatformPaths).contains(ROUTE_PREFIX + "/agent-tools/{slot}/{toolName}");
+        // 平台用户八端点在场（#162）
+        assertThat(actualAiplatformPaths).contains(
+                ROUTE_PREFIX + "/users",
+                ROUTE_PREFIX + "/users/{accountId}",
+                ROUTE_PREFIX + "/users/{accountId}/projects",
+                ROUTE_PREFIX + "/users/{accountId}/billing/entries",
+                ROUTE_PREFIX + "/users/{accountId}/billing/actions",
+                ROUTE_PREFIX + "/users/{accountId}/billing/grant",
+                ROUTE_PREFIX + "/users/{accountId}/billing/manual-topups",
+                ROUTE_PREFIX + "/users/{accountId}/billing/adjustments");
 
         // 逐路径断言 HTTP 方法一致（get/post/put/delete 逐一路径对齐）
         for (Map.Entry<String, Set<String>> entry : expected.entrySet()) {
@@ -221,7 +239,7 @@ class AiplatformNorthboundSmokeIntegrationTest {
     }
 
     @Test
-    @DisplayName("权限注解复核：每映射方法恰一码、44 个已挂端点新码清单精确一致（46 码体系）；旧码不再注册")
+    @DisplayName("权限注解复核：每映射方法恰一码、45 个已挂端点新码清单精确一致（46 码体系）；旧码不再注册")
     void given_aiplatformControllers_when_scanPermissionAnnotations_then_codesMatchSpecList() {
         Set<String> codes = new TreeSet<>();
         int annotatedEndpointCount = 0;
@@ -242,10 +260,10 @@ class AiplatformNorthboundSmokeIntegrationTest {
         }
 
         assertThat(annotatedEndpointCount)
-                .as("带权限注解的端点计数应为 129（与 swagger 冒烟的映射计数同一事实源）")
+                .as("带权限注解的端点计数应为 134（与 swagger 冒烟的映射计数同一事实源）")
                 .isEqualTo(EXPECTED_ENDPOINT_COUNT);
         assertThat(codes)
-                .as("distinct 权限码集合应与 44 个已挂端点新码清单精确一致（46 码体系 − user:read − billing:read）")
+                .as("distinct 权限码集合应与 45 个已挂端点新码清单精确一致（46 码体系 − billing:read）")
                 .isEqualTo(EXPECTED_PERMISSION_CODES);
 
         // 显式点名（spec #160 第 4 节）：payment / production 两域（2026-12-30 补回）
@@ -281,10 +299,9 @@ class AiplatformNorthboundSmokeIntegrationTest {
                 "admin:aiplatform:capability-config:write",
                 "admin:aiplatform:skill:write",
                 "admin:aiplatform:agent-config:write");
-        // user:read / billing:read 属 46 码体系但尚无端点（#162/#163 落地后注册）
-        assertThat(codes).doesNotContain(
-                "admin:aiplatform:user:read",
-                "admin:aiplatform:billing:read");
+        // billing:read 属 46 码体系但尚无端点（#163 落地后注册）；user:read 已在 #162 注册
+        assertThat(codes).contains("admin:aiplatform:user:read");
+        assertThat(codes).doesNotContain("admin:aiplatform:billing:read");
         // 旧 87 码不再注册（退场集合点名）
         assertThat(codes).doesNotContain(
                 "admin:aiplatform:account:read",
@@ -350,7 +367,7 @@ class AiplatformNorthboundSmokeIntegrationTest {
     }
 
     /**
-     * 反射扫描二十四个 controller 的映射注解，派生「路径 → HTTP 方法集」期望集
+     * 反射扫描二十五个 controller 的映射注解，派生「路径 → HTTP 方法集」期望集
      * （类级 + 方法级 {@code @RequestMapping} 合并；路径取首个值——本包约定每方法单路径）。
      */
     private static Map<String, Set<String>> deriveFromControllers() {

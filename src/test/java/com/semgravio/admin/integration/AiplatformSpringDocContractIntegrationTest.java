@@ -3324,58 +3324,17 @@ class AiplatformSpringDocContractIntegrationTest {
     }
 
     @Test
-    @DisplayName("swagger 契约：账户运营五端点 @Operation 描述镜像 provider（#144，#137 阶段 7——目标恰选其一/凭证三字段必填/调整不是入账/扣减源不动账/参数只影响此后结算 + BILL 数字码与缺头落空 NULL 在场；五写口各一码零读面）＋六 schema 字段名、声明序与 JSON 类型逐字对齐 provider（回执 6/赠送 4/手动充值 6/余额调整 4/扣减源 2/调参 1 件）")
+    @DisplayName("swagger 契约：账户运营剩余两写口（扣减源/参数）描述自描述＋旧混合写口三路径不在场＋schema 声明序对齐（#162）")
     void given_billingEndpoints_when_postOperations_then_descriptionsAndSchemasMirrorProvider() throws Exception {
         JsonNode paths = apiDocs().path("paths");
         String billing = "/api/admin/aiplatform/billing";
 
-        // 赠送：三行同事务＋动作即选择＋目标恰选其一/金额非正/备注超长三码＋缺头落空＋不立菜单叶
-        JsonNode grant = paths.path(billing + "/grant").path("post");
-        assertThat(grant.isMissingNode()).as("api-docs 应含账户赠送端点").isFalse();
-        assertThat(grant.path("summary").asText(""))
-                .contains("赠送（默认入账户池、可指定项目池）").contains("透传 aiplatform");
-        assertThat(grant.path("description").asText(""))
-                .contains("入账＋流水＋动作留痕三行同事务")
-                .contains("动作即选择")
-                .contains("恰选其一")
-                .contains("BILL_001").contains("8001")
-                .contains("BILL_002").contains("8002")
-                .contains("BILL_006").contains("8006")
-                .contains("缺头落空 NULL")
-                .contains("动作回执六件")
-                .contains("不立菜单叶")
-                .contains("admin-web 定夺");
+        // 旧混合写口三路径已删除（#162 改挂用户路径 /users/{accountId}/billing/**，无兼容期）
+        assertThat(paths.path(billing + "/grant").isMissingNode()).as("旧 /billing/grant 应已删除").isTrue();
+        assertThat(paths.path(billing + "/manual-topups").isMissingNode()).as("旧 /billing/manual-topups 应已删除").isTrue();
+        assertThat(paths.path(billing + "/adjustments").isMissingNode()).as("旧 /billing/adjustments 应已删除").isTrue();
 
-        // 手动充值录入：凭证三字段必填零副作用＋入账口径同赠送＋缺省备注落 provider
-        JsonNode manualTopup = paths.path(billing + "/manual-topups").path("post");
-        assertThat(manualTopup.isMissingNode()).as("api-docs 应含手动充值录入端点").isFalse();
-        assertThat(manualTopup.path("summary").asText(""))
-                .contains("手动充值录入").contains("仿凭证核验留痕");
-        assertThat(manualTopup.path("description").asText(""))
-                .contains("实到金额/到账时间/依据三字段")
-                .contains("BILL_021").contains("8021")
-                .contains("零副作用")
-                .contains("对公转账手动充值")
-                .contains("BILL_001").contains("BILL_002").contains("BILL_006")
-                .contains("缺头落空 NULL")
-                .contains("动作回执六件");
-
-        // 余额调整：调整不是入账（池须已存在）＋带符号调整额＋原因必填
-        JsonNode adjust = paths.path(billing + "/adjustments").path("post");
-        assertThat(adjust.isMissingNode()).as("api-docs 应含余额调整端点").isFalse();
-        assertThat(adjust.path("summary").asText(""))
-                .contains("余额调整").contains("平台故障退款返还与纠错同载体");
-        assertThat(adjust.path("description").asText(""))
-                .contains("调整不是入账")
-                .contains("BILL_022").contains("8022")
-                .contains("正＝补入/返还、负＝追回")
-                .contains("BILL_003").contains("8003")
-                .contains("BILL_005").contains("8005")
-                .contains("BILL_006")
-                .contains("BILL_001")
-                .contains("缺头落空 NULL");
-
-        // 扣减源调整：不动账＋选账户余额须带账户定格＋源码取值两把 Integer code 直通
+        // 扣减源调整：不动账＋选账户余额须带账户定格＋源码取值两把 Integer code 直通＋操作者必填 BILL_028
         JsonNode deductionSource = paths.path(billing + "/projects/{projectId}/deduction-source").path("post");
         assertThat(deductionSource.isMissingNode()).as("api-docs 应含扣减源调整端点").isFalse();
         assertThat(deductionSource.path("summary").asText(""))
@@ -3387,9 +3346,9 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("1=账户余额").contains("2=项目余额")
                 .contains("不动账")
                 .contains("不预校验")
-                .contains("缺头落空 NULL");
+                .contains("BILL_028").contains("8028");
 
-        // 计费运营参数调整：键不存在/值非正两码＋只影响此后结算＋回执 data null
+        // 计费运营参数调整：键不存在/值非正两码＋只影响此后结算＋回执 data null＋操作者必填 BILL_028
         JsonNode adjustParam = paths.path(billing + "/params/{paramKey}").path("post");
         assertThat(adjustParam.isMissingNode()).as("api-docs 应含计费运营参数调整端点").isFalse();
         assertThat(adjustParam.path("summary").asText(""))
@@ -3399,48 +3358,209 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("BILL_016").contains("8016")
                 .contains("只影响此后结算")
                 .contains("paramKey")
-                .contains("缺头落空 NULL")
+                .contains("BILL_028").contains("8028")
                 .contains("data null");
 
-        // 路径形：五端点各自独立路径、只有 post（与 provider /billing/ 路由原形一致——无读面）
-        for (String suffix : List.of("/grant", "/manual-topups", "/adjustments",
-                "/projects/{projectId}/deduction-source", "/params/{paramKey}")) {
-            assertThat(paths.path(billing + suffix).fieldNames()).toIterable()
-                    .as("路径 %s 的 HTTP 方法", suffix)
-                    .containsExactly("post");
-        }
-        // 路径参数类型照 provider swagger：projectId integer/int64（Long）、paramKey string
+        // 路径形：两路径只剩 post；路径参数类型照 provider swagger：projectId integer/int64、paramKey string
+        assertThat(paths.path(billing + "/projects/{projectId}/deduction-source").fieldNames()).toIterable()
+                .containsExactly("post");
+        assertThat(paths.path(billing + "/params/{paramKey}").fieldNames()).toIterable()
+                .containsExactly("post");
         assertThat(pathParameter(deductionSource, "projectId").path("type").asText(null)).isEqualTo("integer");
         assertThat(pathParameter(deductionSource, "projectId").path("format").asText("")).isEqualTo("int64");
         assertThat(pathParameter(adjustParam, "paramKey").path("type").asText(null)).isEqualTo("string");
 
-        // 六 schema 字段名与声明序逐字对齐 provider swagger（多一件少一件换序都红）
+        // 写口回执与剩余命令 schema：字段名与声明序逐字对齐
         assertPropertyOrder("AiplatformBillingActionResponse",
                 "actionId", "actionType", "actionTypeName", "entryId", "poolId", "balanceAfter");
-        assertPropertyOrder("AiplatformBillingGrantCommand", "accountId", "projectId", "amountFen", "note");
-        assertPropertyOrder("AiplatformBillingManualTopupCommand",
-                "accountId", "projectId", "receivedAmountFen", "receivedAt", "evidence", "note");
-        assertPropertyOrder("AiplatformBillingBalanceAdjustCommand", "accountId", "projectId", "delta", "reason");
         assertPropertyOrder("AiplatformBillingReselectSourceCommand", "source", "accountId");
         assertPropertyOrder("AiplatformBillingAdjustParamCommand", "value");
-
-        // JSON 类型照 provider swagger：账户/项目/金额/锚点 Long→integer int64、种类码与源码 Integer→
-        // integer int32、receivedAt Instant→string date-time、value BigDecimal→number
         assertPropertyType("AiplatformBillingActionResponse", "actionId", "integer", "int64");
         assertPropertyType("AiplatformBillingActionResponse", "actionType", "integer", "int32");
-        assertPropertyType("AiplatformBillingActionResponse", "balanceAfter", "integer", "int64");
-        assertPropertyType("AiplatformBillingGrantCommand", "accountId", "integer", "int64");
-        assertPropertyType("AiplatformBillingGrantCommand", "amountFen", "integer", "int64");
-        assertPropertyType("AiplatformBillingManualTopupCommand", "receivedAt", "string", "date-time");
-        assertPropertyType("AiplatformBillingBalanceAdjustCommand", "delta", "integer", "int64");
         assertPropertyType("AiplatformBillingReselectSourceCommand", "source", "integer", "int32");
         assertPropertyType("AiplatformBillingAdjustParamCommand", "value", "number", "");
+        assertThat(property("AiplatformBillingReselectSourceCommand", "source").path("description").asText(""))
+                .contains("1=账户余额 2=项目余额").contains("BILL_024");
+        assertThat(property("AiplatformBillingAdjustParamCommand", "value").path("description").asText(""))
+                .contains("BILL_016");
+        assertThat(exampleText(property("AiplatformBillingReselectSourceCommand", "source"))).isEqualTo("2");
+        assertThat(exampleText(property("AiplatformBillingActionResponse", "actionType"))).isEqualTo("1");
+        assertThat(exampleText(property("AiplatformBillingAdjustParamCommand", "value"))).isEqualTo("1.25");
+    }
 
-        // 命令体 schema 自描述：恰选其一/动作即选择/必填与各码归属
-        assertThat(property("AiplatformBillingGrantCommand", "accountId").path("description").asText(""))
-                .contains("恰选其一").contains("BILL_001");
-        assertThat(property("AiplatformBillingGrantCommand", "projectId").path("description").asText(""))
-                .contains("动作即选定该项目扣减源");
+    @Test
+    @DisplayName("swagger 契约：平台用户八端点（#162）描述自描述（IDN_004/accountId 单目标/BILL 数字码）＋用户/流水/操作记录 schema 字段名、声明序与 JSON 类型逐字对齐平台契约")
+    void given_userEndpoints_when_readOperationsAndSchemas_then_descriptionsAndSchemasMirrorProvider() throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+        String users = "/api/admin/aiplatform/users";
+
+        // 用户清单：keyword/分页、只列平台账号不含访客、登录标识三件＋balance/projectCount
+        JsonNode list = paths.path(users).path("get");
+        assertThat(list.isMissingNode()).as("api-docs 应含平台用户清单端点").isFalse();
+        assertThat(list.path("summary").asText(""))
+                .contains("平台用户清单").contains("关键词搜索").contains("分页");
+        assertThat(list.path("description").asText(""))
+                .contains("仅列平台账号").contains("不含访客").contains("新账号在前")
+                .contains("keyword").contains("大小写不敏感")
+                .contains("loginIdentifiers")
+                .contains("1=OIDC 2=EMAIL 3=PHONE")
+                .contains("balance").contains("projectCount")
+                .contains("page 1 基").contains("上界 100");
+        assertThat(paths.path(users).fieldNames()).toIterable().containsExactly("get");
+        List<String> listParams = new ArrayList<>();
+        list.path("parameters").forEach(p -> listParams.add(p.path("name").asText()));
+        assertThat(listParams).containsExactlyInAnyOrder("keyword", "page", "size");
+
+        // 用户详情：清单全量＋active/archived 计数；不存在或非数值 404 IDN_004（6004）原样透传
+        JsonNode detail = paths.path(users + "/{accountId}").path("get");
+        assertThat(detail.isMissingNode()).as("api-docs 应含平台用户详情端点").isFalse();
+        assertThat(detail.path("summary").asText("")).contains("平台用户详情").contains("按 accountId");
+        assertThat(detail.path("description").asText(""))
+                .contains("accountId").contains("loginIdentifiers")
+                .contains("activeProjectCount").contains("archivedProjectCount")
+                .contains("IDN_004").contains("6004").contains("非数值").contains("原样透传");
+        assertThat(paths.path(users + "/{accountId}").fieldNames()).toIterable().containsExactly("get");
+        assertThat(pathParameter(detail, "accountId").path("type").asText(null)).isEqualTo("string");
+
+        // 名下项目：项目清单 ownerAccountId 精确筛选组合
+        JsonNode userProjects = paths.path(users + "/{accountId}/projects").path("get");
+        assertThat(userProjects.isMissingNode()).as("api-docs 应含平台用户名下项目端点").isFalse();
+        assertThat(userProjects.path("description").asText(""))
+                .contains("ownerAccountId").contains("精确筛选").contains("查无/非数值 accountId 返回空清单 200")
+                .contains("page 1 基");
+        assertThat(paths.path(users + "/{accountId}/projects").fieldNames()).toIterable().containsExactly("get");
+        List<String> projectParams = new ArrayList<>();
+        userProjects.path("parameters").forEach(p -> projectParams.add(p.path("name").asText()));
+        assertThat(projectParams).containsExactlyInAnyOrder("accountId", "page", "size");
+
+        // 用户流水：billing/entries?accountId= 入账来源仅入账行、金额带符号、变动后余额
+        JsonNode entries = paths.path(users + "/{accountId}/billing/entries").path("get");
+        assertThat(entries.isMissingNode()).as("api-docs 应含平台用户流水端点").isFalse();
+        assertThat(entries.path("summary").asText("")).contains("billing/entries?accountId=");
+        assertThat(entries.path("description").asText(""))
+                .contains("accountId 筛选")
+                .contains("1=自助充值 2=赠送 3=手动充值")
+                .contains("带符号").contains("balanceAfter").contains("balanceAfter")
+                .contains("新在前").contains("空页 200").contains("page 1 基");
+        assertThat(paths.path(users + "/{accountId}/billing/entries").fieldNames()).toIterable()
+                .containsExactly("get");
+
+        // 用户操作记录：billing/actions?accountId= 动作种类四值、detail 原样、前后余额快照
+        JsonNode actions = paths.path(users + "/{accountId}/billing/actions").path("get");
+        assertThat(actions.isMissingNode()).as("api-docs 应含平台用户操作记录端点").isFalse();
+        assertThat(actions.path("summary").asText("")).contains("billing/actions?accountId=");
+        assertThat(actions.path("description").asText(""))
+                .contains("accountId 筛选")
+                .contains("1=赠送 2=手动充值 3=余额调整 4=扣减源调整")
+                .contains("balanceBefore").contains("balanceAfter")
+                .contains("detail").contains("新在前").contains("空页 200").contains("page 1 基");
+        assertThat(paths.path(users + "/{accountId}/billing/actions").fieldNames()).toIterable()
+                .containsExactly("get");
+
+        // 三动账写口：用户路径 accountId 单目标、出站平台原路径带 accountId、旧混合写口删除说明、BILL 码
+        JsonNode grant = paths.path(users + "/{accountId}/billing/grant").path("post");
+        assertThat(grant.isMissingNode()).as("api-docs 应含用户账户赠送端点").isFalse();
+        assertThat(grant.path("description").asText(""))
+                .contains("accountId 单目标").contains("projectId 恒 null")
+                .contains("BILL_002").contains("8002")
+                .contains("BILL_006").contains("8006")
+                .contains("BILL_028").contains("8028")
+                .contains("动作回执六件").contains("/billing/grant 已删除");
+        JsonNode manualTopup = paths.path(users + "/{accountId}/billing/manual-topups").path("post");
+        assertThat(manualTopup.isMissingNode()).as("api-docs 应含用户手动充值录入端点").isFalse();
+        assertThat(manualTopup.path("description").asText(""))
+                .contains("accountId 单目标").contains("projectId 恒 null")
+                .contains("BILL_021").contains("8021").contains("零副作用")
+                .contains("BILL_002").contains("BILL_006")
+                .contains("BILL_028").contains("8028")
+                .contains("对公转账手动充值").contains("/billing/manual-topups 已删除");
+        JsonNode adjust = paths.path(users + "/{accountId}/billing/adjustments").path("post");
+        assertThat(adjust.isMissingNode()).as("api-docs 应含用户余额调整端点").isFalse();
+        assertThat(adjust.path("description").asText(""))
+                .contains("accountId 单目标").contains("projectId 恒 null")
+                .contains("调整不是入账").contains("BILL_022").contains("8022")
+                .contains("正＝补入/返还、负＝追回").contains("BILL_003").contains("8003")
+                .contains("BILL_005").contains("8005").contains("BILL_006")
+                .contains("BILL_028").contains("8028")
+                .contains("/billing/adjustments 已删除");
+        for (String suffix : List.of("/{accountId}/billing/grant", "/{accountId}/billing/manual-topups",
+                "/{accountId}/billing/adjustments")) {
+            assertThat(paths.path(users + suffix).fieldNames()).toIterable()
+                    .as("路径 %s 的 HTTP 方法", suffix).containsExactly("post");
+        }
+        // 同段 {accountId} 写路径绑定 Long（integer int64）；读路径为 string（平台 accountId 为 TSID 字符串）
+        assertThat(pathParameter(grant, "accountId").path("type").asText(null)).isEqualTo("integer");
+        assertThat(pathParameter(grant, "accountId").path("format").asText("")).isEqualTo("int64");
+
+        // 五 schema 字段名与声明序逐字对齐平台契约（顺序/件数换一处都红）
+        assertPropertyOrder("AiplatformUserSummaryResponse",
+                "accountId", "displayName", "loginIdentifiers", "language",
+                "createdAt", "balance", "projectCount");
+        assertPropertyOrder("AiplatformUserDetailResponse",
+                "accountId", "displayName", "loginIdentifiers", "language",
+                "createdAt", "balance", "projectCount", "activeProjectCount", "archivedProjectCount");
+        assertPropertyOrder("AiplatformLoginIdentifierResponse", "provider", "providerName", "identifier");
+        assertPropertyOrder("AiplatformBillingEntryResponse",
+                "entryId", "poolId", "kind", "kindName", "source", "sourceName",
+                "amount", "balanceAfter", "currency", "accountId", "accountName",
+                "projectId", "projectName", "note", "operatorId", "operatorName", "createdAt");
+        assertPropertyOrder("AiplatformBillingActionRecordResponse",
+                "id", "actionType", "actionTypeName", "accountId", "accountName",
+                "projectId", "projectName", "poolId", "amount", "balanceBefore", "balanceAfter",
+                "detail", "operatorId", "operatorName", "createdAt");
+
+        // JSON 类型照平台 swagger：TSID 字符串为 string；long→integer int64；Integer code→integer int32；
+        // LocalDateTime→string date-time；detail→object
+        assertPropertyType("AiplatformUserSummaryResponse", "accountId", "string", "");
+        assertPropertyType("AiplatformUserSummaryResponse", "loginIdentifiers", "array", "");
+        assertPropertyType("AiplatformUserSummaryResponse", "createdAt", "string", "date-time");
+        assertPropertyType("AiplatformUserSummaryResponse", "balance", "integer", "int64");
+        assertPropertyType("AiplatformUserSummaryResponse", "projectCount", "integer", "int64");
+        assertPropertyType("AiplatformUserDetailResponse", "activeProjectCount", "integer", "int64");
+        assertPropertyType("AiplatformUserDetailResponse", "archivedProjectCount", "integer", "int64");
+        assertPropertyType("AiplatformLoginIdentifierResponse", "provider", "integer", "int32");
+        assertPropertyType("AiplatformLoginIdentifierResponse", "providerName", "string", "");
+        assertPropertyType("AiplatformLoginIdentifierResponse", "identifier", "string", "");
+        assertPropertyType("AiplatformBillingEntryResponse", "entryId", "string", "");
+        assertPropertyType("AiplatformBillingEntryResponse", "kind", "integer", "int32");
+        assertPropertyType("AiplatformBillingEntryResponse", "source", "integer", "int32");
+        assertPropertyType("AiplatformBillingEntryResponse", "amount", "integer", "int64");
+        assertPropertyType("AiplatformBillingEntryResponse", "balanceAfter", "integer", "int64");
+        assertPropertyType("AiplatformBillingEntryResponse", "accountId", "string", "");
+        assertPropertyType("AiplatformBillingEntryResponse", "createdAt", "string", "date-time");
+        assertPropertyType("AiplatformBillingActionRecordResponse", "id", "string", "");
+        assertPropertyType("AiplatformBillingActionRecordResponse", "actionType", "integer", "int32");
+        assertPropertyType("AiplatformBillingActionRecordResponse", "amount", "integer", "int64");
+        assertPropertyType("AiplatformBillingActionRecordResponse", "balanceBefore", "integer", "int64");
+        assertPropertyType("AiplatformBillingActionRecordResponse", "balanceAfter", "integer", "int64");
+        assertPropertyType("AiplatformBillingActionRecordResponse", "detail", "object", "");
+        assertPropertyType("AiplatformBillingActionRecordResponse", "createdAt", "string", "date-time");
+
+        // 三写口命令体（用户路径去 accountId/projectId，只留业务字段）
+        assertPropertyOrder("AiplatformBillingGrantCommand", "amountFen", "note");
+        assertPropertyOrder("AiplatformBillingManualTopupCommand",
+                "receivedAmountFen", "receivedAt", "evidence", "note");
+        assertPropertyOrder("AiplatformBillingBalanceAdjustCommand", "delta", "reason");
+        assertPropertyType("AiplatformBillingGrantCommand", "amountFen", "integer", "int64");
+        assertPropertyType("AiplatformBillingManualTopupCommand", "receivedAmountFen", "integer", "int64");
+        assertPropertyType("AiplatformBillingManualTopupCommand", "receivedAt", "string", "date-time");
+        assertPropertyType("AiplatformBillingBalanceAdjustCommand", "delta", "integer", "int64");
+
+        // 字段自描述：登录标识三值/余额无限为 0/项目数含归档；流水入账来源三值/带符号；动作 detail 原样
+        assertThat(property("AiplatformLoginIdentifierResponse", "provider").path("description").asText(""))
+                .contains("1=OIDC 2=EMAIL 3=PHONE");
+        assertThat(property("AiplatformUserSummaryResponse", "balance").path("description").asText(""))
+                .contains("分").contains("无池为 0");
+        assertThat(property("AiplatformUserSummaryResponse", "projectCount").path("description").asText(""))
+                .contains("含已归档");
+        assertThat(property("AiplatformBillingEntryResponse", "sourceName").path("description").asText(""))
+                .contains("自助充值").contains("赠送").contains("手动充值");
+        assertThat(property("AiplatformBillingEntryResponse", "amount").path("description").asText(""))
+                .contains("带符号");
+        assertThat(property("AiplatformBillingActionRecordResponse", "actionType").path("description").asText(""))
+                .contains("1=赠送 2=手动充值 3=余额调整 4=扣减源调整");
+        assertThat(property("AiplatformBillingActionRecordResponse", "detail").path("description").asText(""))
+                .contains("原样").contains("receivedAmount").contains("reason").contains("oldSource");
         assertThat(property("AiplatformBillingGrantCommand", "amountFen").path("description").asText(""))
                 .contains("BILL_002");
         assertThat(property("AiplatformBillingManualTopupCommand", "receivedAt").path("description").asText(""))
@@ -3451,23 +3571,10 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("正＝补入/返还、负＝追回").contains("BILL_003");
         assertThat(property("AiplatformBillingBalanceAdjustCommand", "reason").path("description").asText(""))
                 .contains("必填").contains("BILL_005");
-        assertThat(property("AiplatformBillingReselectSourceCommand", "source").path("description").asText(""))
-                .contains("1=账户余额 2=项目余额").contains("BILL_024");
-        assertThat(property("AiplatformBillingReselectSourceCommand", "accountId").path("description").asText(""))
-                .contains("BILL_009");
-        assertThat(property("AiplatformBillingAdjustParamCommand", "value").path("description").asText(""))
-                .contains("BILL_016");
-        // 回执 schema 自描述：种类码四值＋不动账三件 null
-        assertThat(property("AiplatformBillingActionResponse", "actionType").path("description").asText(""))
-                .contains("1=赠送 2=手动充值 3=余额调整 4=扣减源调整");
-        assertThat(property("AiplatformBillingActionResponse", "entryId").path("description").asText(""))
-                .contains("不动账").contains("null");
-        // 示例为实值（非占位）：到账时间 ISO-8601、源码 Integer、种类码 Integer、参数值明文小数
         assertThat(exampleText(property("AiplatformBillingManualTopupCommand", "receivedAt")))
                 .isEqualTo("2026-11-15T09:30:00Z");
-        assertThat(exampleText(property("AiplatformBillingReselectSourceCommand", "source"))).isEqualTo("2");
-        assertThat(exampleText(property("AiplatformBillingActionResponse", "actionType"))).isEqualTo("1");
-        assertThat(exampleText(property("AiplatformBillingAdjustParamCommand", "value"))).isEqualTo("1.25");
+        assertThat(exampleText(property("AiplatformUserSummaryResponse", "accountId")))
+                .isNotBlank();
     }
 
     @Test

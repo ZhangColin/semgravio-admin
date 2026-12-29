@@ -23,6 +23,7 @@ import com.semgravio.admin.aiplatform.application.AiplatformResourceAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformSkillAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformSedimentDraftAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformTimeBandRuleAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformUserAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformWorkspaceAppService;
 import com.cartisan.openapi.client.BinaryResponse;
 import com.cartisan.openapi.client.OpenApiClient;
@@ -1708,6 +1709,44 @@ final class AiplatformWireTestSupport {
             }
         };
         return new AiplatformBillingAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
+    }
+
+    /**
+     * 平台用户域读口版（issue #162——镜像 provider #745/#750/#751）：账号清单/详情、名下项目、
+     * 流水清单、运营操作记录清单全走 {@code get}，按真实 {@link TypeReference} 反序列化。
+     */
+    static AiplatformUserAppService userAppServiceWithStubTransport(String envelopeBody, String[] wireUrlSink) {
+        ObjectMapper mapper = bootDefaultMapper();
+        OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, mapper) {
+            @Override
+            public <T> T get(String url, TypeReference<T> typeReference) {
+                wireUrlSink[0] = url;
+                try {
+                    return mapper.readValue(envelopeBody, typeReference);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        };
+        AiplatformClient client = new AiplatformClient(stubTransport, "http://stub-aiplatform");
+        return new AiplatformUserAppService(client, new AiplatformProjectAppService(client));
+    }
+
+    /**
+     * 平台用户域读口版错误传输——{@code get} 始终抛 {@link OpenApiClientException}（IDN_004 404
+     * 等错误信封透传）。
+     */
+    static AiplatformUserAppService userAppServiceWithErrorTransport(
+            int statusCode, String errorBody, String[] wireUrlSink) {
+        OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, bootDefaultMapper()) {
+            @Override
+            public <T> T get(String url, TypeReference<T> typeReference) {
+                wireUrlSink[0] = url;
+                throw new OpenApiClientException(statusCode, errorBody);
+            }
+        };
+        AiplatformClient client = new AiplatformClient(stubTransport, "http://stub-aiplatform");
+        return new AiplatformUserAppService(client, new AiplatformProjectAppService(client));
     }
 
     /**
