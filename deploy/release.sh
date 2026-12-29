@@ -167,7 +167,7 @@ fi
 
 echo "-- 给运行中的镜像打「上一版」标签（回退用；须在构建之前——构建会覆写 :ecs 标签）"
 if docker image inspect "$APP_IMAGE" >/dev/null 2>&1; then
-  docker tag "$APP_IMAGE" "${APP_IMAGE%:*}-previous"
+  docker tag "$APP_IMAGE" "${APP_IMAGE%:*}:${APP_IMAGE##*:}-previous"
 else
   echo "   （$APP_IMAGE 不在场——首发布或清理过镜像，跳过；server.sh rollback 会明示无标签）"
 fi
