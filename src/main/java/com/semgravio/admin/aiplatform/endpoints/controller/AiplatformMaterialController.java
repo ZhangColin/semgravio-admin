@@ -60,13 +60,14 @@ public class AiplatformMaterialController {
             name = "AI 平台 / 知识素材查看",
             scope = AdminScopes.ADMIN
     )
-    @Operation(summary = "知识素材清单（三维过滤，分页 1-based）——透传 aiplatform",
+    @Operation(summary = "知识素材清单（四维过滤，分页 1-based）——透传 aiplatform",
             description = "治理工作清单：新沉淀在前（沉淀时间倒序，provider 定死，id 倒序稳定）。"
-                    + "三维度可组合、均可缺省（缺省＝全量）：① status 状态<strong>单选</strong>，"
+                    + "四维度可组合、均可缺省（缺省＝全量）：① status 状态<strong>单选</strong>，"
                     + "Integer code（1=启用 2=停用；缺省＝全部——与订单清单状态多选有意不同）；"
                     + "② sunkFrom/sunkTo 沉淀时间区间（<strong>首沉淀时间</strong>，闭区间含两端，"
                     + "ISO-8601 Instant UTC 带 Z，如 2026-09-01T00:00:00Z）；③ projectId 来源项目"
-                    + " id 精确（登记面字符串，查无＝空清单 200）。不做内容模糊与账号维度。行带"
+                    + " id 精确（登记面字符串，查无＝空清单 200）；④ keyword 标题包含匹配（可缺省，"
+                    + "缺省＝不限——#755 平台最终契约）。不做正文内容模糊与账号维度。行带"
                     + "最近管理动作操作者（未治理过为 null）。page 1 基（缺省 1）、size 缺省 20"
                     + "（provider 上界 100），clamp 由 provider 执行、回显 provider 回报值。绑定"
                     + "裁决两段：非整数 status/非 Instant 时间/非整数分页值在本服务绑定层 404"
@@ -77,10 +78,11 @@ public class AiplatformMaterialController {
             @RequestParam(required = false) Instant sunkFrom,
             @RequestParam(required = false) Instant sunkTo,
             @RequestParam(required = false) String projectId,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.ok(materialAppService.list(
-                new AiplatformMaterialQuery(status, sunkFrom, sunkTo, projectId), page, size));
+                new AiplatformMaterialQuery(status, sunkFrom, sunkTo, projectId, keyword), page, size));
     }
 
     @GetMapping("/{id}")

@@ -23,6 +23,8 @@ import java.time.LocalDateTime;
  * @param summary           一句话摘要
  * @param slot              来源槽位稳定键（main/executor/refinement）
  * @param projectId         来源项目 id（血统——软引用，项目删除后未终结草稿随清）
+ * @param projectName       项目名（按 projectId 回查项目档案现名；项目缺档为 null，不报错；
+ *                          与来源快照 sourceProjectName 并存——#755 平台最终契约加，issue #165）
  * @param runId             来源 run/批次标识（血统溯源锚）
  * @param sourceProjectName 来源项目名快照（项目改名/删除后仍可读；存量行 null）
  * @param sourceVersionNo   来源用户面版本号（存量行 null）
@@ -40,6 +42,7 @@ public record AiplatformSedimentDraftSummaryWireResponse(
         String summary,
         String slot,
         String projectId,
+        String projectName,
         String runId,
         String sourceProjectName,
         Integer sourceVersionNo,

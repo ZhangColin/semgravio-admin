@@ -4,7 +4,8 @@ import java.time.LocalDateTime;
 
 /**
  * aiplatform 合同清单条目的 wire 镜像——与 aiplatform
- * {@code BackofficeContractSummaryResponse}（#336 已冻结）字段同构、字段序一致。
+ * {@code BackofficeContractSummaryResponse}（#336 已冻结；#755 加 projectId/projectName，issue #165）
+ * 字段同构、字段序一致。
  * 用于 Jackson 反序列化 {@link com.cartisan.openapi.client.OpenApiClient} 响应，
  * 不与 aiplatform 内部 DTO 耦合。
  *
@@ -27,6 +28,12 @@ public record AiplatformContractSummaryWireResponse(
 
         /** 所属订单标识（TSID 十进制字符串） */
         String orderId,
+
+        /** 所属项目标识（经所属订单换算，TSID 十进制字符串） */
+        String projectId,
+
+        /** 项目名（软引用缺档为 null） */
+        String projectName,
 
         /** 合同状态（1=准备中 2=待核对与签署 3=签署进行中 4=签署完成 5=签署失败或过期 6=已撤回或作废） */
         Integer status,

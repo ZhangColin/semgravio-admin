@@ -98,6 +98,8 @@ class AiplatformContractClientContractTest {
                     "id": "3829493006666666",
                     "contractNo": "SG-l5f2xq9wn1",
                     "orderId": "3829492001234567",
+                    "projectId": "3829492007654321",
+                    "projectName": "英语学习助手",
                     "status": 1,
                     "statusName": "准备中",
                     "version": 1,
@@ -109,6 +111,8 @@ class AiplatformContractClientContractTest {
                     "id": "3829493005555555",
                     "contractNo": "SG-l5eq8m2k7c",
                     "orderId": "3829492005555444",
+                    "projectId": "3829492007654322",
+                    "projectName": "旧商城重构",
                     "status": 2,
                     "statusName": "待核对与签署",
                     "version": 3,
@@ -120,6 +124,8 @@ class AiplatformContractClientContractTest {
                     "id": "3829493004444444",
                     "contractNo": "SG-l5d3vt0h4b",
                     "orderId": "3829492007777777",
+                    "projectId": "3829492007654323",
+                    "projectName": "对公官网",
                     "status": 3,
                     "statusName": "签署进行中",
                     "version": 1,
@@ -131,6 +137,8 @@ class AiplatformContractClientContractTest {
                     "id": "3829493003333333",
                     "contractNo": "SG-l5b7wr9d2a",
                     "orderId": "3829492009999999",
+                    "projectId": "3829492007654324",
+                    "projectName": "智慧园区一期",
                     "status": 4,
                     "statusName": "签署完成",
                     "version": 1,
@@ -142,6 +150,8 @@ class AiplatformContractClientContractTest {
                     "id": "3829493002222222",
                     "contractNo": "SG-l5a1pk6f8z",
                     "orderId": "3829492008888888",
+                    "projectId": "3829492007654325",
+                    "projectName": "校园排课系统",
                     "status": 5,
                     "statusName": "签署失败或过期",
                     "version": 2,
@@ -153,6 +163,8 @@ class AiplatformContractClientContractTest {
                     "id": "3829493001111111",
                     "contractNo": "SG-l590hd3t5y",
                     "orderId": "3829492001234567",
+                    "projectId": "3829492007654321",
+                    "projectName": "英语学习助手",
                     "status": 6,
                     "statusName": "已撤回或作废",
                     "version": 1,
@@ -195,6 +207,8 @@ class AiplatformContractClientContractTest {
               "code": 0,
               "message": "ok",
               "data": {
+                "projectId": "3829492007654323",
+                "projectName": "对公官网",
                 "contract": {
                   "id": "3829493004444444",
                   "contractNo": "SG-l5d3vt0h4b",
@@ -269,7 +283,7 @@ class AiplatformContractClientContractTest {
     // ========== 清单（多维检索 + 分页 1-based 透传）==========
 
     @Test
-    void given_fullFourDimensionFilter_when_listContracts_then_wireUrlMirrorsProviderContract() {
+    void given_fullFiveDimensionFilter_when_listContracts_then_wireUrlMirrorsProviderContract() {
         String[] wireUrl = new String[1];
         var appService = AiplatformWireTestSupport.contractAppServiceWithStubTransport(
                 CONTRACT_PAGE_ENVELOPE, wireUrl);
@@ -278,17 +292,31 @@ class AiplatformContractClientContractTest {
                 List.of(2, 4),
                 LocalDateTime.of(2026, 10, 1, 0, 0, 0),
                 LocalDateTime.of(2026, 10, 31, 23, 59, 59),
-                "3829492001234567", "SG-l5eq8m2k7c"), 3, 20);
+                "3829492001234567", "SG-l5eq8m2k7c", "portal"), 3, 20);
 
         // 出站 wire 形状逐字镜像 provider 契约：page 1-based 直传（无 ±1）；status 逗号分隔
-        // 单值（签名按参数名去重——同订单清单先例）；时间为全秒 ISO；SG- 串原样（URL 安全字符）
+        // 单值（签名按参数名去重——同订单清单先例）；时间为全秒 ISO；SG- 串原样（URL 安全字符）；
+        // #755 平台最终契约新增 keyword（合同号/项目名/所属用户显示名包含匹配）居末
         assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/contracts"
                 + "?page=3&size=20"
                 + "&status=2%2C4"
                 + "&createdFrom=2026-10-01T00%3A00%3A00"
                 + "&createdTo=2026-10-31T23%3A59%3A59"
                 + "&orderId=3829492001234567"
-                + "&contractNo=SG-l5eq8m2k7c");
+                + "&contractNo=SG-l5eq8m2k7c"
+                + "&keyword=portal");
+    }
+
+    @Test
+    void given_noFilter_when_listContracts_then_nullFiltersAbsentFromWireUrl() {
+        String[] wireUrl = new String[1];
+        var appService = AiplatformWireTestSupport.contractAppServiceWithStubTransport(
+                CONTRACT_PAGE_ENVELOPE, wireUrl);
+
+        appService.list(new AiplatformContractQuery(null, null, null, null, null, null), 2, 50);
+
+        assertThat(wireUrl[0]).isEqualTo(
+                "http://stub-aiplatform/api/backoffice/contracts?page=2&size=50");
     }
 
     @Test
@@ -298,7 +326,7 @@ class AiplatformContractClientContractTest {
                 CONTRACT_PAGE_ENVELOPE, wireUrl);
 
         PageResponse<AiplatformContractSummaryResponse> page =
-                appService.list(new AiplatformContractQuery(null, null, null, null, null), 1, 20);
+                appService.list(new AiplatformContractQuery(null, null, null, null, null, null), 1, 20);
 
         // 信封正确拆开（items 非 null）——证明 CONTRACT_PAGE_TYPEREF 按
         // ApiResponse<PageResponse<…>> 反序列化并取 .data()
@@ -325,6 +353,9 @@ class AiplatformContractClientContractTest {
         assertThat(preparing.id()).isEqualTo("3829493006666666");
         assertThat(preparing.contractNo()).isEqualTo("SG-l5f2xq9wn1");
         assertThat(preparing.orderId()).isEqualTo("3829492001234567");
+        // #755 平台最终契约：清单行补所属项目两件 projectId/projectName（项目缺档 projectName 为 null）
+        assertThat(preparing.projectId()).isEqualTo("3829492007654321");
+        assertThat(preparing.projectName()).isEqualTo("英语学习助手");
         assertThat(preparing.version()).isEqualTo(1);
         assertThat(preparing.amount()).isEqualTo(128000L);
         assertThat(preparing.currency()).isEqualTo("CNY");
@@ -347,7 +378,7 @@ class AiplatformContractClientContractTest {
 
         // 忠实透传（spec #102）：HTTP 404 + 数字业务码 5020（ORD_020＝域码 5×1000＋20）
         // + provider message 原样
-        assertThatThrownBy(() -> appService.list(new AiplatformContractQuery(null, null, null, null, null), 1, 20))
+        assertThatThrownBy(() -> appService.list(new AiplatformContractQuery(null, null, null, null, null, null), 1, 20))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
                     var upstream = (AiplatformUpstreamException) e;
@@ -444,6 +475,10 @@ class AiplatformContractClientContractTest {
 
         // 出站路径逐字镜像 provider backoffice 路由
         assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/contracts/" + CONTRACT_ID);
+
+        // 顶层所属项目两件（#755 平台最终契约，issue #165）：经所属订单换算，缺档 projectName 为 null
+        assertThat(detail.projectId()).isEqualTo("3829492007654323");
+        assertThat(detail.projectName()).isEqualTo("对公官网");
 
         // 第一段 contract：六态/需更新派生标志/范围快照冻结面/版本引用三肢/双方签署位全字段
         var contract = detail.contract();

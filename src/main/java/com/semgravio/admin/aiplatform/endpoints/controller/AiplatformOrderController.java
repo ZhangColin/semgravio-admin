@@ -86,20 +86,23 @@ public class AiplatformOrderController {
             name = "AI 平台 / 订单查看",
             scope = AdminScopes.ADMIN
     )
-    @Operation(summary = "订单清单（四维检索，分页 1-based）——透传 aiplatform",
-            description = "运营工作清单：新单在前（TSID 倒序，provider 定死）。四维可组合、均可缺省"
+    @Operation(summary = "订单清单（五维检索，分页 1-based）——透传 aiplatform",
+            description = "运营工作清单：新单在前（TSID 倒序，provider 定死）。五维可组合、均可缺省"
                     + "（缺省＝全量）：① status 状态多选，Integer code 逗号分隔单值（如 status=1,5；"
                     + "1=待报价 2=已报价 3=已支付 4=已归档 5=已取消——四态语义重对位〔#108，provider "
                     + "#335/#338〕：<strong>3=已支付即开工条件满足</strong>〔合同签署完成＋开工门节点"
                     + "全部到账双门禁判定落定〕、<strong>4=已归档即后台人工终局</strong>〔交付完成、"
                     + "尾款核验后不再自动——归档触发只剩 retry-archive 后台口〕，词表与操作位照此对位）；"
                     + "② createdFrom/createdTo 创建时间区间"
-                    + "（ISO-8601，含两端，如 2026-09-01T00:00:00）；③ externalId 下单账号（provider 换算，"
-                    + "换算不到＝空清单 200）；④ orderId 订单号精确（TSID 十进制，查无/非数值→空清单 200）。"
+                    + "（ISO-8601，含两端，如 2026-09-01T00:00:00）；③ ownerAccountId 归属账号 id 精确"
+                    + "（稳定账号标识，查无/非数值＝空清单 200——externalId 参数已随平台最终契约删除）；"
+                    + "④ orderId 订单号精确（TSID 十进制，查无/非数值→空清单 200）；⑤ keyword 项目名或"
+                    + "所属用户显示名包含匹配（不匹配登录标识）。"
                     + "page 1 基（缺省 1）、size 缺省 20（provider 上界 100），clamp 由 provider 执行、"
                     + "回显 provider 回报值。绑定裁决两段：非整数 code/非法时间在本服务绑定层 400（框架信封）；"
                     + "数值但未知的 code 由 provider 裁决 400 ORD_010（数字业务码 5010）透传。"
-                    + "行带 ownerDisplayName（下单账号缺档为 null）＋交付物类型字段对"
+                    + "行带归属人四字段（ownerAccountId＋ownerKind 1=账号 2=访客＋ownerKindName＋"
+                    + "ownerDisplayName，访客单 ownerAccountId/ownerDisplayName 为 null、ownerKind=2）＋交付物类型字段对"
                     + " deliverableType/deliverableTypeName（#297 下单冻结；#611 收窄为<strong>系统单值</strong>"
                     + " 2=系统——设计线退役后交付物只剩系统一种、存量 1/3 行已收敛为 2，交付物取件走"
                     + " /{id}/source-package；清单加类型列、无类型筛选维度〔裁决已备案〕）。"
@@ -111,12 +114,14 @@ public class AiplatformOrderController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime createdFrom,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime createdTo,
-            @RequestParam(required = false) String externalId,
+            @RequestParam(required = false) String ownerAccountId,
             @RequestParam(required = false) String orderId,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.ok(orderAppService.list(
-                new AiplatformOrderQuery(status, createdFrom, createdTo, externalId, orderId), page, size));
+                new AiplatformOrderQuery(status, createdFrom, createdTo, ownerAccountId, orderId, keyword),
+                page, size));
     }
 
     @GetMapping("/{id}")
@@ -139,7 +144,9 @@ public class AiplatformOrderController {
                     + "不从 PRD 读面推导）、金额+最新备注、范围文本三段（scopeDeliverables/"
                     + "scopeAcceptance/scopeTimeline——#108：scope 工作副本现值，范围录入端点的"
                     + "读面、合同冻结集底稿，未录入 null）、价目历史（append-only 全量，新→旧，"
-                    + "每条带操作者——存量行操作者为空）、PRD 快照正文（下单冻结）、项目名、下单用户昵称、"
+                    + "每条带操作者——存量行操作者为空）、PRD 快照正文（下单冻结）、项目名、"
+                    + "归属人四字段（ownerAccountId＋ownerKind 1=账号 2=访客＋ownerKindName＋"
+                    + "ownerDisplayName，访客单 ownerAccountId/ownerDisplayName 为 null、ownerKind=2）、"
                     + "状态时点组（含取消/归档操作者留痕两肢）。金额 Long（分）。订单不存在 404 ORD_001"
                     + "（数字业务码 5001）。")
     public ApiResponse<AiplatformOrderDetailResponse> detail(@PathVariable String id) {

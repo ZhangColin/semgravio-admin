@@ -14,7 +14,8 @@ import java.time.Instant;
  * <p>绑定裁决分两段（同订单/项目/沙箱口径）：缺参（必填）在 <strong>admin 绑定层</strong>即 400
  * （框架信封，不到 provider）；非 ISO-8601 Instant（如 {@code from=2026-09-01}——无时区态）为
  * 类型不匹配，按框架 {@code handleTypeMismatch} 既定口径 404（NOT_FOUND 信封）——同样不到
- * provider。provider 侧绑定失败 400 METER_011（数字业务码 3011）仅在 provider 契约演进时可能
+ * provider。项目成本清单另带 {@code keyword}（项目名包含匹配，null 不出站；#755 平台最终契约，
+ * issue #165），其余三点忽略该字段。provider 侧绑定失败 400 METER_011（数字业务码 3011）仅在 provider 契约演进时可能
  * 出现，错误信封忠实透传。分页参数 {@code page}/{@code size} 不在此（controller 独立绑定，
  * 缺省 1/20 镜像 provider——仅项目成本清单有分页）。</p>
  *
@@ -26,6 +27,9 @@ public record AiplatformCostQuery(
         Instant from,
 
         /** 窗口终点（不含；ISO-8601 Instant，UTC 带 Z）——北向必填 */
-        Instant to
+        Instant to,
+
+        /** 项目名关键字（仅项目成本清单用——项目名包含匹配）；null = 不限，其余三端点忽略 */
+        String keyword
 ) {
 }

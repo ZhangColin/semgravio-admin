@@ -182,8 +182,8 @@ class AiplatformRunRecordClientContractTest {
                     "recovered": "29",
                     "wastedMsApprox": "4600000",
                     "byProject": [
-                      { "projectId": "9677001", "count": "30" },
-                      { "projectId": "9677002", "count": "10" }
+                      { "projectId": "9677001", "projectName": "智慧园区一期", "count": "30" },
+                      { "projectId": "9677002", "projectName": null, "count": "10" }
                     ]
                   },
                   {
@@ -193,7 +193,7 @@ class AiplatformRunRecordClientContractTest {
                     "recovered": "7",
                     "wastedMsApprox": "0",
                     "byProject": [
-                      { "projectId": "9677001", "count": "7" }
+                      { "projectId": "9677001", "projectName": "智慧园区一期", "count": "7" }
                     ]
                   }
                 ],
@@ -526,8 +526,11 @@ class AiplatformRunRecordClientContractTest {
         assertThat(timeoutRow.recovered()).isEqualTo(29L);
         assertThat(timeoutRow.wastedMsApprox()).isEqualTo(4600000L);
         assertThat(timeoutRow.byProject()).hasSize(2);
+        // #755 平台最终契约：byProject[] 补 projectName（按项目 id 回查档案；缺档为 null 不报错）
         assertThat(timeoutRow.byProject().get(0).projectId()).isEqualTo(9677001L);
+        assertThat(timeoutRow.byProject().get(0).projectName()).isEqualTo("智慧园区一期");
         assertThat(timeoutRow.byProject().get(0).count()).isEqualTo(30L);
+        assertThat(timeoutRow.byProject().get(1).projectName()).isNull();
 
         // 未归类排前文案（前 10）
         assertThat(summary.unclassifiedTopReasons()).hasSize(2);

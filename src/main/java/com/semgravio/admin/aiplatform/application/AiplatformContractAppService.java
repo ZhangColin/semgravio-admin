@@ -24,7 +24,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * aiplatform 合同域 BFF 应用服务（issue #104 A1 三端点＋issue #105 A2 六态推进写口，
- * spec #102 A 批——provider aiplatform #336 合同域六态承接）：清单四维检索 / 详情全量面 /
+ * spec #102 A 批——provider aiplatform #336 合同域六态承接；#755 平台最终契约加 keyword，issue #165）：清单五维检索 / 详情全量面 /
  * 创建重建＋advance/fail/withdraw/void/sign/record 六写口。
  *
  * <p>admin 作为 BFF：调接口 + DTO 转换，不持业务逻辑、不持合同数据、不记业务审计
@@ -49,13 +49,13 @@ public class AiplatformContractAppService {
     }
 
     /**
-     * 合同清单（四维检索，透传 aiplatform）——状态多选/创建时间区间/订单号精确/合同号精确，
-     * 新合同在前（provider 定死 TSID 倒序）。
+     * 合同清单（五维检索，透传 aiplatform）——状态多选/创建时间区间/订单号精确/合同号精确/
+     * keyword（合同号、项目名或所属用户显示名包含匹配），新合同在前（provider 定死 TSID 倒序）。
      */
     public PageResponse<AiplatformContractSummaryResponse> list(AiplatformContractQuery query, int page, int size) {
         PageResponse<AiplatformContractSummaryWireResponse> wirePage = aiplatformClient.listContracts(
                 new AiplatformContractListWireRequest(query.status(), query.createdFrom(), query.createdTo(),
-                        query.orderId(), query.contractNo()),
+                        query.orderId(), query.contractNo(), query.keyword()),
                 page, size);
         List<AiplatformContractSummaryResponse> items = wirePage.items().stream()
                 .map(AiplatformContractAppService::toSummary)
@@ -138,7 +138,7 @@ public class AiplatformContractAppService {
 
     private static AiplatformContractSummaryResponse toSummary(AiplatformContractSummaryWireResponse wire) {
         return new AiplatformContractSummaryResponse(
-                wire.id(), wire.contractNo(), wire.orderId(),
+                wire.id(), wire.contractNo(), wire.orderId(), wire.projectId(), wire.projectName(),
                 wire.status(), wire.statusName(),
                 wire.version(), wire.amount(), wire.currency(), wire.createdAt());
     }
@@ -146,6 +146,7 @@ public class AiplatformContractAppService {
     /** wire 三段 → 北向三段：contract 全字段（含版本引用三肢）逐位直通＋PRD 全文＋留痕行逐位直通。 */
     private static AiplatformContractDetailResponse toDetail(AiplatformContractDetailWireResponse wire) {
         return new AiplatformContractDetailResponse(
+                wire.projectId(), wire.projectName(),
                 toContract(wire.contract()),
                 wire.prdSnapshot(),
                 wire.transitions() == null ? null : wire.transitions().stream()

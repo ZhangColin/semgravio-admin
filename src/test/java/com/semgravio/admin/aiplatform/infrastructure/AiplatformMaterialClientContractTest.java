@@ -213,14 +213,15 @@ class AiplatformMaterialClientContractTest {
 
         appService.list(new AiplatformMaterialQuery(
                 2, Instant.parse("2026-09-01T00:00:00Z"), Instant.parse("2026-09-15T23:59:59Z"),
-                "3829492007654321"), 1, 20);
+                "3829492007654321", "prd"), 1, 20);
 
         // 出站 wire 形状逐字镜像 provider 契约：page 1-based 直传零换算，status 单选单值，
-        // sunkFrom/To Instant（':' URL 编码 %3A——与 provider 签名侧 raw query 同形入签），projectId 精确
+        // sunkFrom/To Instant（':' URL 编码 %3A——与 provider 签名侧 raw query 同形入签），projectId 精确，
+        // #755 keyword（标题包含匹配）居末
         assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/materials"
                 + "?page=1&size=20&status=2"
                 + "&sunkFrom=2026-09-01T00%3A00%3A00Z&sunkTo=2026-09-15T23%3A59%3A59Z"
-                + "&projectId=3829492007654321");
+                + "&projectId=3829492007654321&keyword=prd");
     }
 
     @Test
@@ -229,7 +230,7 @@ class AiplatformMaterialClientContractTest {
         var appService = AiplatformWireTestSupport.materialAppServiceWithStubTransport(
                 MATERIAL_PAGE_ENVELOPE, wireUrl, new String[1]);
 
-        appService.list(new AiplatformMaterialQuery(null, null, null, null), 2, 50);
+        appService.list(new AiplatformMaterialQuery(null, null, null, null, null), 2, 50);
 
         // 缺省＝全量：null 过滤维度不出站；page 直传
         assertThat(wireUrl[0]).isEqualTo(
@@ -243,7 +244,7 @@ class AiplatformMaterialClientContractTest {
                 MATERIAL_PAGE_ENVELOPE, wireUrl, new String[1]);
 
         PageResponse<AiplatformMaterialSummaryResponse> page = appService.list(
-                new AiplatformMaterialQuery(2, null, null, null), 1, 20);
+                new AiplatformMaterialQuery(2, null, null, null, null), 1, 20);
 
         // 信封正确拆开——证明 MATERIAL_PAGE_TYPEREF 按 ApiResponse<PageResponse<…>> 反序列化；
         // total JSON string→long、分页回显 provider 回报值（1-based）——BFF 不夹取不换算

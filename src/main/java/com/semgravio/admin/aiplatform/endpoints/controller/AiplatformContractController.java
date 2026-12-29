@@ -69,14 +69,17 @@ public class AiplatformContractController {
             name = "AI 平台 / 合同查看",
             scope = AdminScopes.ADMIN
     )
-    @Operation(summary = "合同清单（四维检索，分页 1-based）——透传 aiplatform",
-            description = "运营工作清单：新合同在前（TSID 倒序，provider 定死）。四维可组合、均可缺省"
+    @Operation(summary = "合同清单（五维检索，分页 1-based）——透传 aiplatform",
+            description = "运营工作清单：新合同在前（TSID 倒序，provider 定死）。五维可组合、均可缺省"
                     + "（缺省＝全量）：① status 状态多选，Integer code 逗号分隔单值（如 status=2,4；"
                     + "<strong>六态</strong>：1=准备中 2=待核对与签署 3=签署进行中 4=签署完成 "
                     + "5=签署失败或过期 6=已撤回或作废——人工推进单向 1→2→3→4，末边须双方均签；"
                     + "5/6 旁落终态）；② createdFrom/createdTo 创建时间区间（ISO-8601，含两端，"
                     + "如 2026-10-01T00:00:00）；③ orderId 所属订单精确（TSID 十进制，非数值→"
-                    + "空清单 200）；④ contractNo 合同号精确（SG- 串）。行带编号/状态/版本/冻结金额"
+                    + "空清单 200；orderId 即订单号，不另设订单号字段）；④ contractNo 合同号精确（SG- 串）；"
+                    + "⑤ keyword 合同号、项目名或所属用户显示名包含匹配（不匹配登录标识，如 keyword=官网）。"
+                    + "行带所属项目两件（projectId/projectName，项目缺档 projectName 为 null）、"
+                    + "编号/状态/版本/冻结金额"
                     + "（version 草稿同号重录 +1、重建从 1 起）。page 1 基（缺省 1）、size 缺省 20"
                     + "（provider 上界 100），clamp 由 provider 执行、回显 provider 回报值；排序服务端"
                     + "定死不开放。绑定裁决两段：非整数 code/非法时间在本服务绑定层 400（框架信封）。")
@@ -88,10 +91,12 @@ public class AiplatformContractController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime createdTo,
             @RequestParam(required = false) String orderId,
             @RequestParam(required = false) String contractNo,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.ok(contractAppService.list(
-                new AiplatformContractQuery(status, createdFrom, createdTo, orderId, contractNo), page, size));
+                new AiplatformContractQuery(status, createdFrom, createdTo, orderId, contractNo, keyword),
+                page, size));
     }
 
     @GetMapping("/{id}")
@@ -102,7 +107,8 @@ public class AiplatformContractController {
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "合同详情（承接全量面：六态全字段＋PRD 全文冗余拷贝＋动作时间线）——透传 aiplatform",
-            description = "推进决定前的核对全量，三段：① contract 全字段——六态、<strong>「需更新」"
+            description = "推进决定前的核对全量：顶层所属项目两件（projectId/projectName——经所属订单"
+                    + "换算，项目缺档 projectName 为 null；orderId 即订单号，不另设订单号字段）＋三段：① contract 全字段——六态、<strong>「需更新」"
                     + "派生标志</strong>（草稿态且冻结集与订单现值不一致——改价/改范围后待后台重录"
                     + "重新冻结并清零；非草稿态恒 false）、双方主体/项目范围/付款计划四个后台录入"
                     + "预览字段（未录入 null）、<strong>范围快照冻结面</strong>三段（交付清单/验收"

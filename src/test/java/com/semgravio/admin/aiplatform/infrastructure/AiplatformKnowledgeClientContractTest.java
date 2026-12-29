@@ -26,6 +26,7 @@ import com.cartisan.web.response.PageResponse;
  *       cartisan-web 全局 Long→ToStringSerializer；飞轮三个数的 primitive long total 因
  *       Long.TYPE 同注册亦出 JSON string，同口径）。行五件：id/projectId（TSID 十进制串）/recordedAt（检索时间
  *       Instant）/degraded（是否降级——向量服务不可用或检索异常 true，与「真没有」可区分）/
+ *       projectName 项目名（#755 加，issue #165——按 projectId 回查项目档案现名，缺档为 null）／
  *       hits 命中条目四件（kind 素材类别原值／sourceProjectName 来源项目展示名／title 标题／
  *       chunk 片段）。检索成功但 0 条也记（hits 空、degraded=false）。</li>
  *   <li>过滤两维可组合、均可缺省（缺省＝全量）：projectId 精确（查无＝空清单 200）＋
@@ -65,6 +66,7 @@ class AiplatformKnowledgeClientContractTest {
                   {
                     "id": "3830001111222233",
                     "projectId": "3829492007654321",
+                    "projectName": "智慧园区一期",
                     "recordedAt": "2026-11-20T08:30:00Z",
                     "degraded": false,
                     "hits": [
@@ -85,6 +87,7 @@ class AiplatformKnowledgeClientContractTest {
                   {
                     "id": "3830001111222200",
                     "projectId": "3829492005555444",
+                    "projectName": null,
                     "recordedAt": "2026-11-19T02:10:00Z",
                     "degraded": true,
                     "hits": []
@@ -109,6 +112,7 @@ class AiplatformKnowledgeClientContractTest {
                   {
                     "id": "3830001111222111",
                     "projectId": "3829492007654321",
+                    "projectName": "智慧园区一期",
                     "recordedAt": "2026-11-18T09:00:00Z",
                     "degraded": false,
                     "hits": []
@@ -233,6 +237,8 @@ class AiplatformKnowledgeClientContractTest {
         var hitRow = page.items().get(0);
         assertThat(hitRow.id()).isEqualTo("3830001111222233");
         assertThat(hitRow.projectId()).isEqualTo("3829492007654321");
+        // #755 平台最终契约：行补 projectName（按 projectId 回查项目档案现名；缺档为 null 不报错）
+        assertThat(hitRow.projectName()).isEqualTo("智慧园区一期");
         assertThat(hitRow.recordedAt()).isEqualTo("2026-11-20T08:30:00Z");
         assertThat(hitRow.degraded()).isFalse();
         assertThat(hitRow.hits()).hasSize(2);
@@ -245,6 +251,7 @@ class AiplatformKnowledgeClientContractTest {
 
         // 次行：降级行——degraded=true 与「真没有」可区分；hits 空
         var degradedRow = page.items().get(1);
+        assertThat(degradedRow.projectName()).isNull();
         assertThat(degradedRow.degraded()).isTrue();
         assertThat(degradedRow.hits()).isEmpty();
     }

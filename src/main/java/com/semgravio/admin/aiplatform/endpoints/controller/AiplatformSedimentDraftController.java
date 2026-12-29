@@ -65,17 +65,19 @@ public class AiplatformSedimentDraftController {
             name = "AI 平台 / 数据标注查看",
             scope = AdminScopes.ADMIN
     )
-    @Operation(summary = "标注队列（按项目/类别/状态过滤，分页）——透传 aiplatform",
+    @Operation(summary = "标注队列（按项目/类别/状态/标题关键字过滤，分页）——透传 aiplatform",
             description = "「数据标注」人审队列（#464）：事后提炼产出的候选沉淀草稿，"
-                    + "三过滤维度可组合、均可缺省（缺省＝全量<strong>含终态行</strong>——终态"
+                    + "四过滤维度可组合、均可缺省（缺省＝全量<strong>含终态行</strong>——终态"
                     + "留档可查；待办视角须显式 status=1）：① projectId 来源项目 id 精确"
                     + "（<strong>宽松口径</strong>：畸形值＝provider 缺省不过滤返回全量，"
                     + "与 kind 非法即 400 有意不同）；② kind 类别单选（CASE/MODULE/RULE，"
                     + "大小写不敏感——非法 400 KNW_011＝数字业务码 2011 带合法取值表）；"
                     + "③ status 状态单选 Integer code（1=在途 2=已激活 3=已拒绝；非整数"
                     + "在本服务绑定层 404 框架类型不匹配口径；合法整数但未知 code 由 "
-                    + "provider 绑定层骑框架 400 带合法取值表）。排序服务端定死＝创建时间"
-                    + "倒序（id 倒序稳定）。行字段：类别/标题/摘要＋来源回溯四件（来源项目名"
+                    + "provider 绑定层骑框架 400 带合法取值表）；④ keyword 标题包含匹配（可缺省，"
+                    + "缺省＝不限——#755 平台最终契约）。排序服务端定死＝创建时间"
+                    + "倒序（id 倒序稳定）。行字段：类别/标题/摘要＋项目名 projectName（按 projectId 回查"
+                    + "项目档案现名，缺档为 null 不报错；与来源快照并存的来源回溯四件（来源项目名"
                     + "快照/版本号/提交哈希/原句——存量行 null 如实）＋血统三件（来源项目/run/"
                     + "槽位）＋扫描判定（SAFE/CAUTION——DANGEROUS 写入口已拒收不落库）＋状态"
                     + "＋创建时刻；正文与扫描 findings 在详情。"
@@ -85,10 +87,11 @@ public class AiplatformSedimentDraftController {
             @RequestParam(required = false) String projectId,
             @RequestParam(required = false) String kind,
             @RequestParam(required = false) Integer status,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.ok(sedimentDraftAppService.list(
-                new AiplatformSedimentDraftQuery(projectId, kind, status), page, size));
+                new AiplatformSedimentDraftQuery(projectId, kind, status, keyword), page, size));
     }
 
     // 不挂 @ErrorCodes（同上）：KNW_008 以 description 文档化。
@@ -101,6 +104,7 @@ public class AiplatformSedimentDraftController {
     )
     @Operation(summary = "标注详情（正文＋载荷＋扫描回执＋终态留痕，审核面）——透传 aiplatform",
             description = "草稿全文按数据标注口径判读（#464）：队列行同形字段（含来源回溯四件）"
+                    + "＋项目名 projectName（按 projectId 回查项目档案现名，缺档为 null 不报错）"
                     + "＋正文全文"
                     + "（激活<strong>原样升格不改稿</strong>——审核面所见即入库内容）＋"
                     + "载荷 payload（一期恒空面；kind 开放生长面，untyped 逐字透传不做"

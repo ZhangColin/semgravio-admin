@@ -66,7 +66,8 @@ public class AiplatformProductionController {
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "生产承接详情（承接全量面：两态/留痕时间线）——透传 aiplatform",
-            description = "按项目寻址（承接<strong>挂项目唯一</strong>）：承接字段（交付联系人/"
+            description = "按项目寻址（承接<strong>挂项目唯一</strong>）：承接字段（项目名 projectName"
+                    + "（关联项目缺档为 null 不报错）／交付联系人/"
                     + "下一步说明/进展更新/预计开始时间——可空段如实 null，呈现层「仅真实值显示」）"
                     + "＋<strong>两态</strong>（1=待安排生产 2=生产中——单向推进无终态概念，"
                     + "承接是交付过程的状态承接页）＋动作留痕时间线（新 → 旧，append-only 全量"

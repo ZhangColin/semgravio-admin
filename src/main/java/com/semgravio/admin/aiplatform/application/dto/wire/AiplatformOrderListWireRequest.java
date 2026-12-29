@@ -4,7 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * aiplatform {@code GET /api/backoffice/orders} 列表查询的 wire 请求——BFF 出站四维过滤的载荷形状。
+ * aiplatform {@code GET /api/backoffice/orders} 列表查询的 wire 请求——BFF 出站五维过滤的载荷形状（#755 平台最终契约，issue #165）。
  *
  * <p>与北向 {@link com.semgravio.admin.aiplatform.application.dto.query.AiplatformOrderQuery}
  * 字段同构，由 {@code AiplatformOrderAppService} 映射。独立成 wire 类型，是为了让 infrastructure
@@ -28,10 +28,13 @@ public record AiplatformOrderListWireRequest(
         /** 创建时间上界（含，ISO-8601） */
         LocalDateTime createdTo,
 
-        /** 下单账号（对外正身，服务端换算；换算不到＝空清单 200） */
-        String externalId,
+        /** 归属账号 id 精确（查无/非数值＝空清单 200） */
+        String ownerAccountId,
 
         /** 订单号精确（TSID 十进制；查无/非数值＝空清单 200） */
-        String orderId
+        String orderId,
+
+        /** 关键字（项目名或所属用户显示名包含匹配，不匹配登录标识）；null = 不限 */
+        String keyword
 ) {
 }

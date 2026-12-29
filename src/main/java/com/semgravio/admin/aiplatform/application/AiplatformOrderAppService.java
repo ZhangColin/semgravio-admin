@@ -27,7 +27,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 
 /**
- * aiplatform 订单域 BFF 应用服务——订单读路径聚合（清单四维检索 / 详情含价目历史 / 源码包；
+ * aiplatform 订单域 BFF 应用服务——订单读路径聚合（清单五维检索 / 详情含价目历史 / 源码包；
  * 设计资产包取件已随设计线退役拆除——#140 对接 aiplatform #611）＋写路径四操作（报价/改价、
  * 运营取消、重试归档，issue #70；范围录入 scope，issue #108）＋V37 双版本引用/范围文本三段
  * 字段镜像（issue #108，provider #335/#336）。
@@ -55,13 +55,13 @@ public class AiplatformOrderAppService {
     }
 
     /**
-     * 订单清单（四维检索，透传 aiplatform）——状态多选/创建时间区间/externalId/订单号精确，
-     * 新单在前（provider 定死 TSID 倒序）。
+     * 订单清单（五维检索，透传 aiplatform）——状态多选/创建时间区间/ownerAccountId 精确/
+     * 订单号精确/keyword（项目名或所属用户显示名包含匹配），新单在前（provider 定死 TSID 倒序）。
      */
     public PageResponse<AiplatformOrderSummaryResponse> list(AiplatformOrderQuery query, int page, int size) {
         PageResponse<AiplatformOrderSummaryWireResponse> wirePage = aiplatformClient.listOrders(
                 new AiplatformOrderListWireRequest(query.status(), query.createdFrom(), query.createdTo(),
-                        query.externalId(), query.orderId()),
+                        query.ownerAccountId(), query.orderId(), query.keyword()),
                 page, size);
         List<AiplatformOrderSummaryResponse> items = wirePage.items().stream()
                 .map(AiplatformOrderAppService::toSummary)
@@ -135,7 +135,7 @@ public class AiplatformOrderAppService {
     private static AiplatformOrderSummaryResponse toSummary(AiplatformOrderSummaryWireResponse wire) {
         return new AiplatformOrderSummaryResponse(
                 wire.id(), wire.projectId(), wire.projectName(),
-                wire.ownerExternalId(), wire.ownerDisplayName(),
+                wire.ownerAccountId(), wire.ownerKind(), wire.ownerKindName(), wire.ownerDisplayName(),
                 wire.status(), wire.statusName(),
                 wire.deliverableType(), wire.deliverableTypeName(),
                 wire.amount(), wire.currency(),
@@ -145,7 +145,7 @@ public class AiplatformOrderAppService {
     private static AiplatformOrderDetailResponse toDetail(AiplatformOrderDetailWireResponse wire) {
         return new AiplatformOrderDetailResponse(
                 wire.id(), wire.projectId(), wire.projectName(),
-                wire.ownerExternalId(), wire.ownerDisplayName(),
+                wire.ownerAccountId(), wire.ownerKind(), wire.ownerKindName(), wire.ownerDisplayName(),
                 wire.status(), wire.statusName(),
                 wire.deliverableType(), wire.deliverableTypeName(),
                 wire.prdVersionNo(), wire.demoVersionNo(), wire.confirmedVersionNo(),

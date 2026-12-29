@@ -548,12 +548,14 @@ public class AiplatformClient {
     }
 
     /**
-     * 分页查询订单清单（透传 aiplatform，四维检索）。
+     * 分页查询订单清单（透传 aiplatform，五维检索——#755 平台最终契约，issue #165）。
      *
-     * <p>对接 aiplatform {@code GET /api/backoffice/orders}（#156 四维已冻结）：返回
-     * {@code ApiResponse<PageResponse<BackofficeOrderSummaryResponse>>}。四维可组合、均可缺省；
-     * externalId 换算不到/非数值 orderId 时 provider 如实返回空清单 200（无命非错误）；
-     * 过滤参数绑定失败 400 ORD_010（数字业务码 5010）原样透传。</p>
+     * <p>对接 aiplatform {@code GET /api/backoffice/orders}（#156 四维；#755 删 externalId、
+     * 增 ownerAccountId 精确与 keyword）：返回
+     * {@code ApiResponse<PageResponse<BackofficeOrderSummaryResponse>>}。五维可组合、均可缺省；
+     * ownerAccountId 查无/非数值、非数值 orderId 时 provider 如实返回空清单 200（无命非错误）；
+     * keyword 按项目名或所属用户显示名包含匹配（不匹配登录标识）；过滤参数绑定失败
+     * 400 ORD_010（数字业务码 5010）原样透传。</p>
      *
      * <p>分页（spec #62，平台分页统一决议目标态；#73 起全平台收口同语义，见 ADR-0012）：
      * aiplatform wire 本就 <strong>1-based</strong>，page 直传 <strong>零换算</strong>（与 payment
@@ -579,8 +581,9 @@ public class AiplatformClient {
         }
         appendParam(url, "createdFrom", filter.createdFrom());
         appendParam(url, "createdTo", filter.createdTo());
-        appendParam(url, "externalId", filter.externalId());
+        appendParam(url, "ownerAccountId", filter.ownerAccountId());
         appendParam(url, "orderId", filter.orderId());
+        appendParam(url, "keyword", filter.keyword());
         log.debug("AiplatformClient.listOrders: {}", url);
         try {
             ApiResponse<PageResponse<AiplatformOrderSummaryWireResponse>> resp =
@@ -756,10 +759,10 @@ public class AiplatformClient {
     }
 
     /**
-     * 分页查询合同清单（透传 aiplatform，四维检索——合同域口径）。
+     * 分页查询合同清单（透传 aiplatform，五维检索——合同域口径；#755 加 keyword，issue #165）。
      *
      * <p>对接 aiplatform {@code GET /api/backoffice/contracts}（#336 已冻结）：返回
-     * {@code ApiResponse<PageResponse<BackofficeContractSummaryResponse>>}。四维可组合、均可缺省：
+     * {@code ApiResponse<PageResponse<BackofficeContractSummaryResponse>>}。五维可组合、均可缺省：
      * ① {@code status} 状态多选（六态 Integer code，拼逗号分隔单值——签名协议按参数名去重，
      * 同订单清单先例）；② {@code createdFrom/createdTo} 创建时间区间（ISO-8601 含两端）；
      * ③ {@code orderId} 所属订单精确（TSID 十进制，非数值→空清单 200）；④ {@code contractNo}
@@ -786,6 +789,7 @@ public class AiplatformClient {
         appendParam(url, "createdTo", filter.createdTo());
         appendParam(url, "orderId", filter.orderId());
         appendParam(url, "contractNo", filter.contractNo());
+        appendParam(url, "keyword", filter.keyword());
         log.debug("AiplatformClient.listContracts: {}", url);
         try {
             ApiResponse<PageResponse<AiplatformContractSummaryWireResponse>> resp =
@@ -1868,17 +1872,20 @@ public class AiplatformClient {
      * string——cartisan-web 全局 Long→ToStringSerializer）。page 1-based 直传零换算（同订单/
      * 项目/沙箱），provider clamp（page≥1、size∈[1,100] 默认 20）行为透传、本客户端不重复夹取。</p>
      *
-     * @param window wire 层时间窗
-     * @param page   页码，<strong>1-based</strong>（北向原样直传）
-     * @param size   每页大小
+     * @param window  wire 层时间窗
+     * @param keyword 项目名包含匹配关键字（null 不出站——#755 平台最终契约，issue #165）
+     * @param page    页码，<strong>1-based</strong>（北向原样直传）
+     * @param size    每页大小
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 METER_011 等，不做映射）
      */
     public PageResponse<AiplatformProjectCostWireResponse> listProjectCosts(
-            AiplatformCostWindowWireRequest window, int page, int size) {
+            AiplatformCostWindowWireRequest window, String keyword, int page, int size) {
         StringBuilder url = new StringBuilder(baseUrl)
                 .append("/api/backoffice/costs/projects?page=").append(page)
                 .append("&size=").append(size);
         appendWindow(url, window);
+        // #755 平台最终契约：项目名包含匹配关键字（null 不出站；issue #165）
+        appendParam(url, "keyword", keyword);
         log.debug("AiplatformClient.listProjectCosts: {}", url);
         try {
             ApiResponse<PageResponse<AiplatformProjectCostWireResponse>> resp =
@@ -2055,6 +2062,8 @@ public class AiplatformClient {
         appendParam(url, "sunkFrom", filter.sunkFrom());
         appendParam(url, "sunkTo", filter.sunkTo());
         appendParam(url, "projectId", filter.projectId());
+        // #755 平台最终契约：标题包含匹配关键字（null 不出站；issue #165）
+        appendParam(url, "keyword", filter.keyword());
         log.debug("AiplatformClient.listMaterials: {}", url);
         try {
             ApiResponse<PageResponse<AiplatformMaterialSummaryWireResponse>> resp =
@@ -2476,6 +2485,8 @@ public class AiplatformClient {
         appendParam(url, "projectId", filter.projectId());
         appendParam(url, "kind", filter.kind());
         appendParam(url, "status", filter.status());
+        // #755 平台最终契约：标题包含匹配关键字（null 不出站；issue #165）
+        appendParam(url, "keyword", filter.keyword());
         log.debug("AiplatformClient.listSedimentDrafts: {}", url);
         try {
             ApiResponse<PageResponse<AiplatformSedimentDraftSummaryWireResponse>> resp =
@@ -4341,16 +4352,21 @@ public class AiplatformClient {
      * 定死＝项目 id 倒序（sort 参数不镜像——排序不开放）；page 1-based 直传零换算，provider
      * clamp（page≥1、size∈[1,100] 默认 20）行为透传、本客户端不重复夹取。只读不写表。</p>
      *
-     * @param page 页码，<strong>1-based</strong>（北向原样直传）
-     * @param size 每页大小
+     * @param keyword 项目名包含匹配关键字（null 不出站——#755 平台最终契约，issue #165）
+     * @param page    页码，<strong>1-based</strong>（北向原样直传）
+     * @param size    每页大小
      * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 框架信封等，不做映射）
      */
-    public AiplatformFlywheelStatsWireResponse getFlywheelStats(int page, int size) {
-        String url = baseUrl + "/api/backoffice/flywheel-stats?page=" + page + "&size=" + size;
-        log.debug("AiplatformClient.getFlywheelStats: {}", url);
+    public AiplatformFlywheelStatsWireResponse getFlywheelStats(String keyword, int page, int size) {
+        StringBuilder url = new StringBuilder(baseUrl)
+                .append("/api/backoffice/flywheel-stats?page=").append(page)
+                .append("&size=").append(size);
+        // #755 平台最终契约：keyword 项目名包含匹配（null 不出站；total/summary 按筛选后项目口径；issue #165）
+        appendParam(url, "keyword", keyword);
+        log.debug("AiplatformClient.getFlywheelStats: {}", url.toString());
         try {
             ApiResponse<AiplatformFlywheelStatsWireResponse> resp =
-                    openApiClient.get(url, FLYWHEEL_STATS_TYPEREF);
+                    openApiClient.get(url.toString(), FLYWHEEL_STATS_TYPEREF);
             return resp.data();
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);

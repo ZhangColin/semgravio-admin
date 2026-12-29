@@ -84,7 +84,7 @@ public class AiplatformProductionAppService {
     /** wire 承接 → 北向承接：字段逐位直通＋留痕行逐位直通（两态/动作 Integer code 直通）。 */
     private static AiplatformProductionHandoffResponse toHandoff(AiplatformProductionHandoffWireResponse wire) {
         return new AiplatformProductionHandoffResponse(
-                wire.id(), wire.projectId(), wire.orderId(),
+                wire.id(), wire.projectId(), wire.orderId(), wire.projectName(),
                 wire.status(), wire.statusName(),
                 wire.contact(), wire.nextStep(), wire.progressNote(),
                 wire.estimatedStartAt(), wire.createdAt(),

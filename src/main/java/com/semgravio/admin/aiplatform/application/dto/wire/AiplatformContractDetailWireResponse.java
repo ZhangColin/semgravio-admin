@@ -10,6 +10,12 @@ import java.util.List;
  */
 public record AiplatformContractDetailWireResponse(
 
+        /** 所属项目标识（顶层，经所属订单换算，TSID 十进制字符串） */
+        String projectId,
+
+        /** 项目名（顶层，软引用缺档为 null） */
+        String projectName,
+
         /** 合同全字段（含「需更新」派生标志与范围快照冻结面） */
         AiplatformContractWireResponse contract,
 

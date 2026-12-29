@@ -70,6 +70,7 @@ class AiplatformSedimentDraftClientContractTest {
               "summary": "两名教师同时段占用同一教室的冲突调解流程",
               "slot": "refinement",
               "projectId": "3829492007654321",
+              "projectName": "校园排课系统",
               "runId": "run-7c31ab",
               "sourceProjectName": "校园排课系统",
               "sourceVersionNo": 3,
@@ -102,6 +103,7 @@ class AiplatformSedimentDraftClientContractTest {
                     "summary": "超过 7 天的退款须二级审批",
                     "slot": "main",
                     "projectId": "3829492005555444",
+                    "projectName": null,
                     "runId": "run-9f22e1",
                     "sourceProjectName": null,
                     "sourceVersionNo": null,
@@ -139,6 +141,7 @@ class AiplatformSedimentDraftClientContractTest {
                 "summary": "两名教师同时段占用同一教室的冲突调解流程",
                 "slot": "refinement",
                 "projectId": "3829492007654321",
+                "projectName": "校园排课系统",
                 "runId": "run-7c31ab",
                 "sourceProjectName": "校园排课系统",
                 "sourceVersionNo": 3,
@@ -187,6 +190,7 @@ class AiplatformSedimentDraftClientContractTest {
                 "summary": "两名教师同时段占用同一教室的冲突调解流程",
                 "slot": "refinement",
                 "projectId": "3829492007654321",
+                "projectName": "校园排课系统",
                 "runId": "run-7c31ab",
                 "sourceProjectName": "校园排课系统",
                 "sourceVersionNo": 3,
@@ -275,13 +279,13 @@ class AiplatformSedimentDraftClientContractTest {
                 QUEUE_PAGE_ENVELOPE, wireUrl, new String[1]);
 
         appService.list(new AiplatformSedimentDraftQuery(
-                "3829492007654321", "CASE", 1), 1, 20);
+                "3829492007654321", "CASE", 1, "conflict"), 1, 20);
 
-        // 出站 wire 形状逐字镜像 provider 契约：page 1-based 直传零换算，三过滤维度
-        // projectId/kind/status 逐名透传（projectId 宽松口径＝字符串原样出站，畸形值归
-        // provider 裁决不代判；kind/status 同透传不预校验）
+        // 出站 wire 形状逐字镜像 provider 契约：page 1-based 直传零换算，四过滤维度
+        // projectId/kind/status/keyword（#755 平台最终契约加 keyword——标题包含匹配）逐名透传
+        // （projectId 宽松口径＝字符串原样出站，畸形值归 provider 裁决不代判；kind/status 同透传不预校验）
         assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/sediment-drafts"
-                + "?page=1&size=20&projectId=3829492007654321&kind=CASE&status=1");
+                + "?page=1&size=20&projectId=3829492007654321&kind=CASE&status=1&keyword=conflict");
     }
 
     @Test
@@ -290,7 +294,7 @@ class AiplatformSedimentDraftClientContractTest {
         var appService = AiplatformWireTestSupport.sedimentDraftAppServiceWithStubTransport(
                 QUEUE_PAGE_ENVELOPE, wireUrl, new String[1]);
 
-        appService.list(new AiplatformSedimentDraftQuery(null, null, null), 2, 50);
+        appService.list(new AiplatformSedimentDraftQuery(null, null, null, null), 2, 50);
 
         // 缺省＝全量（含终态行——终态留档可查，待办视角须显式 status=1）：
         // null 过滤维度不出站；page 直传
@@ -305,7 +309,7 @@ class AiplatformSedimentDraftClientContractTest {
                 QUEUE_PAGE_ENVELOPE, wireUrl, new String[1]);
 
         PageResponse<AiplatformSedimentDraftSummaryResponse> page = appService.list(
-                new AiplatformSedimentDraftQuery(null, null, 1), 1, 20);
+                new AiplatformSedimentDraftQuery(null, null, 1, null), 1, 20);
 
         // 信封正确拆开——证明 SEDIMENT_DRAFT_PAGE_TYPEREF 按 ApiResponse<PageResponse<…>>
         // 反序列化；total JSON string→long、分页回显 provider 回报值（1-based 含 clamp 后值）
@@ -323,6 +327,9 @@ class AiplatformSedimentDraftClientContractTest {
         assertThat(pending.summary()).isEqualTo("两名教师同时段占用同一教室的冲突调解流程");
         assertThat(pending.slot()).isEqualTo("refinement");
         assertThat(pending.projectId()).isEqualTo("3829492007654321");
+        // #755 平台最终契约：行补 projectName（按 projectId 回查项目档案现名，与来源快照并
+        // 存；缺档为 null 不报错）
+        assertThat(pending.projectName()).isEqualTo("校园排课系统");
         assertThat(pending.runId()).isEqualTo("run-7c31ab");
         assertThat(pending.sourceProjectName()).isEqualTo("校园排课系统");
         assertThat(pending.sourceVersionNo()).isEqualTo(3);
@@ -339,6 +346,7 @@ class AiplatformSedimentDraftClientContractTest {
         assertThat(activated.id()).isEqualTo("3853000002222222");
         assertThat(activated.kind()).isEqualTo("RULE");
         assertThat(activated.slot()).isEqualTo("main");
+        assertThat(activated.projectName()).isNull();
         assertThat(activated.sourceProjectName()).isNull();
         assertThat(activated.sourceVersionNo()).isNull();
         assertThat(activated.sourceCommitHash()).isNull();
@@ -372,6 +380,8 @@ class AiplatformSedimentDraftClientContractTest {
         // 详情＝队列行同形字段＋正文全文（激活原样升格不改稿——所见即入库内容）
         assertThat(detail.id()).isEqualTo(DRAFT_ID);
         assertThat(detail.kind()).isEqualTo("CASE");
+        // #755 平台最终契约：详情补 projectName（与来源快照 sourceProjectName 并存）
+        assertThat(detail.projectName()).isEqualTo("校园排课系统");
         assertThat(detail.status()).isEqualTo(1);
         assertThat(detail.statusName()).isEqualTo("在途");
         // 来源回溯四件与清单行同形随行＋槽位第三把 refinement（候选经验提炼）字符串透传
@@ -437,6 +447,7 @@ class AiplatformSedimentDraftClientContractTest {
                 .isEqualTo("{\"reason\":\"与已激活知识「排课冲突案例」内容重叠，无增量价值\"}");
         // 回执＝终态详情：status=3 已拒绝、留痕四字段回填直读（操作者/时刻/理由随行留档）、
         // 来源回溯四件随行带到（三键回执与 GET 详情同形）
+        assertThat(receipt.projectName()).isEqualTo("校园排课系统");
         assertThat(receipt.status()).isEqualTo(3);
         assertThat(receipt.statusName()).isEqualTo("已拒绝");
         assertThat(receipt.slot()).isEqualTo("refinement");

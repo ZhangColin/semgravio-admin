@@ -35,8 +35,9 @@ import com.cartisan.web.response.PageResponse;
  * <ul>
  *   <li>清单/详情均包 {@code ApiResponse<T>} 信封，须按信封反序列化并取 {@code .data()}；
  *       清单 data 为 {@code PageResponse{items,total,page,size}}（page 1-based）。</li>
- *   <li>owner 摘要两肢（aiplatform #243 起，issue #76）：{@code ownerExternalId}（OIDC sub——
- *       账号档案读口的寻址键）+ {@code ownerDisplayName}；下单账号可空/跨 BC 软引用缺档为 null。</li>
+ *   <li>归属人四字段（#755 平台最终契约，issue #165）：{@code ownerAccountId}（稳定账号标识，
+ *       访客单为 null）+ {@code ownerKind}（1=账号 2=访客）+ {@code ownerKindName} + {@code ownerDisplayName}
+ *       （访客单或账号缺档为 null）；旧 {@code ownerExternalId} 已随平台最终契约删除。</li>
  *   <li>交付物类型字段对（#96 镜像 provider #297/#298，issue #95 设计能力线 T1；#611 收窄为
  *       <strong>系统单值</strong>——设计线退役后交付物只剩系统一种，存量 1/3 行已收敛为 2）：
  *       {@code deliverableType} Integer code（2=系统，下单冻结）+ {@code deliverableTypeName}
@@ -101,7 +102,9 @@ class AiplatformOrderClientContractTest {
                     "id": "3829492001234567",
                     "projectId": "3829492007654321",
                     "projectName": "英语学习助手",
-                    "ownerExternalId": "auth0|65f2c8a1",
+                    "ownerAccountId": "1001",
+                    "ownerKind": 1,
+                    "ownerKindName": "账号",
                     "ownerDisplayName": "文野",
                     "status": 3,
                     "statusName": "已支付",
@@ -116,7 +119,9 @@ class AiplatformOrderClientContractTest {
                     "id": "3829492005555444",
                     "projectId": "3829492007654321",
                     "projectName": "英语学习助手",
-                    "ownerExternalId": null,
+                    "ownerAccountId": null,
+                    "ownerKind": 2,
+                    "ownerKindName": "访客",
                     "ownerDisplayName": null,
                     "status": 1,
                     "statusName": "待报价",
@@ -151,7 +156,9 @@ class AiplatformOrderClientContractTest {
                 "id": "3829492001234567",
                 "projectId": "3829492007654321",
                 "projectName": "英语学习助手",
-                "ownerExternalId": "auth0|65f2c8a1",
+                "ownerAccountId": "1001",
+                "ownerKind": 1,
+                "ownerKindName": "账号",
                 "ownerDisplayName": "文野",
                 "status": 2,
                 "statusName": "已报价",
@@ -475,10 +482,10 @@ class AiplatformOrderClientContractTest {
             }
             """;
 
-    // ========== 清单（四维检索 + 分页 1-based 透传）==========
+    // ========== 清单（五维检索 + 分页 1-based 透传）==========
 
     @Test
-    void given_fullFourDimensionFilter_when_listOrders_then_wireUrlMirrorsProviderContract() {
+    void given_fullFiveDimensionFilter_when_listOrders_then_wireUrlMirrorsProviderContract() {
         String[] wireUrl = new String[1];
         var appService = AiplatformWireTestSupport.orderAppServiceWithStubTransport(
                 ORDER_PAGE_ENVELOPE, null, wireUrl);
@@ -487,17 +494,30 @@ class AiplatformOrderClientContractTest {
                 List.of(1, 5),
                 LocalDateTime.of(2026, 9, 1, 0, 0, 0),
                 LocalDateTime.of(2026, 9, 15, 23, 59, 59),
-                "auth0|65f2c8a1", "3829492001234567"), 3, 20);
+                "1001", "3829492001234567", "learn"), 3, 20);
 
         // 出站 wire 形状逐字镜像 provider 契约：page 1-based 直传（无 ±1）；status 逗号分隔单值
-        // （签名按参数名去重——禁用 payment 式重复参数）；时间为全秒 ISO；特殊字符 URL 编码
+        // （签名按参数名去重——禁用 payment 式重复参数）；时间为全秒 ISO；归属人筛选改
+        // ownerAccountId 精确（externalId 参数已随平台最终契约删除）；keyword 居末
         assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/orders"
                 + "?page=3&size=20"
                 + "&status=1%2C5"
                 + "&createdFrom=2026-09-01T00%3A00%3A00"
                 + "&createdTo=2026-09-15T23%3A59%3A59"
-                + "&externalId=auth0%7C65f2c8a1"
-                + "&orderId=3829492001234567");
+                + "&ownerAccountId=1001"
+                + "&orderId=3829492001234567"
+                + "&keyword=learn");
+    }
+
+    @Test
+    void given_noFilter_when_listOrders_then_nullFiltersAbsentFromWireUrl() {
+        String[] wireUrl = new String[1];
+        var appService = AiplatformWireTestSupport.orderAppServiceWithStubTransport(
+                ORDER_PAGE_ENVELOPE, null, wireUrl);
+
+        appService.list(new AiplatformOrderQuery(null, null, null, null, null, null), 1, 20);
+
+        assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/orders?page=1&size=20");
     }
 
     @Test
@@ -507,7 +527,7 @@ class AiplatformOrderClientContractTest {
                 ORDER_PAGE_ENVELOPE, null, wireUrl);
 
         PageResponse<AiplatformOrderSummaryResponse> page =
-                appService.list(new AiplatformOrderQuery(null, null, null, null, null), 1, 20);
+                appService.list(new AiplatformOrderQuery(null, null, null, null, null, null), 1, 20);
 
         // 信封正确拆开（items 非 null）——证明 ORDER_PAGE_TYPEREF 按 ApiResponse<PageResponse<…>> 反序列化并取 .data()
         assertThat(page.items()).hasSize(2);
@@ -522,8 +542,10 @@ class AiplatformOrderClientContractTest {
         assertThat(paid.id()).isEqualTo("3829492001234567");
         assertThat(paid.projectId()).isEqualTo("3829492007654321");
         assertThat(paid.projectName()).isEqualTo("英语学习助手");
-        // owner 摘要含 externalId（aiplatform #243 起，issue #76）——账号档案读口的寻址键
-        assertThat(paid.ownerExternalId()).isEqualTo("auth0|65f2c8a1");
+        // 归属人四字段（#755 平台最终契约，issue #165）：稳定账号 id＋归属类型码/名＋显示名
+        assertThat(paid.ownerAccountId()).isEqualTo("1001");
+        assertThat(paid.ownerKind()).isEqualTo(1);
+        assertThat(paid.ownerKindName()).isEqualTo("账号");
         assertThat(paid.ownerDisplayName()).isEqualTo("文野");
         assertThat(paid.status()).isEqualTo(3);
         assertThat(paid.statusName()).isEqualTo("已支付");
@@ -547,7 +569,10 @@ class AiplatformOrderClientContractTest {
         assertThat(pending.amount()).isNull();
         assertThat(pending.currency()).isNull();
         assertThat(pending.quotedAt()).isNull();
-        assertThat(pending.ownerExternalId()).isNull();
+        // 访客单归属：ownerAccountId/ownerDisplayName 为 null、ownerKind=2（访客）
+        assertThat(pending.ownerAccountId()).isNull();
+        assertThat(pending.ownerKind()).isEqualTo(2);
+        assertThat(pending.ownerKindName()).isEqualTo("访客");
         assertThat(pending.ownerDisplayName()).isNull();
     }
 
@@ -558,7 +583,7 @@ class AiplatformOrderClientContractTest {
                 400, ORD_010_ERROR_ENVELOPE, wireUrl);
 
         // 忠实透传（spec #62）：HTTP 400 + 数字业务码 5010（ORD_010）+ provider message 原样
-        assertThatThrownBy(() -> appService.list(new AiplatformOrderQuery(null, null, null, null, null), 1, 20))
+        assertThatThrownBy(() -> appService.list(new AiplatformOrderQuery(null, null, null, null, null, null), 1, 20))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
                     var upstream = (AiplatformUpstreamException) e;
@@ -583,8 +608,11 @@ class AiplatformOrderClientContractTest {
 
         // 顶层字段：金额 Long（分）、现值取最新价目行、PRD 快照正文
         assertThat(detail.id()).isEqualTo("3829492001234567");
-        // owner 摘要含 externalId（aiplatform #243 起，issue #76）——账号档案读口的寻址键
-        assertThat(detail.ownerExternalId()).isEqualTo("auth0|65f2c8a1");
+        // 归属人四字段（#755 平台最终契约，issue #165）
+        assertThat(detail.ownerAccountId()).isEqualTo("1001");
+        assertThat(detail.ownerKind()).isEqualTo(1);
+        assertThat(detail.ownerKindName()).isEqualTo("账号");
+        assertThat(detail.ownerDisplayName()).isEqualTo("文野");
         assertThat(detail.status()).isEqualTo(2);
         assertThat(detail.statusName()).isEqualTo("已报价");
         // 交付物类型字段对（#96；#143 对接 aiplatform #611 收窄为系统单值——交付物只剩系统一种，

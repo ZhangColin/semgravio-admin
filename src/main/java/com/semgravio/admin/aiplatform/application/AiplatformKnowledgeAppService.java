@@ -71,7 +71,7 @@ public class AiplatformKnowledgeAppService {
     private static AiplatformKnowledgeRetrievalResponse toRetrieval(
             AiplatformKnowledgeRetrievalWireResponse wire) {
         return new AiplatformKnowledgeRetrievalResponse(
-                wire.id(), wire.projectId(), wire.recordedAt(), wire.degraded(),
+                wire.id(), wire.projectId(), wire.projectName(), wire.recordedAt(), wire.degraded(),
                 wire.hits() == null ? null : wire.hits().stream()
                         .map(AiplatformKnowledgeAppService::toHitItem).toList());
     }

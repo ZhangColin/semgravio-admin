@@ -74,6 +74,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformConversatio
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformEdgeModelConfigWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformEdgeModelUpdateWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractListWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractSummaryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractTransitionWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentNodeWireResponse;
@@ -96,6 +97,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKeepRunning
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKeepRunningToggleWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialDetailWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialListWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialSummaryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountBalanceAlertSettingsWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProviderAccountBalanceAlertSettingsWireResponse;
@@ -123,6 +125,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformRemoteModel
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformOrderBriefWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformOrderCancelWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformOrderDetailWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformOrderListWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformOrderQuoteWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformOrderScopeWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformOrderSummaryWireResponse;
@@ -1385,12 +1388,12 @@ class AiplatformRbacEnforcementIntegrationTest {
         // 200 用例：aiplatform 下游 mock，证明通路接通（不依赖真实 aiplatform 服务）
         when(aiplatformClient.listOrders(any(), anyInt(), anyInt())).thenReturn(new PageResponse<>(
                 List.of(new AiplatformOrderSummaryWireResponse(
-                        ORDER_ID, "3829492007654321", "英语学习助手", EXTERNAL_ID, "文野",
+                        ORDER_ID, "3829492007654321", "英语学习助手", "1001", 1, "账号", "文野",
                         3, "已支付", 2, "系统", 1999000L, "CNY",
                         LocalDateTime.of(2026, 9, 10, 14, 20, 0),
                         LocalDateTime.of(2026, 9, 11, 9, 0, 0))), 42, 3, 20));
         when(aiplatformClient.getOrder(eq(ORDER_ID))).thenReturn(new AiplatformOrderDetailWireResponse(
-                ORDER_ID, "3829492007654321", "英语学习助手", EXTERNAL_ID, "文野",
+                ORDER_ID, "3829492007654321", "英语学习助手", "1001", 1, "账号", "文野",
                 2, "已报价", 2, "系统", null, null, 4, 2199000L, "CNY", "含加急费用",  // 新单：只冻结 confirmedVersionNo（#629），双版本引用留作遗留单读值
                 "交付清单：管理后台＋小程序（含 5 个核心页面）",
                 "验收方式：按 PRD v3 逐项验收",
@@ -1412,9 +1415,11 @@ class AiplatformRbacEnforcementIntegrationTest {
         when(aiplatformClient.listContracts(any(), anyInt(), anyInt())).thenReturn(new PageResponse<>(
                 List.of(new AiplatformContractSummaryWireResponse(
                         CONTRACT_ID, "SG-l5d3vt0h4b", ORDER_ID,
+                        PROJECT_ID, "英语学习助手",
                         3, "签署进行中", 1, 128000L, "CNY",
                         LocalDateTime.of(2026, 10, 18, 9, 30, 0))), 6, 3, 20));
         when(aiplatformClient.getContract(eq(CONTRACT_ID))).thenReturn(new AiplatformContractDetailWireResponse(
+                PROJECT_ID, "英语学习助手",
                 contractWire(3, "签署进行中", true),
                 "# PRD v3\n\n已确认版本全文",
                 List.of(new AiplatformContractTransitionWireResponse(
@@ -1917,7 +1922,7 @@ class AiplatformRbacEnforcementIntegrationTest {
                         Instant.parse("2026-12-03T09:00:00Z"), true));
         // 飞轮/知识观测三读口 mock（#145）：飞轮三个数（有命中行＋无命中行＋summary 两组）/
         // 命中留痕（命中行＋降级行）/ 向量健康（当次探活可用）
-        when(aiplatformClient.getFlywheelStats(anyInt(), anyInt()))
+        when(aiplatformClient.getFlywheelStats(any(), anyInt(), anyInt()))
                 .thenReturn(new AiplatformFlywheelStatsWireResponse(
                         List.of(
                                 new AiplatformFlywheelStatsWireResponse.ProjectRow(
@@ -1932,13 +1937,13 @@ class AiplatformRbacEnforcementIntegrationTest {
         when(aiplatformClient.listKnowledgeRetrievals(any(), anyInt(), anyInt()))
                 .thenReturn(new PageResponse<>(List.of(
                         new AiplatformKnowledgeRetrievalWireResponse(
-                                "3830001111222233", PROJECT_ID,
+                                "3830001111222233", PROJECT_ID, "智慧园区一期",
                                 Instant.parse("2026-11-20T08:30:00Z"), false,
                                 List.of(new AiplatformKnowledgeRetrievalWireResponse.HitItem(
                                         "CASE", "智慧园区一期", "门禁对接踩坑",
                                         "海康门禁 SDK 回调线程不能直写库……"))),
                         new AiplatformKnowledgeRetrievalWireResponse(
-                                "3830001111222200", "3829492005555444",
+                                "3830001111222200", "3829492005555444", null,
                                 Instant.parse("2026-11-19T02:10:00Z"), true,
                                 List.of())), 2, 1, 20));
         when(aiplatformClient.getVectorHealth())
@@ -1977,11 +1982,11 @@ class AiplatformRbacEnforcementIntegrationTest {
                         List.of(new AiplatformErrorSummaryWireResponse.CategoryRow(
                                         "timeout", 40L, 2, 29L, 4600000L,
                                         List.of(new AiplatformErrorSummaryWireResponse.ProjectCount(
-                                                3829492007654321L, 30L))),
+                                                3829492007654321L, "英语学习助手", 30L))),
                                 new AiplatformErrorSummaryWireResponse.CategoryRow(
                                         "file_not_found", 7L, 1, 7L, 0L,
                                         List.of(new AiplatformErrorSummaryWireResponse.ProjectCount(
-                                                3829492007654321L, 7L)))),
+                                                3829492007654321L, "英语学习助手", 7L)))),
                         List.of(new AiplatformErrorSummaryWireResponse.TopReason(
                                 "bash", "command not found", 3L))));
         when(aiplatformClient.getRunTimeBreakdown(any(), any(), any(), any()))
@@ -2055,9 +2060,10 @@ class AiplatformRbacEnforcementIntegrationTest {
                                 new AiplatformUnpricedUsageWireResponse.UnpricedTier(
                                         "imgprov", "qwen-image", 6, "按张", "张",
                                         null, null, BigInteger.valueOf(3)))));
-        when(aiplatformClient.listProjectCosts(any(), anyInt(), anyInt())).thenReturn(new PageResponse<>(List.of(
+        when(aiplatformClient.listProjectCosts(any(), any(), anyInt(), anyInt()))
+                .thenReturn(new PageResponse<>(List.of(
                 new AiplatformProjectCostWireResponse(
-                        PROJECT_ID,
+                        PROJECT_ID, "英语学习助手",
                         new AiplatformTokenUsageWireResponse(3000, 1000, 300, 0, 800),
                         Map.of("CNY", new BigDecimal("12.3456")), false,
                         List.of(new AiplatformCostOverviewWireResponse.BucketCost(
@@ -2065,7 +2071,7 @@ class AiplatformRbacEnforcementIntegrationTest {
                                 new AiplatformTokenUsageWireResponse(3000, 1000, 300, 0, 800),
                                 Map.of("CNY", new BigDecimal("12.3456"))))),
                 new AiplatformProjectCostWireResponse(
-                        "3829492005555444",
+                        "3829492005555444", null,
                         new AiplatformTokenUsageWireResponse(1000, 200, 0, 0, 0),
                         Map.of(), true,
                         List.of(new AiplatformCostOverviewWireResponse.BucketCost(
@@ -2349,14 +2355,14 @@ class AiplatformRbacEnforcementIntegrationTest {
                         new AiplatformSedimentDraftSummaryWireResponse(
                                 SEDIMENT_DRAFT_ID, "CASE", "排课冲突处理案例",
                                 "两名教师同时段占用同一教室的冲突调解流程",
-                                "refinement", PROJECT_ID, "run-7c31ab",
+                                "refinement", PROJECT_ID, "校园排课系统", "run-7c31ab",
                                 "校园排课系统", 3, "a3f9c1d7e5b2",
                                 "两位老师同时段排课时要能提示冲突并给出调课建议",
                                 "SAFE", 1, "在途", LocalDateTime.of(2026, 11, 10, 9, 15, 30)),
                         new AiplatformSedimentDraftSummaryWireResponse(
                                 "3853000002222222", "RULE", "退款审批业务规则",
                                 "超过 7 天的退款须二级审批",
-                                "main", "3829492005555444", "run-9f22e1",
+                                "main", "3829492005555444", null, "run-9f22e1",
                                 null, null, null, null,
                                 "CAUTION", 2, "已激活", LocalDateTime.of(2026, 11, 8, 14, 0, 0))),
                         2L, 1, 20));
@@ -2364,7 +2370,7 @@ class AiplatformRbacEnforcementIntegrationTest {
                 .thenReturn(new AiplatformSedimentDraftDetailWireResponse(
                         SEDIMENT_DRAFT_ID, "CASE", "排课冲突处理案例",
                         "两名教师同时段占用同一教室的冲突调解流程",
-                        "refinement", PROJECT_ID, "run-7c31ab",
+                        "refinement", PROJECT_ID, "校园排课系统", "run-7c31ab",
                         "校园排课系统", 3, "a3f9c1d7e5b2",
                         "两位老师同时段排课时要能提示冲突并给出调课建议",
                         "SAFE", 1, "在途", LocalDateTime.of(2026, 11, 10, 9, 15, 30),
@@ -2381,7 +2387,7 @@ class AiplatformRbacEnforcementIntegrationTest {
             return new AiplatformSedimentDraftDetailWireResponse(
                     SEDIMENT_DRAFT_ID, "CASE", "排课冲突处理案例",
                     "两名教师同时段占用同一教室的冲突调解流程",
-                    "refinement", PROJECT_ID, "run-7c31ab",
+                    "refinement", PROJECT_ID, "校园排课系统", "run-7c31ab",
                     "校园排课系统", 3, "a3f9c1d7e5b2",
                     "两位老师同时段排课时要能提示冲突并给出调课建议",
                     "SAFE", 2, "已激活", LocalDateTime.of(2026, 11, 10, 9, 15, 30),
@@ -2396,7 +2402,7 @@ class AiplatformRbacEnforcementIntegrationTest {
             return new AiplatformSedimentDraftDetailWireResponse(
                     SEDIMENT_DRAFT_ID, "CASE", "排课冲突处理案例",
                     "两名教师同时段占用同一教室的冲突调解流程",
-                    "refinement", PROJECT_ID, "run-7c31ab",
+                    "refinement", PROJECT_ID, "校园排课系统", "run-7c31ab",
                     "校园排课系统", 3, "a3f9c1d7e5b2",
                     "两位老师同时段排课时要能提示冲突并给出调课建议",
                     "SAFE", 3, "已拒绝", LocalDateTime.of(2026, 11, 10, 9, 15, 30),
@@ -2412,7 +2418,7 @@ class AiplatformRbacEnforcementIntegrationTest {
             return new AiplatformSedimentDraftDetailWireResponse(
                     SEDIMENT_DRAFT_ID, "MODULE", "排课冲突处理案例",
                     "两名教师同时段占用同一教室的冲突调解流程",
-                    "refinement", PROJECT_ID, "run-7c31ab",
+                    "refinement", PROJECT_ID, "校园排课系统", "run-7c31ab",
                     "校园排课系统", 3, "a3f9c1d7e5b2",
                     "两位老师同时段排课时要能提示冲突并给出调课建议",
                     "SAFE", 1, "在途", LocalDateTime.of(2026, 11, 10, 9, 15, 30),
@@ -2766,7 +2772,7 @@ class AiplatformRbacEnforcementIntegrationTest {
      */
     private static AiplatformProductionHandoffWireResponse productionHandoffWire() {
         return new AiplatformProductionHandoffWireResponse(
-                "3829410000000001", PROJECT_ID, ORDER_ID,
+                "3829410000000001", PROJECT_ID, ORDER_ID, "英语学习助手",
                 1, "待安排生产",
                 "李经理（微信 ligoods）", "准备服务器环境与域名备案", "已完成技术方案拆解",
                 LocalDateTime.of(2026, 10, 20, 9, 0, 0), LocalDateTime.of(2026, 10, 17, 10, 0, 0),
@@ -2788,7 +2794,7 @@ class AiplatformRbacEnforcementIntegrationTest {
      */
     private static AiplatformProductionHandoffWireResponse productionAdvanceReceiptWire() {
         return new AiplatformProductionHandoffWireResponse(
-                "3829410000000001", PROJECT_ID, ORDER_ID,
+                "3829410000000001", PROJECT_ID, ORDER_ID, null,
                 2, "生产中", null, null, null, null,
                 LocalDateTime.of(2026, 10, 17, 10, 0, 0), List.of());
     }
@@ -3030,12 +3036,21 @@ class AiplatformRbacEnforcementIntegrationTest {
     // ========== 订单（admin:aiplatform:order:read）· 权限三态 + 北向出口形状 ==========
 
     @Test
-    @DisplayName("非超管且拥有 admin:aiplatform:order:read → 清单 200，分页回显 provider 值、金额 Long（分）")
+    @DisplayName("非超管且拥有 admin:aiplatform:order:read → 清单 200，分页回显 provider 值、归属人四字段、金额 Long（分）")
     void given_nonSuperAdminWithOrderRead_when_listOrders_then_200AndPageShapeMirrorsProvider() throws Exception {
         String token = login(usernameWithReadPermission);
-        // 四维过滤 + 分页 1-based 直传（page=3 无 ±1）
+        // 五维过滤（#755 平台最终契约：删 externalId、增 ownerAccountId/keyword）+ 分页 1-based 直传（page=3 无 ±1）
         ResponseEntity<String> response = getWithToken(
-                ORDERS_ENDPOINT + "?status=1,5&externalId=auth0%7C65f2c8a1&page=3&size=20", token);
+                ORDERS_ENDPOINT + "?status=1,5&ownerAccountId=1001&keyword=learn&page=3&size=20", token);
+        // 北向 query → wire 过滤逐字段映射（externalId 已删——即使传入也不进 wire）
+        ArgumentCaptor<AiplatformOrderListWireRequest> wireCaptor =
+                ArgumentCaptor.forClass(AiplatformOrderListWireRequest.class);
+        verify(aiplatformClient).listOrders(wireCaptor.capture(), eq(3), eq(20));
+        AiplatformOrderListWireRequest filter = wireCaptor.getValue();
+        assertThat(filter.status()).containsExactly(1, 5);
+        assertThat(filter.ownerAccountId()).isEqualTo("1001");
+        assertThat(filter.orderId()).isNull();
+        assertThat(filter.keyword()).isEqualTo("learn");
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode data = objectMapper.readTree(response.getBody()).path("data");
@@ -3045,6 +3060,12 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(data.path("size").asInt()).isEqualTo(20);
         JsonNode row = data.path("items").get(0);
         assertThat(row.path("id").asText()).isEqualTo(ORDER_ID);
+        // 归属人四字段（#755 平台最终契约，issue #165）：ownerExternalId 已删
+        assertThat(row.path("ownerExternalId").isMissingNode()).isTrue();
+        assertThat(row.path("ownerAccountId").asText()).isEqualTo("1001");
+        assertThat(row.path("ownerKind").asInt()).isEqualTo(1);
+        assertThat(row.path("ownerKindName").asText()).isEqualTo("账号");
+        assertThat(row.path("ownerDisplayName").asText()).isEqualTo("文野");
         assertThat(row.path("status").asInt()).isEqualTo(3);
         assertThat(row.path("statusName").asText()).isEqualTo("已支付");
         // 交付物类型字段对（#96；#611 收窄为系统单值）：北向出 JSON number（Integer code 非 Long
@@ -3067,6 +3088,12 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode data = objectMapper.readTree(response.getBody()).path("data");
         assertThat(data.path("id").asText()).isEqualTo(ORDER_ID);
+        // 归属人四字段（#755 平台最终契约，issue #165）：ownerExternalId 已删
+        assertThat(data.path("ownerExternalId").isMissingNode()).isTrue();
+        assertThat(data.path("ownerAccountId").asText()).isEqualTo("1001");
+        assertThat(data.path("ownerKind").asInt()).isEqualTo(1);
+        assertThat(data.path("ownerKindName").asText()).isEqualTo("账号");
+        assertThat(data.path("ownerDisplayName").asText()).isEqualTo("文野");
         assertThat(data.path("status").asInt()).isEqualTo(2);
         assertThat(data.path("statusName").asText()).isEqualTo("已报价");
         // 交付物类型字段对（#96；#611 收窄为系统单值）：详情基本信息 tag 数据面
@@ -4075,15 +4102,22 @@ class AiplatformRbacEnforcementIntegrationTest {
     void given_nonSuperAdminWithCostRead_when_projectCosts_then_200AndPageEchoed() throws Exception {
         String token = login(usernameWithReadPermission);
 
-        // 项目成本清单：PageResponse 形状（total JSON string 口径在 Long 字段），回显 provider 回报值
+        // 项目成本清单：PageResponse 形状（total JSON string 口径在 Long 字段），回显 provider 回报值；
+        // #755 keyword（项目名包含匹配）逐字出站
         ResponseEntity<String> projects = getWithToken(
-                COSTS_ENDPOINT + "/projects" + COST_WINDOW_QUERY + "&page=1&size=20", token);
+                COSTS_ENDPOINT + "/projects" + COST_WINDOW_QUERY + "&keyword=pets&page=1&size=20", token);
         assertThat(projects.getStatusCode()).isEqualTo(HttpStatus.OK);
+        ArgumentCaptor<String> keywordCaptor = ArgumentCaptor.forClass(String.class);
+        verify(aiplatformClient).listProjectCosts(any(), keywordCaptor.capture(), eq(1), eq(20));
+        assertThat(keywordCaptor.getValue()).isEqualTo("pets");
         JsonNode page = objectMapper.readTree(projects.getBody()).path("data");
         assertThat(page.path("total").asLong()).isEqualTo(2L);
         assertThat(page.path("page").asInt()).isEqualTo(1);
         JsonNode row = page.path("items").get(0);
         assertThat(row.path("projectId").asText()).isEqualTo(PROJECT_ID);
+        // #755 平台最终契约：行补 projectName（项目缺档为 null 不报错）
+        assertThat(row.path("projectName").asText()).isEqualTo("英语学习助手");
+        assertThat(page.path("items").get(1).path("projectName").isNull()).isTrue();
         assertThat(row.path("cost").path("CNY").asDouble()).isEqualTo(12.3456);
         assertThat(row.path("allUnpriced").asBoolean()).isFalse();
         // 行内 byBucket（#536）：未翻转项目只有获客成本桶——该桶用量/成本与行 total/cost 同源相等
@@ -4374,7 +4408,12 @@ class AiplatformRbacEnforcementIntegrationTest {
         // 三维过滤（status 单选 + 沉淀时间闭区间 Instant + projectId 精确）+ 分页 1-based 直传
         ResponseEntity<String> response = getWithToken(
                 MATERIALS_ENDPOINT + "?status=2&sunkFrom=2026-09-01T00:00:00Z&sunkTo=2026-09-15T23:59:59Z"
-                        + "&projectId=" + PROJECT_ID + "&page=2&size=20", token);
+                        + "&projectId=" + PROJECT_ID + "&keyword=prd&page=2&size=20", token);
+        // 四过滤维度 query→wire 逐字映射（#755 加 keyword——标题包含匹配）
+        ArgumentCaptor<AiplatformMaterialListWireRequest> wireCaptor =
+                ArgumentCaptor.forClass(AiplatformMaterialListWireRequest.class);
+        verify(aiplatformClient).listMaterials(wireCaptor.capture(), eq(2), eq(20));
+        assertThat(wireCaptor.getValue().keyword()).isEqualTo("prd");
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode data = objectMapper.readTree(response.getBody()).path("data");
@@ -5720,14 +5759,16 @@ class AiplatformRbacEnforcementIntegrationTest {
     void given_nonSuperAdminWithSedimentDraftRead_when_queue_then_200AndRowsMirrorProvider() throws Exception {
         String token = login(usernameWithReadPermission);
         ResponseEntity<String> response = getWithToken(
-                SEDIMENT_DRAFTS_ENDPOINT + "?projectId=" + PROJECT_ID + "&kind=CASE&status=1&page=1&size=20",
+                SEDIMENT_DRAFTS_ENDPOINT + "?projectId=" + PROJECT_ID + "&kind=CASE&status=1"
+                        + "&keyword=conflict&page=1&size=20",
                 token);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        // 三过滤维度 query→wire 逐字映射（projectId 宽松串/kind 串/status Integer）＋分页 1-based 直传
+        // 四过滤维度 query→wire 逐字映射（projectId 宽松串/kind 串/status Integer/keyword 标题包含匹配
+        // ——#755 平台最终契约加 keyword）＋分页 1-based 直传
         verify(aiplatformClient).listSedimentDrafts(
                 argThat(wire -> PROJECT_ID.equals(wire.projectId()) && "CASE".equals(wire.kind())
-                        && Integer.valueOf(1).equals(wire.status())),
+                        && Integer.valueOf(1).equals(wire.status()) && "conflict".equals(wire.keyword())),
                 eq(1), eq(20));
 
         JsonNode data = objectMapper.readTree(response.getBody()).path("data");
@@ -5747,6 +5788,8 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(pending.path("summary").asText()).isEqualTo("两名教师同时段占用同一教室的冲突调解流程");
         assertThat(pending.path("slot").asText()).isEqualTo("refinement");
         assertThat(pending.path("projectId").asText()).isEqualTo(PROJECT_ID);
+        // #755 平台最终契约：行补 projectName（按 projectId 回查项目档案现名；缺档为 null 不报错）
+        assertThat(pending.path("projectName").asText()).isEqualTo("校园排课系统");
         assertThat(pending.path("runId").asText()).isEqualTo("run-7c31ab");
         assertThat(pending.path("sourceProjectName").asText()).isEqualTo("校园排课系统");
         assertThat(pending.path("sourceVersionNo").isNumber()).isTrue();
@@ -5765,6 +5808,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         JsonNode activated = data.path("items").get(1);
         assertThat(activated.path("status").asInt()).isEqualTo(2);
         assertThat(activated.path("statusName").asText()).isEqualTo("已激活");
+        assertThat(activated.path("projectName").isNull()).isTrue();
         assertThat(activated.path("sourceProjectName").isNull()).isTrue();
         assertThat(activated.path("sourceVersionNo").isNull()).isTrue();
         assertThat(activated.path("sourceCommitHash").isNull()).isTrue();
@@ -5782,6 +5826,8 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode data = objectMapper.readTree(response.getBody()).path("data");
         assertThat(data.path("id").asText()).isEqualTo(SEDIMENT_DRAFT_ID);
+        // #755 平台最终契约：详情补 projectName
+        assertThat(data.path("projectName").asText()).isEqualTo("校园排课系统");
         assertThat(data.path("status").asInt()).isEqualTo(1);
         assertThat(data.path("statusName").asText()).isEqualTo("在途");
         // 详情与清单行同形：来源回溯四件随行带到
@@ -6368,12 +6414,19 @@ class AiplatformRbacEnforcementIntegrationTest {
     // ========== 合同域（contract:read/create 两码）· 权限三态 + 北向出口形状 + 操作者透传 ==========
 
     @Test
-    @DisplayName("非超管且拥有 contract:read → 清单 200，分页回显 provider 值、六态 code+中文名、金额 Long（分）")
+    @DisplayName("非超管且拥有 contract:read → 清单 200，分页回显 provider 值、六态 code+中文名、所属项目两件、金额 Long（分）")
     void given_nonSuperAdminWithContractRead_when_listContracts_then_200AndPageShapeMirrorsProvider() throws Exception {
         String token = login(usernameWithReadPermission);
-        // 四维过滤 + 分页 1-based 直传（page=3 无 ±1）
+        // 五维过滤（#755 平台最终契约加 keyword）+ 分页 1-based 直传（page=3 无 ±1）
         ResponseEntity<String> response = getWithToken(
-                CONTRACTS_ENDPOINT + "?status=3,6&contractNo=SG-l5d3vt0h4b&page=3&size=20", token);
+                CONTRACTS_ENDPOINT + "?status=3,6&contractNo=SG-l5d3vt0h4b&keyword=portal&page=3&size=20", token);
+        ArgumentCaptor<AiplatformContractListWireRequest> wireCaptor =
+                ArgumentCaptor.forClass(AiplatformContractListWireRequest.class);
+        verify(aiplatformClient).listContracts(wireCaptor.capture(), eq(3), eq(20));
+        AiplatformContractListWireRequest filter = wireCaptor.getValue();
+        assertThat(filter.orderId()).isNull();
+        assertThat(filter.contractNo()).isEqualTo("SG-l5d3vt0h4b");
+        assertThat(filter.keyword()).isEqualTo("portal");
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode data = objectMapper.readTree(response.getBody()).path("data");
@@ -6385,6 +6438,10 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(row.path("id").asText()).isEqualTo(CONTRACT_ID);
         assertThat(row.path("contractNo").asText()).isEqualTo("SG-l5d3vt0h4b");
         assertThat(row.path("orderId").asText()).isEqualTo(ORDER_ID);
+        // 所属项目两件（#755 平台最终契约，issue #165）；orderId 即订单号，不另设订单号字段
+        assertThat(row.path("projectId").asText()).isEqualTo(PROJECT_ID);
+        assertThat(row.path("projectName").asText()).isEqualTo("英语学习助手");
+        assertThat(row.path("orderNo").isMissingNode()).isTrue();
         // 六态 code Integer 直通出 JSON number（非 Long——不走 ToStringSerializer）+ 中文名随行
         assertThat(row.path("status").isNumber()).isTrue();
         assertThat(row.path("status").asInt()).isEqualTo(3);
@@ -6405,6 +6462,10 @@ class AiplatformRbacEnforcementIntegrationTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode data = objectMapper.readTree(response.getBody()).path("data");
+        // 顶层所属项目两件（#755 平台最终契约，issue #165）；orderId 即订单号，不另设订单号字段
+        assertThat(data.path("projectId").asText()).isEqualTo(PROJECT_ID);
+        assertThat(data.path("projectName").asText()).isEqualTo("英语学习助手");
+        assertThat(data.path("orderNo").isMissingNode()).isTrue();
         // 第一段 contract：六态/需更新派生标志（boolean）/范围快照冻结面/双方签署位
         JsonNode contract = data.path("contract");
         assertThat(contract.path("id").asText()).isEqualTo(CONTRACT_ID);
@@ -6932,6 +6993,8 @@ class AiplatformRbacEnforcementIntegrationTest {
         JsonNode data = objectMapper.readTree(response.getBody()).path("data");
         // 两态第一实值 1=待安排生产：Integer code 出 JSON number（非 Long）＋中文名随行；
         // 承接可空段如实透传（预计开始时间 ISO）
+        // 项目名（#755 平台最终契约补 projectName，issue #165）
+        assertThat(data.path("projectName").asText()).isEqualTo("英语学习助手");
         assertThat(data.path("status").isNumber()).isTrue();
         assertThat(data.path("status").asInt()).isEqualTo(1);
         assertThat(data.path("statusName").asText()).isEqualTo("待安排生产");
@@ -8760,9 +8823,12 @@ class AiplatformRbacEnforcementIntegrationTest {
     void given_nonSuperAdminWithFlywheelRead_when_getStats_then_200AndShapeMirrorsProvider() throws Exception {
         String token = login(usernameWithReadPermission);
 
-        ResponseEntity<String> response = getWithToken(FLYWHEEL_STATS_ENDPOINT + "?page=1&size=20", token);
+        ResponseEntity<String> response = getWithToken(
+                FLYWHEEL_STATS_ENDPOINT + "?keyword=park&page=1&size=20", token);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        // #755 keyword（项目名包含匹配）逐字出站
+        verify(aiplatformClient).getFlywheelStats(eq("park"), eq(1), eq(20));
         JsonNode data = objectMapper.readTree(response.getBody()).path("data");
         // 自定义分页对象（非 PageResponse——多 summary 段）：total JSON string（cartisan-web
         // Long/long 均注册 ToStringSerializer——provider primitive long 同出 JSON string）
@@ -8814,6 +8880,8 @@ class AiplatformRbacEnforcementIntegrationTest {
         JsonNode hitRow = page.path("items").get(0);
         assertThat(hitRow.path("id").asText()).isEqualTo("3830001111222233");
         assertThat(hitRow.path("projectId").asText()).isEqualTo(PROJECT_ID);
+        // #755 平台最终契约：行补 projectName（项目缺档为 null 不报错）
+        assertThat(hitRow.path("projectName").asText()).isEqualTo("智慧园区一期");
         assertThat(hitRow.path("recordedAt").asText()).isEqualTo("2026-11-20T08:30:00Z");
         assertThat(hitRow.path("degraded").asBoolean()).isFalse();
         JsonNode hit = hitRow.path("hits").get(0);
@@ -8823,6 +8891,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(hit.path("chunk").asText()).isEqualTo("海康门禁 SDK 回调线程不能直写库……");
         // 次行：降级行——degraded=true 与「真没有」可区分；hits 空
         JsonNode degradedRow = page.path("items").get(1);
+        assertThat(degradedRow.path("projectName").isNull()).isTrue();
         assertThat(degradedRow.path("degraded").asBoolean()).isTrue();
         assertThat(degradedRow.path("hits")).isEmpty();
 
@@ -8974,6 +9043,9 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(timeoutRow.path("wastedMsApprox").asText()).isEqualTo("4600000");
         assertThat(timeoutRow.path("byProject").get(0).path("projectId").asLong())
                 .isEqualTo(3829492007654321L);
+        // #755 平台最终契约：byProject[] 补 projectName（按项目 id 回查档案；缺档为 null 不报错）
+        assertThat(timeoutRow.path("byProject").get(0).path("projectName").asText())
+                .isEqualTo("英语学习助手");
         JsonNode topReason = errorData.path("unclassifiedTopReasons").get(0);
         assertThat(topReason.path("tool").asText()).isEqualTo("bash");
         assertThat(topReason.path("reason").asText()).isEqualTo("command not found");

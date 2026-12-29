@@ -29,10 +29,19 @@ public record AiplatformOrderDetailResponse(
         /** 项目名（软引用缺档为 null） */
         String projectName,
 
-        /** 下单账号对外正身（OIDC sub——账号档案读口的寻址键；下单账号可空/缺档为 null） */
-        String ownerExternalId,
+        /** 归属账号 id（稳定账号标识；访客单为 null） */
+        @Schema(description = "归属账号 id（稳定账号标识；访客单为 null）", example = "1001")
+        String ownerAccountId,
 
-        /** 下单用户昵称（下单账号可空/缺档为 null） */
+        /** 归属类型码（1=账号 2=访客） */
+        @Schema(description = "归属类型码（1=账号 2=访客——访客单无账号 id、显示名为 null）", example = "1")
+        Integer ownerKind,
+
+        /** 归属类型名（账号／访客） */
+        String ownerKindName,
+
+        /** 下单用户显示名（访客单或账号缺档为 null） */
+        @Schema(description = "下单用户显示名（访客单或账号缺档为 null）", example = "文野")
         String ownerDisplayName,
 
         /** 订单状态（1=待报价 2=已报价 3=已支付 4=已归档 5=已取消） */

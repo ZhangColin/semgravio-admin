@@ -154,7 +154,7 @@ public class AiplatformRunRecordAppService {
 
     private static AiplatformErrorSummaryResponse.ProjectCount toProjectCount(
             AiplatformErrorSummaryWireResponse.ProjectCount wire) {
-        return new AiplatformErrorSummaryResponse.ProjectCount(wire.projectId(), wire.count());
+        return new AiplatformErrorSummaryResponse.ProjectCount(wire.projectId(), wire.projectName(), wire.count());
     }
 
     private static AiplatformErrorSummaryResponse.TopReason toTopReason(

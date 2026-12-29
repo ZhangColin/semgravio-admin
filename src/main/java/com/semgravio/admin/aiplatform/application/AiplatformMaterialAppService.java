@@ -50,7 +50,7 @@ public class AiplatformMaterialAppService {
                                                                  int page, int size) {
         PageResponse<AiplatformMaterialSummaryWireResponse> wirePage = aiplatformClient.listMaterials(
                 new AiplatformMaterialListWireRequest(
-                        query.status(), query.sunkFrom(), query.sunkTo(), query.projectId()),
+                        query.status(), query.sunkFrom(), query.sunkTo(), query.projectId(), query.keyword()),
                 page, size);
         List<AiplatformMaterialSummaryResponse> items = wirePage.items().stream()
                 .map(AiplatformMaterialAppService::toSummary)

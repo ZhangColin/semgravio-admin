@@ -1149,9 +1149,11 @@ class AiplatformSpringDocContractIntegrationTest {
         JsonNode queue = paths.path("/api/admin/aiplatform/sediment-drafts").path("get");
         assertThat(queue.isMissingNode()).as("api-docs 应含标注队列端点").isFalse();
         assertThat(queue.path("summary").asText(""))
-                .contains("标注队列").contains("按项目/类别/状态过滤").contains("分页");
+                .contains("标注队列").contains("按项目/类别/状态/标题关键字过滤").contains("分页");
         assertThat(queue.path("description").asText(""))
                 .contains("含终态行")
+                .contains("keyword").contains("标题包含匹配")
+                .contains("projectName")
                 .contains("待办视角须显式 status=1")
                 .contains("宽松口径")
                 .contains("与 kind 非法即 400 有意不同")
@@ -1241,7 +1243,7 @@ class AiplatformSpringDocContractIntegrationTest {
         // 不在场；id TSID 十进制串（勿做数值假设）＋kind 三类中文对照＋status 三态自描述
         assertThat(schemas().path("AiplatformSedimentDraftSummaryResponse").path("properties").fieldNames())
                 .toIterable()
-                .containsExactly("id", "kind", "title", "summary", "slot", "projectId", "runId",
+                .containsExactly("id", "kind", "title", "summary", "slot", "projectId", "projectName", "runId",
                         "sourceProjectName", "sourceVersionNo", "sourceCommitHash", "sourceSentence",
                         "scanVerdict", "status", "statusName", "createdAt");
         assertThat(schemas().path("AiplatformSedimentDraftSummaryResponse").path("properties")
@@ -1294,7 +1296,7 @@ class AiplatformSpringDocContractIntegrationTest {
         // 22 件精确相等（队列行同形 15 件＋正文/载荷/findings/终态留痕四件）
         assertThat(schemas().path("AiplatformSedimentDraftDetailResponse").path("properties").fieldNames())
                 .toIterable()
-                .containsExactly("id", "kind", "title", "summary", "slot", "projectId", "runId",
+                .containsExactly("id", "kind", "title", "summary", "slot", "projectId", "projectName", "runId",
                         "sourceProjectName", "sourceVersionNo", "sourceCommitHash", "sourceSentence",
                         "scanVerdict", "status", "statusName", "createdAt",
                         "content", "payload", "scanFindings",
@@ -1524,7 +1526,8 @@ class AiplatformSpringDocContractIntegrationTest {
         // 读面 schema 字段名与声明序＝provider swagger（多一件少一件换序都红）：
         // BackofficeOrderDetailResponse 30 件（confirmedVersionNo 紧随 demoVersionNo）
         assertThat(schemas.path("AiplatformOrderDetailResponse").path("properties").fieldNames()).toIterable()
-                .containsExactly("id", "projectId", "projectName", "ownerExternalId", "ownerDisplayName",
+                .containsExactly("id", "projectId", "projectName",
+                        "ownerAccountId", "ownerKind", "ownerKindName", "ownerDisplayName",
                         "status", "statusName", "deliverableType", "deliverableTypeName",
                         "prdVersionNo", "demoVersionNo", "confirmedVersionNo",
                         "amount", "currency", "note",
@@ -1544,7 +1547,8 @@ class AiplatformSpringDocContractIntegrationTest {
                         "createdAt", "cancelledAt", "paidAt", "archivedAt");
         // BackofficeOrderSummaryResponse 13 件——清单行不带版本引用三肢
         assertThat(schemas.path("AiplatformOrderSummaryResponse").path("properties").fieldNames()).toIterable()
-                .containsExactly("id", "projectId", "projectName", "ownerExternalId", "ownerDisplayName",
+                .containsExactly("id", "projectId", "projectName",
+                        "ownerAccountId", "ownerKind", "ownerKindName", "ownerDisplayName",
                         "status", "statusName", "deliverableType", "deliverableTypeName",
                         "amount", "currency", "createdAt", "quotedAt");
         // ContractResponse 24 件（详情 contract 段与七写回执共用；confirmedVersionNo 紧随 demoVersionNo）
@@ -1665,7 +1669,7 @@ class AiplatformSpringDocContractIntegrationTest {
                 "from", "to", "total", "cost", "byModel", "byAgentKind",
                 "byBillingItem", "byModelCost", "byBucket");
         assertPropertyOrder("AiplatformProjectCostResponse",
-                "projectId", "total", "cost", "allUnpriced", "byBucket");
+                "projectId", "projectName", "total", "cost", "allUnpriced", "byBucket");
 
         // 桶项 schema：与 provider 的 BucketCost 同名同形 4 件（bucket/bucketName/tokens/cost）；
         // 桶码自描述、五档用量引用总览同款 TokenUsage、桶成本币种分桶且无价分量为空对象
@@ -3757,7 +3761,7 @@ class AiplatformSpringDocContractIntegrationTest {
                 "withHitAverageModificationRounds", "withHitAverageMissedRounds",
                 "withoutHitAverageModificationRounds", "withoutHitAverageMissedRounds");
         assertPropertyOrder("AiplatformKnowledgeRetrievalResponse",
-                "id", "projectId", "recordedAt", "degraded", "hits");
+                "id", "projectId", "projectName", "recordedAt", "degraded", "hits");
         assertPropertyOrder("HitItem", "kind", "sourceProjectName", "title", "chunk");
         assertPropertyOrder("AiplatformVectorHealthResponse", "available", "checkedAt", "elapsedMs");
 
@@ -3769,6 +3773,7 @@ class AiplatformSpringDocContractIntegrationTest {
         assertPropertyType("ProjectRow", "latestHitAt", "string", "date-time");
         assertPropertyType("ProjectRow", "hasHit", "boolean", "");
         assertPropertyType("GroupSummary", "withHitAverageModificationRounds", "number", "double");
+        assertPropertyType("AiplatformKnowledgeRetrievalResponse", "projectName", "string", "");
         assertPropertyType("AiplatformKnowledgeRetrievalResponse", "recordedAt", "string", "date-time");
         assertPropertyType("AiplatformKnowledgeRetrievalResponse", "degraded", "boolean", "");
         assertPropertyType("AiplatformVectorHealthResponse", "available", "boolean", "");
@@ -3886,7 +3891,7 @@ class AiplatformSpringDocContractIntegrationTest {
         assertPropertyOrder("AiplatformErrorSummaryResponse", "from", "to", "rows", "unclassifiedTopReasons");
         assertPropertyOrder("CategoryRow", "category", "count", "projects", "recovered",
                 "wastedMsApprox", "byProject");
-        assertPropertyOrder("ProjectCount", "projectId", "count");
+        assertPropertyOrder("ProjectCount", "projectId", "projectName", "count");
         assertPropertyOrder("TopReason", "tool", "reason", "count");
         assertPropertyOrder("AiplatformTimeBreakdownResponse",
                 "from", "to", "runs", "modelMs", "commandMs", "toolMs", "platformMs", "totalMs",
@@ -3908,6 +3913,7 @@ class AiplatformSpringDocContractIntegrationTest {
         assertPropertyType("DaySummary", "cost", "object", "");
         assertPropertyType("CategoryRow", "projects", "integer", "int32");
         assertPropertyType("CategoryRow", "count", "integer", "int64");
+        assertPropertyType("ProjectCount", "projectName", "string", "");
         assertPropertyType("AiplatformTimeBreakdownResponse", "modelMs", "integer", "int64");
         assertPropertyType("AiplatformTimeBreakdownResponse", "proportions", "object", "");
         assertPropertyType("Quantile", "medianMs", "integer", "int64");
@@ -4180,6 +4186,179 @@ class AiplatformSpringDocContractIntegrationTest {
         assertThat(workspaceParams.get("projectId").path("required").asBoolean(false)).isFalse();
         assertThat(workspaceParams.get("projectId").path("schema").path("type").asText()).isEqualTo("string");
         assertThat(workspaceList.path("description").asText("")).contains("projectId").contains("空清单 200");
+    }
+
+    @Test
+    @DisplayName("swagger 契约：#165 订单/合同/生产/成本/统计/知识/标注/素材/飞轮——归属人四字段、projectName 补全与 keyword 筛选（描述、查询参数、schema 声明序类型逐字对齐 provider）")
+    void given_ticket165ReadSurfaces_when_readOperationsAndSchemas_then_newContractMirrored() throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+
+        // 1) 订单清单/详情：五维检索（删 externalId、增 ownerAccountId/keyword）；归属人四字段（去 ownerExternalId）
+        JsonNode orders = paths.path("/api/admin/aiplatform/orders").path("get");
+        assertThat(orders.path("summary").asText("")).contains("五维检索");
+        assertThat(orders.path("description").asText(""))
+                .contains("ownerAccountId").contains("keyword")
+                .contains("不匹配登录标识")
+                .contains("externalId 参数已随平台最终契约删除")
+                .contains("ownerKind").contains("ownerKindName");
+        Map<String, JsonNode> orderParams = MapUtil.newHashMap();
+        orders.path("parameters").forEach(p -> orderParams.put(p.path("name").asText(), p));
+        assertThat(orderParams).containsKeys(
+                "status", "createdFrom", "createdTo", "ownerAccountId", "orderId", "keyword", "page", "size");
+        assertThat(orderParams).doesNotContainKey("externalId");
+        assertThat(orderParams.get("ownerAccountId").path("schema").path("type").asText()).isEqualTo("string");
+        assertThat(orderParams.get("keyword").path("schema").path("type").asText()).isEqualTo("string");
+        assertThat(orderParams.get("keyword").path("in").asText()).isEqualTo("query");
+        assertThat(orderParams.get("keyword").path("required").asBoolean(false)).isFalse();
+        assertThat(paths.path("/api/admin/aiplatform/orders/{id}").path("get").path("description").asText(""))
+                .contains("归属人四字段").contains("ownerKindName");
+
+        assertPropertyOrder("AiplatformOrderSummaryResponse",
+                "id", "projectId", "projectName",
+                "ownerAccountId", "ownerKind", "ownerKindName", "ownerDisplayName",
+                "status", "statusName", "deliverableType", "deliverableTypeName",
+                "amount", "currency", "createdAt", "quotedAt");
+        assertPropertyOrder("AiplatformOrderDetailResponse",
+                "id", "projectId", "projectName",
+                "ownerAccountId", "ownerKind", "ownerKindName", "ownerDisplayName",
+                "status", "statusName", "deliverableType", "deliverableTypeName",
+                "prdVersionNo", "demoVersionNo", "confirmedVersionNo",
+                "amount", "currency", "note",
+                "scopeDeliverables", "scopeAcceptance", "scopeTimeline",
+                "priceEntries", "prdSnapshot",
+                "createdAt", "quotedAt", "paidAt", "archivedAt",
+                "archiveOperatorId", "archiveOperatorName",
+                "cancelledAt", "cancelReason", "cancelOperatorId", "cancelOperatorName");
+        for (String schema : List.of("AiplatformOrderSummaryResponse", "AiplatformOrderDetailResponse")) {
+            assertThat(schemas().path(schema).path("properties").has("ownerExternalId"))
+                    .as("%s.ownerExternalId 已随平台最终契约删除", schema).isFalse();
+            assertPropertyType(schema, "ownerAccountId", "string", "");
+            assertPropertyType(schema, "ownerKind", "integer", "int32");
+            assertPropertyType(schema, "ownerKindName", "string", "");
+            assertPropertyType(schema, "ownerDisplayName", "string", "");
+            assertThat(property(schema, "ownerKind").path("description").asText(""))
+                    .contains("1=账号").contains("2=访客");
+            assertThat(property(schema, "ownerDisplayName").path("description").asText(""))
+                    .contains("访客");
+        }
+
+        // 2) 合同清单/详情：keyword 检索；清单行与详情顶层 projectId/projectName；不新增订单号字段
+        JsonNode contracts = paths.path("/api/admin/aiplatform/contracts").path("get");
+        assertThat(contracts.path("summary").asText("")).contains("五维检索");
+        assertThat(contracts.path("description").asText(""))
+                .contains("keyword").contains("合同号、项目名或所属用户显示名包含匹配")
+                .contains("不匹配登录标识")
+                .contains("orderId 即订单号").contains("不另设订单号字段");
+        Map<String, JsonNode> contractParams = MapUtil.newHashMap();
+        contracts.path("parameters").forEach(p -> contractParams.put(p.path("name").asText(), p));
+        assertThat(contractParams).containsKeys(
+                "status", "createdFrom", "createdTo", "orderId", "contractNo", "keyword", "page", "size");
+        assertThat(contractParams).doesNotContainKey("orderNo");
+        assertThat(contractParams.get("keyword").path("schema").path("type").asText()).isEqualTo("string");
+        assertThat(paths.path("/api/admin/aiplatform/contracts/{id}").path("get").path("description").asText(""))
+                .contains("顶层所属项目两件").contains("orderId 即订单号");
+        assertPropertyOrder("AiplatformContractSummaryResponse",
+                "id", "contractNo", "orderId", "projectId", "projectName",
+                "status", "statusName", "version", "amount", "currency", "createdAt");
+        assertPropertyOrder("AiplatformContractDetailResponse",
+                "projectId", "projectName", "contract", "prdSnapshot", "transitions");
+        for (String schema : List.of("AiplatformContractSummaryResponse", "AiplatformContractDetailResponse")) {
+            assertPropertyType(schema, "projectId", "string", "");
+            assertPropertyType(schema, "projectName", "string", "");
+        }
+        assertThat(schemas().path("AiplatformContractSummaryResponse").path("properties").has("orderNo")).isFalse();
+        assertThat(schemas().path("AiplatformContractResponse").path("properties").has("orderNo")).isFalse();
+
+        // 3) 生产承接：补 projectName（缺档 null）
+        assertThat(paths.path("/api/admin/aiplatform/projects/{projectId}/production-handoff").path("get")
+                .path("description").asText("")).contains("projectName").contains("缺档为 null");
+        assertPropertyOrder("AiplatformProductionHandoffResponse",
+                "id", "projectId", "orderId", "projectName", "status", "statusName",
+                "contact", "nextStep", "progressNote", "estimatedStartAt", "createdAt", "transitions");
+        assertPropertyType("AiplatformProductionHandoffResponse", "projectName", "string", "");
+
+        // 4) 成本项目清单：projectName 行字段＋keyword 项目名包含匹配
+        JsonNode costProjects = paths.path("/api/admin/aiplatform/costs/projects").path("get");
+        assertThat(costProjects.path("description").asText(""))
+                .contains("projectName").contains("keyword 项目名包含匹配");
+        Map<String, JsonNode> costParams = MapUtil.newHashMap();
+        costProjects.path("parameters").forEach(p -> costParams.put(p.path("name").asText(), p));
+        assertThat(costParams).containsKeys("from", "to", "keyword", "page", "size");
+        assertThat(costParams.get("keyword").path("schema").path("type").asText()).isEqualTo("string");
+        assertThat(costParams.get("keyword").path("in").asText()).isEqualTo("query");
+        assertPropertyOrder("AiplatformProjectCostResponse",
+                "projectId", "projectName", "total", "cost", "allUnpriced", "byBucket");
+        assertPropertyType("AiplatformProjectCostResponse", "projectName", "string", "");
+        assertThat(property("AiplatformProjectCostResponse", "projectName").path("description").asText(""))
+                .contains("项目缺档").contains("null").contains("不报错");
+
+        // 5) 生成过程统计：run-records/errors rows[].byProject[] 补 projectName
+        JsonNode errors = paths.path("/api/admin/aiplatform/run-records/errors").path("get");
+        assertThat(errors.path("description").asText("")).contains("projectName").contains("缺档为");
+        assertPropertyOrder("ProjectCount", "projectId", "projectName", "count");
+        assertPropertyType("ProjectCount", "projectId", "integer", "int64");
+        assertPropertyType("ProjectCount", "projectName", "string", "");
+        assertPropertyType("ProjectCount", "count", "integer", "int64");
+
+        // 6) 知识命中：knowledge-retrievals 行补 projectName
+        JsonNode retrievals = paths.path("/api/admin/aiplatform/knowledge-retrievals").path("get");
+        assertThat(retrievals.path("description").asText("")).contains("projectName");
+        assertPropertyOrder("AiplatformKnowledgeRetrievalResponse",
+                "id", "projectId", "projectName", "recordedAt", "degraded", "hits");
+        assertPropertyType("AiplatformKnowledgeRetrievalResponse", "projectName", "string", "");
+        assertThat(property("AiplatformKnowledgeRetrievalResponse", "projectName").path("description").asText(""))
+                .contains("项目缺档").contains("null");
+
+        // 7) 数据标注：队列 keyword（标题包含匹配）＋行/详情 projectName（保留 sourceProjectName）
+        JsonNode drafts = paths.path("/api/admin/aiplatform/sediment-drafts").path("get");
+        assertThat(drafts.path("description").asText(""))
+                .contains("keyword").contains("标题包含匹配").contains("projectName");
+        Map<String, JsonNode> draftParams = MapUtil.newHashMap();
+        drafts.path("parameters").forEach(p -> draftParams.put(p.path("name").asText(), p));
+        assertThat(draftParams).containsKeys("projectId", "kind", "status", "keyword", "page", "size");
+        assertThat(draftParams.get("keyword").path("schema").path("type").asText()).isEqualTo("string");
+        assertThat(draftParams.get("keyword").path("in").asText()).isEqualTo("query");
+        assertPropertyOrder("AiplatformSedimentDraftSummaryResponse",
+                "id", "kind", "title", "summary", "slot", "projectId", "projectName", "runId",
+                "sourceProjectName", "sourceVersionNo", "sourceCommitHash", "sourceSentence",
+                "scanVerdict", "status", "statusName", "createdAt");
+        assertPropertyOrder("AiplatformSedimentDraftDetailResponse",
+                "id", "kind", "title", "summary", "slot", "projectId", "projectName", "runId",
+                "sourceProjectName", "sourceVersionNo", "sourceCommitHash", "sourceSentence",
+                "scanVerdict", "status", "statusName", "createdAt",
+                "content", "payload", "scanFindings",
+                "operatorId", "operatorName", "reviewedAt", "rejectReason");
+        for (String schema : List.of("AiplatformSedimentDraftSummaryResponse",
+                "AiplatformSedimentDraftDetailResponse")) {
+            assertPropertyType(schema, "projectName", "string", "");
+            assertThat(schemas().path(schema).path("properties").has("sourceProjectName"))
+                    .as("%s 保留 sourceProjectName 与 projectName 并存", schema).isTrue();
+            assertThat(property(schema, "projectName").path("description").asText(""))
+                    .contains("sourceProjectName");
+        }
+
+        // 8) 知识素材：materials 新增 keyword（标题包含匹配）
+        JsonNode materials = paths.path("/api/admin/aiplatform/materials").path("get");
+        assertThat(materials.path("summary").asText("")).contains("四维过滤");
+        assertThat(materials.path("description").asText("")).contains("keyword").contains("标题包含匹配");
+        Map<String, JsonNode> materialParams = MapUtil.newHashMap();
+        materials.path("parameters").forEach(p -> materialParams.put(p.path("name").asText(), p));
+        assertThat(materialParams).containsKeys("status", "sunkFrom", "sunkTo", "projectId", "keyword", "page", "size");
+        assertThat(materialParams.get("keyword").path("schema").path("type").asText()).isEqualTo("string");
+        assertThat(materialParams.get("keyword").path("in").asText()).isEqualTo("query");
+
+        // 9) 飞轮三个数：flywheel-stats 新增 keyword（项目名包含匹配；total/summary 按筛选后项目口径）
+        JsonNode flywheel = paths.path("/api/admin/aiplatform/flywheel-stats").path("get");
+        assertThat(flywheel.path("description").asText(""))
+                .contains("keyword 项目名包含匹配").contains("按筛选后项目口径");
+        Map<String, JsonNode> flywheelParams = MapUtil.newHashMap();
+        flywheel.path("parameters").forEach(p -> flywheelParams.put(p.path("name").asText(), p));
+        assertThat(flywheelParams).containsKeys("keyword", "page", "size");
+        assertThat(flywheelParams.get("keyword").path("schema").path("type").asText()).isEqualTo("string");
+        assertThat(flywheelParams.get("keyword").path("in").asText()).isEqualTo("query");
+        assertThat(flywheelParams.get("keyword").path("required").asBoolean(false)).isFalse();
+        assertPropertyOrder("ProjectRow", "projectId", "projectName", "modificationRounds",
+                "missedRounds", "hitCount", "latestHitAt", "hasHit");
     }
 
     /** components.schemas.{schema}.properties.{field}（缺失即契约漂移，直接失败）。 */

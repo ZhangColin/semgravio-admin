@@ -59,7 +59,8 @@ public class AiplatformFlywheelController {
                     + "都算无命中）。summary 给有命中／无命中两组项目数与两组的平均修改"
                     + "轮数、平均没做对轮数（<strong>全量项目口径，不随分页变化</strong>；"
                     + "组内零项目平均值为 0）。没有版本或没有提炼记录的项目返回 0，不报错；"
-                    + "空数据返回零值。行序服务端定死＝项目 id 倒序（sort 参数不镜像——排序"
+                    + "空数据返回零值。keyword 项目名包含匹配筛选（可缺省，缺省＝不限；total/summary"
+                    + " 按筛选后项目口径——#755 平台最终契约）。行序服务端定死＝项目 id 倒序（sort 参数不镜像——排序"
                     + "不开放）；page 1 基（缺省 1）、size 缺省 20（provider 上界 100），"
                     + "clamp 由 provider 执行、回显 provider 回报值；total 为 JSON string"
                     + "（cartisan-web 对 Long/long 均注册 ToStringSerializer——provider "
@@ -67,8 +68,9 @@ public class AiplatformFlywheelController {
                     + "本服务绑定层 404（框架类型不匹配口径，不到 provider）；provider 侧"
                     + "绑定失败 400 框架信封透传。")
     public ApiResponse<AiplatformFlywheelStatsResponse> stats(
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.ok(flywheelAppService.getStats(page, size));
+        return ApiResponse.ok(flywheelAppService.getStats(keyword, page, size));
     }
 }

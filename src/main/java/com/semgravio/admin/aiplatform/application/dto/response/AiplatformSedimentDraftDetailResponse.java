@@ -52,6 +52,11 @@ public record AiplatformSedimentDraftDetailResponse(
         @Schema(description = "来源项目 id（血统——审核溯源与项目删除清理入口）")
         String projectId,
 
+        /** 项目名（按 projectId 回查项目档案现名；项目缺档为 null 不报错；与来源快照 sourceProjectName 并存） */
+        @Schema(description = "项目名（按 projectId 回查项目档案现名；项目缺档为 null，不报错；"
+                + "与来源快照 sourceProjectName 并存）", example = "校园排课系统")
+        String projectName,
+
         /** 来源 run/批次标识（血统——批次级溯源锚） */
         @Schema(description = "来源 run/批次标识（血统——批次级溯源锚）")
         String runId,

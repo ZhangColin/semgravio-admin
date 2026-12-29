@@ -73,6 +73,7 @@ class AiplatformProductionClientContractTest {
                 "id": "3829410000000001",
                 "projectId": "3829409001234567",
                 "orderId": "3829492001234567",
+                "projectName": "英语学习助手",
                 "status": 1,
                 "statusName": "待安排生产",
                 "contact": "李经理（微信 ligoods）",
@@ -122,6 +123,7 @@ class AiplatformProductionClientContractTest {
                 "id": "3829410000000001",
                 "projectId": "3829409001234567",
                 "orderId": "3829492001234567",
+                "projectName": null,
                 "status": 2,
                 "statusName": "生产中",
                 "contact": null,
@@ -155,7 +157,8 @@ class AiplatformProductionClientContractTest {
         assertThat(wireUrl[0]).isEqualTo(
                 "http://stub-aiplatform/api/backoffice/projects/" + PROJECT_ID + "/production-handoff");
 
-        // 承接字段逐位映射：两态第一实值 1=待安排生产＋可空段如实非 null 值
+        // 承接字段逐位映射：项目名（#755 平台最终契约补 projectName）、两态第一实值 1=待安排生产＋可空段如实非 null 值
+        assertThat(handoff.projectName()).isEqualTo("英语学习助手");
         assertThat(handoff.status()).isEqualTo(1);
         assertThat(handoff.statusName()).isEqualTo("待安排生产");
         assertThat(handoff.contact()).isEqualTo("李经理（微信 ligoods）");
@@ -200,7 +203,8 @@ class AiplatformProductionClientContractTest {
                 {"contact":"李经理（微信 ligoods）","nextStep":"准备服务器环境与域名备案",\
                 "progressNote":"已完成技术方案拆解","estimatedStartAt":"2026-10-20T09:00:00","basis":"首次排期录入"}""");
 
-        // 更新回执＝承接现值（整组替换后）
+        // 更新回执＝承接现值（整组替换后；projectName 照携）
+        assertThat(receipt.projectName()).isEqualTo("英语学习助手");
         assertThat(receipt.status()).isEqualTo(1);
         assertThat(receipt.contact()).isEqualTo("李经理（微信 ligoods）");
     }
@@ -219,7 +223,8 @@ class AiplatformProductionClientContractTest {
                 "http://stub-aiplatform/api/backoffice/projects/" + PROJECT_ID + "/production-handoff/advance");
         assertThat(wireBody[0]).isEqualTo("{\"basis\":\"排期落定，今日开工\"}");
 
-        // 两态第二实值：2=生产中（唯一边走完；可空段 null 如实透传）
+        // 两态第二实值：2=生产中（唯一边走完；可空段与缺档 projectName=null 如实透传）
+        assertThat(receipt.projectName()).isNull();
         assertThat(receipt.status()).isEqualTo(2);
         assertThat(receipt.statusName()).isEqualTo("生产中");
         assertThat(receipt.contact()).isNull();

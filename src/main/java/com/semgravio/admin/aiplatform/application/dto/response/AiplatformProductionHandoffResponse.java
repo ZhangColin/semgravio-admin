@@ -7,7 +7,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * AI 平台生产承接——北向出口，逐字镜像 aiplatform
- * {@code BackofficeProductionHandoffResponse}（#338 承接全量面），无增删字段、无换型：
+ * {@code BackofficeProductionHandoffResponse}（#338 承接全量面；#755 平台最终契约补 projectName，
+ * issue #165），无增删字段、无换型：
  * 承接字段（交付联系人/下一步说明/进展更新/预计开始时间——可空段如实 null，呈现层
  * 「仅真实值显示」）＋两态＋动作留痕时间线（新 → 旧，append-only 全量——动作/两侧
  * 状态/依据/操作者/时间；创建行＝开工判定系统操作者）。
@@ -27,6 +28,10 @@ public record AiplatformProductionHandoffResponse(
 
         /** 来源订单（TSID 十进制字符串） */
         String orderId,
+
+        /** 项目名（关联项目缺档为 null 不报错） */
+        @Schema(description = "项目名（关联项目缺档为 null 不报错）", example = "英语学习助手")
+        String projectName,
 
         /** 承接状态（code）：1=待安排生产 2=生产中 */
         @Schema(description = "承接状态（code）：1=待安排生产 2=生产中（两态单向推进，"
