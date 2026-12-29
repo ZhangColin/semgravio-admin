@@ -99,3 +99,6 @@ logs/
 
 # 发布连接参数本机正本（现网值不进仓库）
 deploy/release.env
+
+# 发布备份下载回开发机（release.sh；现网正本在服务器 ~/semgravio-admin-backups/）
+/backups/
