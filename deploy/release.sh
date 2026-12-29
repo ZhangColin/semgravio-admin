@@ -16,7 +16,7 @@
 # 发布批次：与 wishift / aiplatform 同款流程——发布前 checkout main、merge --no-ff develop
 # （批次提交「Merge branch 'develop'：YYYY-MM-DD 发布批次——…」）、打 vYYYY.M.D.N 标签；
 # 失败删标签并切回 develop（main 停在批次提交上，修好 develop 后重跑）；结束切回 develop。
-# 分支与标签推送由人工决定（脚本不 push）——**推送留待本流程成功后另行执行**。
+# 上线成功后自动推送 main、标签与 develop 到 origin（推送是发布流程的一部分）。
 # 服务器侧动作内联在本脚本的远程段（经 SSH 灌入执行；deploy/rehearsal.sh 从本脚本
 # 抽取同一远程段在隔离环境做黑盒排练，两处行为不劈叉）。
 # 服务器侧日常运维（status/logs/restart/rollback/dump/smoke/sh）用 deploy/server.sh。
@@ -32,7 +32,7 @@ INFRA_DIR="${INFRA_DIR:-semgravio-infra}"
 REMOTE="${SERVER_USER}@${SERVER_HOST}"
 SSH_OPTS=(-i "$SSH_KEY" -o BatchMode=yes -o ConnectTimeout=15)
 
-echo "== 0/7 本机全量检查（不过就停，什么都不动；应急须显式 SKIP_VERIFY=1） =="
+echo "== 0/8 本机全量检查（不过就停，什么都不动；应急须显式 SKIP_VERIFY=1） =="
 if [ "${SKIP_VERIFY:-0}" = "1" ]; then
   echo "   ⚠ SKIP_VERIFY=1：跳过本机检查（应急开关，只在显式设置时生效）"
 else
@@ -40,11 +40,11 @@ else
   mvn verify
 fi
 
-echo "== 1/7 前置检查（SSH 连通性与密钥） =="
+echo "== 1/8 前置检查（SSH 连通性与密钥） =="
 [ -f "$SSH_KEY" ] || { echo "错误：找不到私钥 $SSH_KEY（可用 SSH_KEY=... 覆盖）"; exit 1; }
 ssh "${SSH_OPTS[@]}" "$REMOTE" true || { echo "错误：SSH 连不上 $REMOTE（BatchMode 免密应为已配置）"; exit 1; }
 
-echo "== 2/7 发布批次：合 develop 到 main 并打标签（-no-ff 批次提交；标签只留本机，需要时手动推） =="
+echo "== 2/8 发布批次：合 develop 到 main 并打标签（-no-ff 批次提交；上线成功后 7/8 推送） =="
 git checkout main
 if ! git merge --no-ff develop -m "Merge branch 'develop'：$(date +%F) 发布批次${RELEASE_NOTE:+——$RELEASE_NOTE}"; then
   echo "错误：合并 develop 到 main 失败（冲突？）——已切回 develop，未做任何其他改动" >&2
@@ -68,7 +68,7 @@ cleanup_on_fail() {
 }
 trap cleanup_on_fail EXIT
 
-echo "== 3/7 打包（main HEAD） =="
+echo "== 3/8 打包（main HEAD） =="
 if [ "${SKIP_BUILD:-0}" = "1" ]; then
   BUNDLE=$(ls -t dist/semgravio-admin-deploy-*.tar.gz 2>/dev/null | head -1 || true)
   [ -n "$BUNDLE" ] || { echo "错误：dist/ 没有现成发布包；去掉 SKIP_BUILD 全新打包，或先跑 deploy/build-bundle.sh"; exit 1; }
@@ -80,10 +80,10 @@ else
 fi
 BASENAME=$(basename "$BUNDLE")
 
-echo "== 4/7 上传（$(du -h "$BUNDLE" | cut -f1) → $REMOTE） =="
+echo "== 4/8 上传（$(du -h "$BUNDLE" | cut -f1) → $REMOTE） =="
 scp -i "$SSH_KEY" "$BUNDLE" "$REMOTE:"
 
-echo "== 5/7 服务器：infra 前置检查 → 清场解包 → 上一版标签 → 构建 → 备份 → 迁移 → 启动 → 健康等待 → 验收 =="
+echo "== 5/8 服务器：infra 前置检查 → 清场解包 → 上一版标签 → 构建 → 备份 → 迁移 → 启动 → 健康等待 → 验收 =="
 # 服务器段内联在下方 heredoc（与 aiplatform / wishift 单文件发布脚本同形）；灌入前剥 \r：
 # Windows checkout 是 CRLF，原始字节流过去远端 bash 把 pipefail\r 当非法选项。用进程替换
 # 而非管道——管道 + pipefail 下 ssh 提前退出会让 tr 死于 SIGPIPE 连带误判发布失败。
@@ -229,7 +229,7 @@ docker ps --filter "name=$APP_CONTAINER" --format 'table {{.Names}}\t{{.Status}}
 REMOTE
 )
 
-echo "== 6/7 备份下载回开发机（防服务器整块盘坏掉） =="
+echo "== 6/8 备份下载回开发机（防服务器整块盘坏掉） =="
 if [ "${SKIP_BACKUP:-0}" = "1" ]; then
   echo "   SKIP_BACKUP=1：当次未做发布前备份，跳过下载"
 else
@@ -244,4 +244,12 @@ else
 fi
 
 DEPLOY_SUCCEEDED=1
+
+echo "== 7/8 推送：main、标签 $TAG、develop → origin =="
+if ! git push origin main develop "$TAG"; then
+  echo "错误：推送失败——发布已成功上线（不回滚）；本地 main/develop/$TAG 完整，修好远端后手动补推：git push origin main develop $TAG" >&2
+  exit 1
+fi
+echo "   ✓ 已推送 main、develop、$TAG"
+
 echo "== 完成：$BASENAME 已上线（main=$(git rev-parse --short main) 标签 $TAG；已切回 develop） =="
