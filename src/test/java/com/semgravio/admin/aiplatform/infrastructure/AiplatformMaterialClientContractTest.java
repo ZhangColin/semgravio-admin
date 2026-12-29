@@ -46,7 +46,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
  *       {@code OpenApiClient.delete}（cartisan-boot#33）出站——get/post 发不出 DELETE。</li>
  *   <li>错误透传（数字业务码＝KNW 域码 2×1000＋序号）：KNW_005→2005（404，素材不存在——含
  *       畸形 id、重复删除）、KNW_006→2006（400，操作者不能为空——缺 X-User-Id/X-User-Name
- *       出站头必被拦，知识治理动作必留痕，与单价表缺头落空有意不同）、KNW_007→2007（400，
+ *       出站头必被拦，知识治理动作必留痕，与单价表/时段规则 #755 起 METER_023 必填同口径）、KNW_007→2007（400，
  *       过滤参数绑定失败——北向绑定层已拦类型不匹配，仅未知 code 透传到此）。</li>
  * </ul>
  *

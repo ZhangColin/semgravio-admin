@@ -11,7 +11,7 @@ import java.util.List;
  * <p>报价依据全量事实：PRD 快照正文（下单冻结）、版本引用三肢（#335 双版本随单冻结＋#629
  * 收敛后的 confirmedVersionNo）、范围文本三段（scope 工作副本现值——scope 录入端点的读面）、
  * 价目历史（append-only 全量，新 → 旧，带操作者）、全部状态时点。取消/归档操作者两肢为
- * admin 侧管理员标识（透传头落痕），存量行/无头 NULL。</p>
+ * admin 侧管理员标识（透传头落痕），存量行/历史种子行 NULL。</p>
  *
  * @since 0.1.0
  */
@@ -106,7 +106,7 @@ public record AiplatformOrderDetailWireResponse(
         /** 归档时点（未归档 NULL） */
         LocalDateTime archivedAt,
 
-        /** 重试归档操作者 id（#158；支付链自动归档/缺透传头为 null） */
+        /** 重试归档操作者 id（#158；支付链自动归档/早期存量行为 null；平台 #754 起后台写口两头必填） */
         String archiveOperatorId,
 
         /** 重试归档操作者名（直读；口径同取消留痕两列） */
@@ -118,7 +118,7 @@ public record AiplatformOrderDetailWireResponse(
         /** 取消原因（#157 运营取消必填留痕，运营内部口径；用户取消/未取消为 null） */
         String cancelReason,
 
-        /** 取消操作者 id（admin 侧管理员 TSID；用户取消/缺透传头为 null） */
+        /** 取消操作者 id（admin 侧管理员 TSID；用户取消/早期存量行为 null） */
         String cancelOperatorId,
 
         /** 取消操作者名（直读；口径同价目行 operator） */

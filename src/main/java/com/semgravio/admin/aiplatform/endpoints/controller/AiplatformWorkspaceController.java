@@ -196,7 +196,8 @@ public class AiplatformWorkspaceController {
                     + "（<strong>UNKNOWN 不算清</strong>——回执如实红不报错重试，残留归扫描轮/"
                     + "手动清扫收编——建议前端展示「残留待收编」提示而非报错重试）。动刀类走 "
                     + "admin 手动＋留痕（ADR-0045）：操作者经 X-User-Id/X-User-Name 透传头落 "
-                    + "append-only wsp_reclaim_actions（缺头落空 NULL，未成不留痕）；确认弹窗"
+                    + "append-only wsp_reclaim_actions（平台 #755 起两头必填，缺任一 400 "
+                    + "<strong>WSP_020</strong>＝数字业务码 1020——被拒不落行；未成不留痕）；确认弹窗"
                     + "建议展示回收范围（工作区级＝只删单台沙箱，项目仍在）。工作区不存在"
                     + "（含畸形 id）404 WSP_001（数字业务码 1001）；销毁自身失败 500（未成不"
                     + "留痕，可重试）。")

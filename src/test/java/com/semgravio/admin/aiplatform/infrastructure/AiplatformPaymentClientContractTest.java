@@ -60,8 +60,10 @@ import com.cartisan.openapi.client.BinaryResponse;
  *   <li>错误透传（数字业务码＝域码 5×1000＋序号）：计划不存在 ORD_036→5036（404）、
  *       节点不存在 ORD_037→5037（404）、状态守卫 ORD_038→5038（409）、录入无效
  *       ORD_039→5039（400）、核验录入无效 ORD_041→5041（400）、打回依据必填
- *       ORD_042→5042（400）、操作者必携 ORD_043→5043（400）、重录窗口 ORD_044→5044
- *       （409）、凭证不存在或不属该节点 ORD_045→5045（404）；订单不存在 ORD_001→5001。</li>
+ *       ORD_042→5042（400）、操作者必携 ORD_043→5043（400，核验/打回，平台 #754 起两头必填）、
+ *       重录窗口 ORD_044→5044
+ *       （409）、凭证不存在或不属该节点 ORD_045→5045（404）、节点录入操作者必填 ORD_050→5050
+ *       （400，平台 #754 起两头必填）；订单不存在 ORD_001→5001。</li>
  * </ul>
  *
  * <p>本测试 <strong>不</strong> mock {@code AiplatformClient}（方法边界 mock 会绕过 wire 反序列化
@@ -1087,5 +1089,84 @@ class AiplatformPaymentClientContractTest {
                     assertThat(upstream.envelopeCode()).isEqualTo(5045);
                     assertThat(upstream.getMessage()).isEqualTo("凭证不存在或不属于该节点");
                 });
+    }
+
+    /** 节点录入操作者必填（#754）：HTTP 400 + 信封 code=5050（ORD_050——两头缺任一）。 */
+    private static final String ORD_050_ERROR_ENVELOPE = """
+            {
+              "code": 5050,
+              "message": "操作者必填（付款节点录入须携带操作者身份）",
+              "data": null,
+              "requestId": "req-ord50",
+              "errors": null
+            }
+            """;
+
+    /** 核验/打回操作者必填（#754）：HTTP 400 + 信封 code=5043（ORD_043——两头缺任一）。 */
+    private static final String ORD_043_ERROR_ENVELOPE = """
+            {
+              "code": 5043,
+              "message": "操作者必填（付款核验动作须携带操作者身份）",
+              "data": null,
+              "requestId": "req-ord43",
+              "errors": null
+            }
+            """;
+
+    @Test
+    void given_ord050ErrorEnvelope_when_enterNodes_then_passThroughWithoutMapping() {
+        String[] wireUrl = new String[1];
+        var appService = AiplatformWireTestSupport.paymentAppServiceWithErrorTransport(
+                400, ORD_050_ERROR_ENVELOPE, wireUrl);
+
+        // 节点录入：平台 #754 起操作者两头必填，缺任一 400 ORD_050→5050 原样透传
+        assertThatThrownBy(() -> appService.enterNodes(ORDER_ID, new AiplatformPaymentNodesCommand(List.of(
+                new AiplatformPaymentNodesCommand.NodeSpec("首期开工款", 1950000L, true)))))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(400);
+                    assertThat(upstream.envelopeCode()).isEqualTo(5050);
+                    assertThat(upstream.getMessage())
+                            .isEqualTo("操作者必填（付款节点录入须携带操作者身份）");
+                });
+        assertThat(wireUrl[0]).isEqualTo(
+                "http://stub-aiplatform/api/backoffice/orders/" + ORDER_ID + "/payment-plan/nodes");
+    }
+
+    @Test
+    void given_ord043ErrorEnvelope_when_verifyOrReject_then_passThroughWithoutMapping() {
+        String[] wireUrl = new String[1];
+        var appService = AiplatformWireTestSupport.paymentAppServiceWithErrorTransport(
+                400, ORD_043_ERROR_ENVELOPE, wireUrl);
+
+        // 核验/打回：操作者两头必填（缺任一 400 ORD_043→5043），逐口钉出站 URL 与信封三件
+        List<String> expectedUrls = List.of(
+                "http://stub-aiplatform/api/backoffice/orders/" + ORDER_ID
+                        + "/payment-nodes/3829496001000004/verify",
+                "http://stub-aiplatform/api/backoffice/orders/" + ORDER_ID
+                        + "/payment-nodes/3829496001000004/reject");
+        List<Runnable> calls = List.of(
+                () -> appService.verify(ORDER_ID, "3829496001000004",
+                        new AiplatformPaymentVerifyCommand(1920000L,
+                                LocalDateTime.of(2026, 10, 17, 10, 0, 0),
+                                "3829497000000001", "BANK-20261017-0001", "银企对账一致")),
+                () -> appService.reject(ORDER_ID, "3829496001000004",
+                        new AiplatformPaymentRejectCommand(null, "回单模糊无法对账，请重新上传")));
+        for (int i = 0; i < calls.size(); i++) {
+            Runnable call = calls.get(i);
+            int index = i;
+            assertThatThrownBy(call::run)
+                    .as("ORD_043 应经第 %d 个核验写口透传", index)
+                    .isInstanceOf(AiplatformUpstreamException.class)
+                    .satisfies(e -> {
+                        var upstream = (AiplatformUpstreamException) e;
+                        assertThat(upstream.httpStatus()).isEqualTo(400);
+                        assertThat(upstream.envelopeCode()).isEqualTo(5043);
+                        assertThat(upstream.getMessage())
+                                .isEqualTo("操作者必填（付款核验动作须携带操作者身份）");
+                    });
+            assertThat(wireUrl[0]).isEqualTo(expectedUrls.get(index));
+        }
     }
 }

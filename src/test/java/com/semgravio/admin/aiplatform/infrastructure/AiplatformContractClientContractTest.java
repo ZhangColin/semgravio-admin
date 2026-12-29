@@ -67,7 +67,9 @@ import com.cartisan.web.response.PageResponse;
  *       订单不存在 ORD_001→5001（404）、已有活跃合同 ORD_024→5024（409）、尚无报价
  *       ORD_025→5025（409）、范围未录入 ORD_026→5026（409）、状态守卫 ORD_021→5021（409）、
  *       依据必填 ORD_022→5022（400）、依据超长 ORD_023→5023（400）、双方未均签
- *       ORD_027→5027（409）、该方已签 ORD_028→5028（409）、重录窗口 ORD_031→5031（409）。</li>
+ *       ORD_027→5027（409）、该方已签 ORD_028→5028（409）、重录窗口 ORD_031→5031（409）、
+ *       操作者必填 ORD_035→5035（400，六态动作缺头，平台 #754 起两头必填）、
+ *       操作者必填 ORD_049→5049（400，创建/重建缺头，平台 #754 起两头必填）。</li>
  * </ul>
  *
  * <p>本测试 <strong>不</strong> mock {@code AiplatformClient}（方法边界 mock 会绕过 wire 反序列化
@@ -1125,5 +1127,88 @@ class AiplatformContractClientContractTest {
                     assertThat(upstream.envelopeCode()).isEqualTo(5031);
                     assertThat(upstream.getMessage()).isEqualTo("内容重录仅限草稿态（签署进行中起走撤回/作废重建）");
                 });
+    }
+
+    // ========== 操作者必填错误族（平台 #754 统一：缺 X-User-Id/X-User-Name 任一 400 原样透传） ==========
+
+    /** 创建/重建操作者必填：HTTP 400 + 信封 code=5049（ORD_049）。 */
+    private static final String ORD_049_ERROR_ENVELOPE = """
+            {
+              "code": 5049,
+              "message": "操作者必填（合同创建或重建须携带操作者身份）",
+              "data": null,
+              "requestId": "req-ord49",
+              "errors": null
+            }
+            """;
+
+    /** 合同动作操作者必填：HTTP 400 + 信封 code=5035（ORD_035——六态动作共用）。 */
+    private static final String ORD_035_ERROR_ENVELOPE = """
+            {
+              "code": 5035,
+              "message": "操作者必填（合同人工动作须携带操作者身份）",
+              "data": null,
+              "requestId": "req-ord35",
+              "errors": null
+            }
+            """;
+
+    @Test
+    void given_ord049ErrorEnvelope_when_createForOrder_then_passThroughWithoutMapping() {
+        String[] wireUrl = new String[1];
+        var appService = AiplatformWireTestSupport.contractAppServiceWithErrorTransport(
+                400, ORD_049_ERROR_ENVELOPE, wireUrl);
+
+        // 合同创建/重建：平台 #754 起操作者两头必填，缺任一 400 ORD_049→5049 原样透传
+        assertThatThrownBy(() -> appService.createForOrder("3829492001234567"))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(400);
+                    assertThat(upstream.envelopeCode()).isEqualTo(5049);
+                    assertThat(upstream.getMessage())
+                            .isEqualTo("操作者必填（合同创建或重建须携带操作者身份）");
+                });
+        assertThat(wireUrl[0]).isEqualTo(
+                "http://stub-aiplatform/api/backoffice/contracts/orders/3829492001234567");
+    }
+
+    @Test
+    void given_ord035ErrorEnvelope_when_sixActions_then_passThroughWithoutMapping() {
+        String[] wireUrl = new String[1];
+        var appService = AiplatformWireTestSupport.contractAppServiceWithErrorTransport(
+                400, ORD_035_ERROR_ENVELOPE, wireUrl);
+
+        // 六态推进六写口：操作者两头必填（缺任一 400 ORD_035→5035），逐口钉出站 URL 与信封三件
+        List<String> expectedUrls = List.of(
+                "http://stub-aiplatform/api/backoffice/contracts/" + CONTRACT_ID + "/advance",
+                "http://stub-aiplatform/api/backoffice/contracts/" + CONTRACT_ID + "/fail",
+                "http://stub-aiplatform/api/backoffice/contracts/" + CONTRACT_ID + "/withdraw",
+                "http://stub-aiplatform/api/backoffice/contracts/" + CONTRACT_ID + "/void",
+                "http://stub-aiplatform/api/backoffice/contracts/" + CONTRACT_ID + "/sign",
+                "http://stub-aiplatform/api/backoffice/contracts/" + CONTRACT_ID + "/record");
+        List<Runnable> calls = List.of(
+                () -> appService.advance(CONTRACT_ID, new AiplatformContractActionCommand("双方落签，合同完成")),
+                () -> appService.fail(CONTRACT_ID, new AiplatformContractActionCommand("超期未签")),
+                () -> appService.withdraw(CONTRACT_ID, new AiplatformContractActionCommand("范围录错，整案回炉")),
+                () -> appService.voidContract(CONTRACT_ID, new AiplatformContractActionCommand("主体信息录错")),
+                () -> appService.sign(CONTRACT_ID, new AiplatformContractSignCommand(2, "乙方盖章")),
+                () -> appService.record(CONTRACT_ID,
+                        new AiplatformContractRecordCommand(null, null, null, null, "改价后重录")));
+        for (int i = 0; i < calls.size(); i++) {
+            Runnable call = calls.get(i);
+            int index = i;
+            assertThatThrownBy(call::run)
+                    .as("ORD_035 应经第 %d 个合同动作透传", index)
+                    .isInstanceOf(AiplatformUpstreamException.class)
+                    .satisfies(e -> {
+                        var upstream = (AiplatformUpstreamException) e;
+                        assertThat(upstream.httpStatus()).isEqualTo(400);
+                        assertThat(upstream.envelopeCode()).isEqualTo(5035);
+                        assertThat(upstream.getMessage())
+                                .isEqualTo("操作者必填（合同人工动作须携带操作者身份）");
+                    });
+            assertThat(wireUrl[0]).isEqualTo(expectedUrls.get(index));
+        }
     }
 }

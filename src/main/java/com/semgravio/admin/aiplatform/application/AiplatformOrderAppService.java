@@ -37,7 +37,8 @@ import org.springframework.stereotype.Service;
  * （provider 信封原样透传，spec #62 定稿：aiplatform 不做映射），本层不再 try/catch。「已报价态
  * 重复提交＝改价」等状态机语义由 provider 承担，本层不解释不预判。操作者身份经框架
  * {@code RequestContext}→{@code X-User-Id/X-User-Name} 自动透传（AppService 不经手），
- * provider 落痕价目行/订单行。</p>
+ * provider 落痕价目行/订单行；平台 #754 起四写口两头必填，缺任一 400 ORD_048＝5048
+ * 由 provider 裁决原样透传。</p>
  *
  * <p>分页（spec #62，平台分页统一决议目标态——首个按目标态实现的北向面）：北向请求 page
  * <strong>1-based</strong>，出站直传零换算；回显取 provider 回报的 page/size 原值（含 provider

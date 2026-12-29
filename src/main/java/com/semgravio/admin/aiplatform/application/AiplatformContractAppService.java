@@ -32,7 +32,8 @@ import org.springframework.stereotype.Service;
  * {@link AiplatformUpstreamException}（provider 信封原样透传），本层不再 try/catch。六态
  * 人工推进状态机、「需更新」派生标志、冻结集取现值等语义全部由 provider 承担，本层不解释
  * 不预判。操作者身份经框架 {@code RequestContext}→{@code X-User-Id/X-User-Name} 自动透传
- * （AppService 不经手），provider 落痕动作时间线。</p>
+ * （AppService 不经手），provider 落痕动作时间线；平台 #754 起创建重建两头必填缺任一 400
+ * ORD_049＝5049、六态动作缺任一 400 ORD_035＝5035，均由 provider 裁决原样透传。</p>
  *
  * <p>分页（spec #62 平台分页统一决议）：北向 1-based 直传零换算；回显取 provider 回报的
  * page/size 原值（含 clamp 后值），BFF 不重复夹取。</p>

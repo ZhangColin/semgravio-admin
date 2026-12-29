@@ -19,7 +19,8 @@ import java.time.Instant;
  * 用 {@code BigInteger} 承接以保持 JSON number 型别（cartisan-web 全局 Long/long →
  * ToStringSerializer）；{@code band} 为时段带 Integer code（1=峰 2=谷，null＝不区分时段）
  * ＋{@code bandName} 中文名随行；{@code effectiveTo} 为 null 即当前行。行操作者两列＝该行
- * 最近管理动作（开行或停用）的留痕；存量行/无头请求（含种子脚本种入行）为 null。</p>
+ * 最近管理动作（开行或停用）的留痕；存量行/早期种子行可为 null（平台 #755 起写口两头必填
+ * 缺任一 400 METER_023，新落行两列恒有值）。</p>
  *
  * @param id              单价行标识（TSID 十进制字符串）
  * @param provider        模型提供方（供应商）
@@ -35,8 +36,8 @@ import java.time.Instant;
  * @param currency        币种（ISO 4217）
  * @param effectiveFrom   生效起点（含）
  * @param effectiveTo     生效终点（不含；null = 当前行）
- * @param operatorId      操作者标识（admin 侧管理员 TSID 十进制串；存量行/无头为 null）
- * @param operatorName    操作者昵称（直读展示；同上落空口径）
+ * @param operatorId      操作者标识（admin 侧管理员 TSID 十进制串；存量行/早期种子行为 null）
+ * @param operatorName    操作者昵称（直读展示；同上）
  */
 public record AiplatformUnitPriceEntryWireResponse(
         String id,

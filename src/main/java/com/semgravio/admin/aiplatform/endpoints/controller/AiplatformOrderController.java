@@ -190,7 +190,8 @@ public class AiplatformOrderController {
                     + "新→旧，价目行五字段无操作者——查全量留痕转后台详情读口；版本引用三肢"
                     + " confirmedVersionNo／prdVersionNo／demoVersionNo 与 scope 三段随单在场〔与详情"
                     + "同形——四写口回执共用同一响应记录〕）。X-User-Id/"
-                    + "X-User-Name 透传头自动落痕价目行（缺头落空）。订单不存在（含畸形 id）"
+                    + "X-User-Name 透传头自动落痕价目行（平台 #754 起两头必填，缺任一 400 "
+                    + "<strong>ORD_048</strong>＝数字业务码 5048）。订单不存在（含畸形 id）"
                     + " 404 ORD_001（数字业务码 5001）；限未支付态：已支付/已终结 409 ORD_007（5007）；"
                     + "金额非正 400 ORD_008（5008）；备注超长 400 ORD_009（5009）。")
     public ApiResponse<AiplatformOrderResponse> quote(
@@ -212,7 +213,9 @@ public class AiplatformOrderController {
                     + "准备合同」确认面的数据源、<strong>合同冻结集的工作底稿</strong>（合同创建时"
                     + "取本副本定格为范围快照）。确认后本副本仍可改：变动触发草稿合同「需更新」"
                     + "派生标志，后台重录重新冻结（快照不漂移——工作副本永远领先快照）。现值回读＝"
-                    + "订单详情 scope 三段（未录入 null）。工作副本现值语义、provider 无 append-only"
+                    + "订单详情 scope 三段（未录入 null）。X-User-Id/X-User-Name 透传头必携"
+                    + "（平台 #754 起两头必填，缺任一 400 <strong>ORD_048</strong>＝数字业务码 5048）；"
+                    + "工作副本现值语义、provider 无 append-only"
                     + "留痕——操作者不落痕（区别于报价/取消/归档三写操作）。命令体逐字镜像"
                     + " {scopeDeliverables, scopeAcceptance, scopeTimeline}。回执＝OrderResponse"
                     + "（scope 三段＝刚录入的工作副本现值；版本引用三肢 confirmedVersionNo／"
@@ -242,7 +245,7 @@ public class AiplatformOrderController {
                     + "（运营内部口径留档，不呈现任何用户面读面、后台订单详情可见）。命令体逐字镜像 "
                     + "{reason}（必填，至多 1000 字）。回执＝OrderResponse（已取消终态，cancelledAt "
                     + "落定；版本引用三肢 confirmedVersionNo／prdVersionNo／demoVersionNo 随单在场"
-                    + "——取消不动下单冻结的版本号）。X-User-Id/X-User-Name 透传头自动落痕订单行（缺头落空；联动作废留痕"
+                    + "——取消不动下单冻结的版本号）。X-User-Id/X-User-Name 透传头自动落痕订单行（平台 #754 起两头必填，缺任一 400 ORD_048＝5048；联动作废留痕"
                     + "溯操作者本人）。订单不存在（含畸形 id）404 ORD_001（数字业务码 5001）；"
                     + "限未支付态：已支付/已归档/已取消 409 ORD_005（5005，退款/售后另议——已支付"
                     + "蕴含签署完成，「已支付不可取消」语义更准、先到先得）；原因缺失 400 ORD_013"
@@ -267,7 +270,7 @@ public class AiplatformOrderController {
                     + "守卫保证。<strong>无请求体</strong>。回执＝OrderResponse（已归档终态，"
                     + "paidAt/archivedAt 双时点；版本引用三肢 confirmedVersionNo／prdVersionNo／"
                     + "demoVersionNo 随单在场——归档不动下单冻结的版本号）。X-User-Id/X-User-Name 透传头自动落痕订单行"
-                    + "（缺头落空；支付链自动归档操作者为空）。订单不存在（含畸形 id）404 ORD_001"
+                    + "（平台 #754 起两头必填，缺任一 400 ORD_048＝5048；支付链自动归档操作者为空）。订单不存在（含畸形 id）404 ORD_001"
                     + "（数字业务码 5001）；重复触发/非已支付态 409 ORD_012（5012）；项目已归档"
                     + " 409 <strong>PRJ_013</strong>（数字业务码 4013，跨域码原样透传——不产生"
                     + "重复素材）。")

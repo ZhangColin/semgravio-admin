@@ -29,8 +29,8 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>权限码两枚（62→64）：读 {@code resource:read} 挂大盘；写 {@code resource:sweep}
  * 挂手动清扫——观测权与动刀权分权（动刀类最小授权，照 ADR-0045 动刀走 admin 手动＋
  * 留痕）。sweep 操作者经框架 {@code OpenApiClient} 自动透传 {@code X-User-Id/
- * X-User-Name} 出站头（provider 落 append-only 留痕行＋报告 JSON 落档，缺头落空 NULL——
- * 照沙箱动作面口径，provider 不落强制守卫）。</p>
+ * X-User-Name} 出站头（平台 #755 起两头必填，缺任一 400 WSP_020＝数字业务码 1020 原样透传；
+ * provider 落 append-only 留痕行＋报告 JSON 落档）。</p>
  *
  * @since 0.1.0
  */
@@ -97,8 +97,9 @@ public class AiplatformResourceController {
                     + "registryReachable=false＝库不可达一刀未动</strong>——准绳无从构成时绝不按"
                     + "「全部无主」动手，如实呈报不重试。计数面 sweptContainers/sweptVolumes/"
                     + "skippedCount/failedCount 一源＝域报告计数。操作者两列（operatorId/"
-                    + "operatorName）＝X-User-Id/X-User-Name 透传头落痕回显（缺头落空 NULL——"
-                    + "照沙箱动作面口径，provider 不落强制守卫）；append-only 留痕行＋报告 JSON "
+                    + "operatorName）＝X-User-Id/X-User-Name 透传头落痕回显（平台 #755 起两头必填，"
+                    + "缺任一 400 <strong>WSP_020</strong>＝数字业务码 1020——被拒不落行）；"
+                    + "append-only 留痕行＋报告 JSON "
                     + "全量落档在 provider 侧。手动清扫不受休眠总开关静默（管理员显式动作，"
                     + "ADR-0045 动刀类走 admin 手动＋留痕）。<strong>无请求体</strong>。docker "
                     + "CLI 自身失败 500 WSP_002（数字业务码 1002——未执行完的清扫不留痕不定格）"

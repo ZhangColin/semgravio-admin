@@ -74,7 +74,8 @@ import com.cartisan.web.response.PageResponse;
  *   <li>错误透传（数字业务码＝域码 5×1000＋序号）：ORD_001→5001（404）、ORD_005→5005（409）、
  *       ORD_007→5007（409）、ORD_008→5008（400）、ORD_009→5009（400）、ORD_010→5010（400）、
  *       ORD_012→5012（409）、ORD_013→5013（400）、ORD_014→5014（400）、ORD_029→5029（400）、
- *       ORD_030→5030（400）、ORD_033→5033（409）；重试归档的跨域码
+ *       ORD_030→5030（400）、ORD_033→5033（409）、ORD_048→5048（400，平台 #754 缺操作者头——
+ *       四写口共用）；重试归档的跨域码
  *       <strong>PRJ_013→4013</strong>（409，域码 4×1000＋13——项目已归档守卫）原样透传。</li>
  * </ul>
  *
@@ -1044,5 +1045,56 @@ class AiplatformOrderClientContractTest {
                     assertThat(upstream.envelopeCode()).isEqualTo(4013);
                     assertThat(upstream.getMessage()).isEqualTo("项目已归档（归档是单向终点）");
                 });
+    }
+
+    /** 操作者必填（#754）：HTTP 400 + 信封 code=5048（ORD_048——四写口缺 X-User-Id/X-User-Name 任一）。 */
+    private static final String ORD_048_ERROR_ENVELOPE = """
+            {
+              "code": 5048,
+              "message": "操作者必填（订单后台写动作须携带操作者身份）",
+              "data": null,
+              "requestId": "req-ord48",
+              "errors": null
+            }
+            """;
+
+    @Test
+    void given_ord048ErrorEnvelope_when_fourWrites_then_passThroughWithoutMapping() {
+        String[] wireUrl = new String[1];
+        var appService = AiplatformWireTestSupport.orderAppServiceWithErrorTransport(
+                400, ORD_048_ERROR_ENVELOPE, wireUrl);
+
+        // 平台 #754 统一操作者必填：四写口（报价/改价、范围录入、取消、重试归档）缺任一透传头
+        // 一律 400 ORD_048→5048 原样透传；逐口钉出站 URL 与信封三件
+        List<String> expectedUrls = List.of(
+                "http://stub-aiplatform/api/backoffice/orders/3829492001234567/quote",
+                "http://stub-aiplatform/api/backoffice/orders/3829492001234567/scope",
+                "http://stub-aiplatform/api/backoffice/orders/3829492001234567/cancel",
+                "http://stub-aiplatform/api/backoffice/orders/3829492001234567/retry-archive");
+        List<Runnable> calls = List.of(
+                () -> appService.quote("3829492001234567",
+                        new AiplatformOrderQuoteCommand(2199000L, "含加急费用")),
+                () -> appService.enterScope("3829492001234567", new AiplatformOrderScopeCommand(
+                        "交付清单：管理后台＋小程序（含 5 个核心页面）",
+                        "验收方式：按 PRD v3 逐项验收",
+                        "工期口径：4 周（含 1 周联调）")),
+                () -> appService.cancel("3829492001234567",
+                        new AiplatformOrderCancelCommand("重复下单，用户要求取消")),
+                () -> appService.retryArchive("3829492001234567"));
+        for (int i = 0; i < calls.size(); i++) {
+            Runnable call = calls.get(i);
+            int index = i;
+            assertThatThrownBy(call::run)
+                    .as("ORD_048 应经第 %d 个订单写口透传", index)
+                    .isInstanceOf(AiplatformUpstreamException.class)
+                    .satisfies(e -> {
+                        var upstream = (AiplatformUpstreamException) e;
+                        assertThat(upstream.httpStatus()).isEqualTo(400);
+                        assertThat(upstream.envelopeCode()).isEqualTo(5048);
+                        assertThat(upstream.getMessage())
+                                .isEqualTo("操作者必填（订单后台写动作须携带操作者身份）");
+                    });
+            assertThat(wireUrl[0]).isEqualTo(expectedUrls.get(index));
+        }
     }
 }

@@ -21,7 +21,8 @@ import org.springframework.stereotype.Service;
  * <p>admin 作为 BFF：调接口 + DTO 转换，不持业务逻辑、不持素材数据（知识库归 aiplatform
  * knowledge 上下文）。停用/启用/删除的操作者必留痕语义由 provider 域面守卫承担——缺
  * {@code X-User-Id/X-User-Name} 出站头时 provider 以 400 KNW_006（数字业务码 2006）拦截
- * （知识治理无种子脚本无头通道，与单价表缺头落空有意不同）；KNW_005/006/007 错误信封已由
+ * （知识治理无种子脚本无头通道；与单价表/时段规则 #755 起操作者必填同口径，缺头分别
+ * 400 KNW_006／METER_023）；KNW_005/006/007 错误信封已由
  * {@link AiplatformClient} 统一翻译为 {@link AiplatformUpstreamException} 原样透传
  * （spec #62 定稿），本层不再 try/catch。操作者身份经框架 {@code RequestContext}→
  * {@code X-User-Id/X-User-Name} 自动透传（AppService 不经手），北向请求体/参数不含操作者字段，

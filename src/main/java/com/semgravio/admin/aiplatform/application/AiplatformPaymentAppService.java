@@ -43,9 +43,10 @@ import org.springframework.stereotype.Service;
  * （append-only 核验留痕归 provider）。下游错误已由 {@link AiplatformClient} 统一翻译为
  * {@link AiplatformUpstreamException}（provider 信封原样透传），本层不再 try/catch。节点
  * 五态、全额判定（累计核到账 ≥ 节点金额自动转已到账、不足留痕回待支付）、打回不动累计、
- * 重录窗口（支付未开始）等语义全部由 provider 承担，本层不解释不预判不复算。核验/打回
- * 操作者身份经框架 {@code RequestContext}→{@code X-User-Id/X-User-Name} 自动透传
- * （AppService 不经手），provider 落痕核验留痕行（缺头 ORD_043 拒）。</p>
+ * 重录窗口（支付未开始）等语义全部由 provider 承担，本层不解释不预判不复算。节点录入/
+ * 核验/打回操作者身份经框架 {@code RequestContext}→{@code X-User-Id/X-User-Name} 自动透传
+ * （AppService 不经手），provider 落痕核验留痕行（平台 #754 起两头必填：节点录入缺任一
+ * 400 ORD_050＝5050，核验/打回缺任一 400 ORD_043＝5043，均由 provider 裁决原样透传）。</p>
  *
  * @since 0.1.0
  */

@@ -107,7 +107,8 @@ public class AiplatformWorkspaceAppService {
      * 人工裁决出口。回执＝同形回收报告：三面逐面 CLEAN/RESIDUE/UNKNOWN＋residueFree 零残留
      * 判据（UNKNOWN 不算清——回执如实红不报错重试，残留归收编通道）＋runsStopped。操作者经
      * 框架 {@code RequestContext}→{@code X-User-Id/X-User-Name} 自动透传落痕（AppService 不
-     * 经手，缺头落空 NULL——照沙箱动作面口径）；错误（404 WSP_001〔含畸形 id〕、销毁自身失败
+     * 经手；平台 #755 起两头必填，缺任一 400 WSP_020＝数字业务码 1020 由 provider 裁决原样
+     * 透传——被拒不落行）；错误（404 WSP_001〔含畸形 id〕、销毁自身失败
      * 500〔未成不留痕可重试〕）经 {@link AiplatformClient} 原样透传，本层不 try/catch。
      */
     public AiplatformReclaimResponse reclaim(String id) {

@@ -19,7 +19,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * 成功静默；{@code RESIDUE} 如实红不报错重试（物理销毁尽力而为不阻断记录删除〔受理即删〕，
  * 残留归扫描轮/手动清扫收编——建议前端展示「残留待收编」提示）。动刀类走 admin 手动＋留痕
  * （ADR-0045）：每次回收 append-only 落 {@code wsp_reclaim_actions}——操作者经
- * {@code X-User-Id/X-User-Name} 透传头落痕（缺头落空 NULL）；确认弹窗建议展示回收范围
+ * {@code X-User-Id/X-User-Name} 透传头落痕（平台 #755 起两头必填，缺任一 400 PRJ_114／WSP_020
+ * 拒、被拒不落行）；确认弹窗建议展示回收范围
  * （项目级＝项目连同工作区全删；工作区级＝只删单台沙箱，项目仍在）。错误：项目不存在 404
  * PRJ_001；工作区不存在（含畸形 id）404 WSP_001；销毁自身失败 500（未成不留痕，可重试）
  * ——原样透传。</p>
@@ -70,9 +71,10 @@ public record AiplatformReclaimResponse(
                 + " 即 false——UNKNOWN 不算清，回执如实红）", example = "true")
         boolean residueFree,
 
-        /** 操作者标识（admin 侧；缺透传头落空 NULL——append-only 落 wsp_reclaim_actions） */
-        @Schema(description = "操作者标识（admin 侧；缺 X-User-Id/X-User-Name 透传头落空 NULL——"
-                + "append-only 落 wsp_reclaim_actions 留痕行）", example = "700101")
+        /** 操作者标识（admin 侧；X-User-Id/X-User-Name 透传头落痕回显，平台 #755 起两头必填） */
+        @Schema(description = "操作者标识（admin 侧；X-User-Id/X-User-Name 透传头落痕回显——"
+                + "平台 #755 起两头必填〔缺任一 400 PRJ_114／WSP_020〕，append-only 落 wsp_reclaim_actions 留痕行）",
+                example = "700101")
         String operatorId,
 
         /** 操作者昵称（同上） */

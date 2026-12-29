@@ -8,7 +8,8 @@ import java.time.Instant;
  * 清单行/开行回执/停用回执共形；改窗回执的 closed/opened 行元素亦本形。
  *
  * <p>{@code effectiveTo} 为 null 即当前行，历史行含区间两端。行操作者两列＝该行最近管理
- * 动作（开行/改窗落新行、停用落被关行）的留痕；存量行/无头请求（含种子脚本种入行）为 null。
+ * 动作（开行/改窗落新行、停用落被关行）的留痕；存量行/早期种子行可为 null。平台 #755 起
+ * 写口操作者两头必填（缺任一 400 METER_023），新落行两列恒有值。
  * 窗不跨午夜（startMinute &lt; endMinute——跨午夜拆两行，服务端拦 METER_013）。</p>
  *
  * @param id            规则行标识（TSID 十进制字符串）
@@ -21,8 +22,8 @@ import java.time.Instant;
  * @param endMinute     UTC 窗口终点（不含）
  * @param effectiveFrom 生效起点（含）
  * @param effectiveTo   生效终点（不含；null = 当前行）
- * @param operatorId    操作者标识（该行最近管理动作留痕；存量行/无头为 null）
- * @param operatorName  操作者昵称（直读展示；同上落空口径）
+ * @param operatorId    操作者标识（该行最近管理动作留痕；存量行/早期种子行为 null）
+ * @param operatorName  操作者昵称（直读展示；同上）
  */
 public record AiplatformTimeBandRuleResponse(
         String id,

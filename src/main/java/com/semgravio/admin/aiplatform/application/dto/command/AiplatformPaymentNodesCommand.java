@@ -14,7 +14,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * {@link AiplatformContractActionCommand}）：字段合法性（至少一条/名称必填/金额为正
  * ORD_039、支付已开始重录窗口 ORD_044）由 provider 聚合守卫裁决，错误信封原样透传
  * ——BFF 零复算零加戏。开工门标志录入时定（开工款≠默认全款——#338 开工判定按本
- * 标志取节点集合）。操作者身份不在命令体——经框架透传头落痕。</p>
+ * 标志取节点集合）。操作者身份不在命令体——经框架透传头落痕；平台 #754 起两头必填
+ * （缺任一 400 ORD_050＝5050，由 provider 裁决原样透传）。</p>
  *
  * @since 0.1.0
  */

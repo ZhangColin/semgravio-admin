@@ -22,8 +22,8 @@ public record AiplatformBillingParamResponse(
         @Schema(description = "参数值（无量纲正数，精度 20,10）", example = "1.0000000000")
         BigDecimal paramValue,
 
-        /** 最近调整操作者标识（种子/无头写入为 null） */
-        @Schema(description = "最近调整操作者标识（种子/无头写入为 null）", example = "7001")
+        /** 最近调整操作者标识（存量种子行/早期无操作者写入为 null；平台 #754 起写口两头必填） */
+        @Schema(description = "最近调整操作者标识（存量种子行/早期无操作者写入为 null；平台 #754 起写口两头必填，缺任一 400 BILL_028）", example = "7001")
         String operatorId,
 
         /** 最近调整操作者名（直读展示） */

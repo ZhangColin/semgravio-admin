@@ -17,7 +17,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * METER_019、参考数计费项配价 METER_020、按次/按张项带时段带 METER_022）由 provider 聚合
  * 守卫裁决，错误信封原样透传——BFF 不加戏不重复校验（忠实透传零加戏，spec #62）。操作者
  * 身份不在命令体——经框架 {@code RequestContext}→{@code X-User-Id/X-User-Name} 自动透传落痕
- * 新行，前端无法伪造改价归属。</p>
+ * 新行，前端无法伪造改价归属；平台 #755 起两头必填（缺任一 400 METER_023＝3023，由 provider
+ * 裁决原样透传）。</p>
  *
  * <p>{@code unitPrice} 北向按 JSON 明文小数交接（BigDecimal 语义，前后端均无浮点），语义
  * 为每 {@code unitSize} 个计量单位的价格；{@code unitSize} 可空（null／缺省＝沿用被关行；

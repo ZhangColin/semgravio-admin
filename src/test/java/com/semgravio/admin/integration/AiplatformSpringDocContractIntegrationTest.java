@@ -109,7 +109,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *       必填、零副作用）、余额调整（调整不是入账、带符号调整额、原因必填）、扣减源调整
  *       （不动账、选账户余额须带账户定格）、计费运营参数调整（只影响此后结算、回执 data null）
  *       的 summary＋description 逐字镜像 provider——BILL_001~006/009/015/016/021/022/024
- *       数字码与「缺头落空 NULL」须在 api-docs 在场；北向六个 schema（回执 6／赠送 4／手动
+ *       数字码与「操作者必填 BILL_028＝8028」须在 api-docs 在场；北向六个 schema（回执 6／赠送 4／手动
  *       充值 6／余额调整 4／扣减源 2／调参 1 件）字段名、声明序与 JSON 类型逐字对齐 provider
  *       swagger。</li>
  *   <li>计费项改造自描述（issue #153 镜像 aiplatform #709/#710，父 spec #149 阶段 4）：单价行
@@ -3212,7 +3212,7 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("sampledAt");
 
         // 手动清扫：同准绳（保留集/宽限线/点名删非 prune）＋逐项处置三因＋registryReachable
-        // false 一刀未动＋操作者透传头缺头落空＋无请求体＋WSP_002 数字码
+        // false 一刀未动＋操作者透传头两头必填（#755 缺任一 400 WSP_020＝1020）＋无请求体＋WSP_002 数字码
         JsonNode sweep = paths.path("/api/admin/aiplatform/resources/sweep").path("post");
         assertThat(sweep.isMissingNode()).as("api-docs 应含手动清扫端点").isFalse();
         assertThat(sweep.path("summary").asText(""))
@@ -3228,7 +3228,7 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("TIMESTAMP_UNREADABLE")
                 .contains("一刀未动")
                 .contains("如实呈报不重试")
-                .contains("落空 NULL")
+                .contains("WSP_020").contains("1020")
                 .contains("无请求体")
                 .contains("WSP_002").contains("1002");
 
@@ -3270,7 +3270,7 @@ class AiplatformSpringDocContractIntegrationTest {
     }
 
     @Test
-    @DisplayName("swagger 契约：「时段规则」四端点 @Operation 描述镜像 provider（#130，窗不跨午夜 METER_013/一单 N 窗口＝一个版本/closed opened 双段/band 1=峰 2=谷/dayMask Mon=1…Sun=64/缺头落空/METER_015/016/008 数字码在场）")
+    @DisplayName("swagger 契约：「时段规则」四端点 @Operation 描述镜像 provider（#130，窗不跨午夜 METER_013/一单 N 窗口＝一个版本/closed opened 双段/band 1=峰 2=谷/dayMask Mon=1…Sun=64/METER_023 操作者必填/METER_015/016/008 数字码在场）")
     void given_timeBandRuleEndpoints_when_operations_then_descriptionsMirrorProvider() throws Exception {
         JsonNode paths = apiDocs().path("paths");
 
@@ -3301,7 +3301,7 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("3013")
                 .contains("METER_008")
                 .contains("3008")
-                .contains("缺头落空");
+                .contains("METER_023").contains("3023");
 
         // 原子改窗：closed/opened 双段＋被关行保留原操作者＋METER_014/016 在场
         JsonNode rewindow = paths.path("/api/admin/aiplatform/time-band-rules/{id}/rewindow").path("post");
@@ -3318,7 +3318,7 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("3016")
                 .contains("METER_015")
                 .contains("3015")
-                .contains("缺头落空");
+                .contains("METER_023").contains("3023");
 
         // 停用：关版本不接新行＋无请求体＋被关行是唯一落点
         JsonNode deactivate = paths.path("/api/admin/aiplatform/time-band-rules/{id}/deactivate").path("post");
@@ -3330,7 +3330,7 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("钳到自身起点")
                 .contains("无请求体")
                 .contains("唯一")
-                .contains("落空");
+                .contains("METER_023").contains("3023");
 
         // 行 schema 在场即契约未漂移（bandName/dayMaskName/effectiveTo——行形十二字段的
         // 语义自描述在 @Operation 与窗口命令项 @Schema 上钉死，此处钉 ref 在场）；
@@ -3356,7 +3356,7 @@ class AiplatformSpringDocContractIntegrationTest {
         JsonNode paths = apiDocs().path("paths");
 
         // 项目级回收：级联停止→销毁→真删级联（受理即删）＋四面逐面三态＋UNKNOWN 不算清＋
-        // 残留如实红不报错重试＋无凭证属主照收＋动刀类留痕（缺头落空 NULL）＋确认弹窗回收范围
+        // 残留如实红不报错重试＋无凭证属主照收＋动刀类留痕（操作者两头必填 #755 缺任一 400 PRJ_114＝4114）＋确认弹窗回收范围
         JsonNode projectReclaim = paths.path("/api/admin/aiplatform/projects/{id}/reclaim").path("post");
         assertThat(projectReclaim.isMissingNode()).as("api-docs 应含项目级回收端点").isFalse();
         assertThat(projectReclaim.path("summary").asText(""))
@@ -3368,7 +3368,7 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("UNKNOWN 不算清")
                 .contains("如实红不报错重试")
                 .contains("无凭证属主的账户项目照收")
-                .contains("落空 NULL")
+                .contains("PRJ_114").contains("4114")
                 .contains("项目连同工作区全删")
                 .contains("PRJ_001").contains("4001");
 
@@ -3384,10 +3384,11 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("人工裁决出口")
                 .contains("只删单台沙箱，项目仍在")
                 .contains("含畸形 id")
+                .contains("WSP_020").contains("1020")
                 .contains("WSP_001").contains("1001");
 
         // 回执 schema 自描述：逐面三态＋UNKNOWN 不算清 residueFree 判据＋UNTOUCHED 语义＋
-        // runsStopped 口径＋操作者落空口径
+        // runsStopped 口径＋操作者两头必填口径
         assertThat(property("AiplatformReclaimResponse", "container")
                 .path("description").asText(""))
                 .contains("CLEAN")
@@ -3405,7 +3406,9 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("级联停止");
         assertThat(property("AiplatformReclaimResponse", "operatorId")
                 .path("description").asText(""))
-                .contains("落空 NULL")
+                .contains("两头必填")
+                .contains("PRJ_114")
+                .contains("WSP_020")
                 .contains("wsp_reclaim_actions");
     }
 
@@ -4553,6 +4556,56 @@ class AiplatformSpringDocContractIntegrationTest {
                 .contains("数字业务码").contains("不映射");
         assertThat(property("WorkbenchUpstreamError", "message").path("description").asText(""))
                 .contains("原文");
+    }
+
+    @Test
+    @DisplayName("swagger 契约：#169 写接口操作者必填 11 码——30 个写端点描述逐口写明缺任一 400 业务码与数字码，旧「缺头落空」口径清零")
+    void given_ticket169OperatorRequiredCodes_when_readOperations_then_eachWriteEndpointDocumentsCode()
+            throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+        String root = "/api/admin/aiplatform";
+        // 平台 #754/#755 回告第四节逐接口对应（11 码 / 30 个北向写端点；单价表上游开行口不建北向）
+        List<String[]> mappings = List.of(
+                new String[]{root + "/users/{accountId}/billing/grant", "BILL_028", "8028"},
+                new String[]{root + "/users/{accountId}/billing/manual-topups", "BILL_028", "8028"},
+                new String[]{root + "/users/{accountId}/billing/adjustments", "BILL_028", "8028"},
+                new String[]{root + "/projects/{projectId}/billing/deduction-source", "BILL_028", "8028"},
+                new String[]{root + "/billing/params/{paramKey}", "BILL_028", "8028"},
+                new String[]{root + "/orders/{id}/quote", "ORD_048", "5048"},
+                new String[]{root + "/orders/{id}/scope", "ORD_048", "5048"},
+                new String[]{root + "/orders/{id}/cancel", "ORD_048", "5048"},
+                new String[]{root + "/orders/{id}/retry-archive", "ORD_048", "5048"},
+                new String[]{root + "/contracts/orders/{orderId}", "ORD_049", "5049"},
+                new String[]{root + "/contracts/{id}/advance", "ORD_035", "5035"},
+                new String[]{root + "/contracts/{id}/fail", "ORD_035", "5035"},
+                new String[]{root + "/contracts/{id}/withdraw", "ORD_035", "5035"},
+                new String[]{root + "/contracts/{id}/void", "ORD_035", "5035"},
+                new String[]{root + "/contracts/{id}/sign", "ORD_035", "5035"},
+                new String[]{root + "/contracts/{id}/record", "ORD_035", "5035"},
+                new String[]{root + "/orders/{orderId}/payment-plan/nodes", "ORD_050", "5050"},
+                new String[]{root + "/orders/{orderId}/payment-nodes/{nodeId}/verify", "ORD_043", "5043"},
+                new String[]{root + "/orders/{orderId}/payment-nodes/{nodeId}/reject", "ORD_043", "5043"},
+                new String[]{root + "/projects/{projectId}/production-handoff/update", "PRJ_059", "4059"},
+                new String[]{root + "/projects/{projectId}/production-handoff/advance", "PRJ_059", "4059"},
+                new String[]{root + "/projects/{projectId}/production-handoff/needs-user-supplement",
+                        "PRJ_113", "4113"},
+                new String[]{root + "/price-entries/{id}/reprice", "METER_023", "3023"},
+                new String[]{root + "/price-entries/{id}/deactivate", "METER_023", "3023"},
+                new String[]{root + "/time-band-rules", "METER_023", "3023"},
+                new String[]{root + "/time-band-rules/{id}/rewindow", "METER_023", "3023"},
+                new String[]{root + "/time-band-rules/{id}/deactivate", "METER_023", "3023"},
+                new String[]{root + "/projects/{id}/reclaim", "PRJ_114", "4114"},
+                new String[]{root + "/workspaces/{id}/reclaim", "WSP_020", "1020"},
+                new String[]{root + "/resources/sweep", "WSP_020", "1020"});
+        for (String[] mapping : mappings) {
+            JsonNode op = paths.path(mapping[0]).path("post");
+            assertThat(op.isMissingNode()).as("api-docs 应含写端点 %s", mapping[0]).isFalse();
+            assertThat(op.path("description").asText(""))
+                    .as("%s 应写明操作者必填 %s＝%s（缺任一 400）", mapping[0], mapping[1], mapping[2])
+                    .contains(mapping[1]).contains(mapping[2])
+                    .contains("缺任一").contains("400")
+                    .doesNotContain("缺头落空");
+        }
     }
 
     /** components.schemas.{schema}.properties.{field}（缺失即契约漂移，直接失败）。 */

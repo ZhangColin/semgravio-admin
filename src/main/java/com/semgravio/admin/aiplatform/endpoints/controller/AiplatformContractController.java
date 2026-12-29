@@ -145,7 +145,8 @@ public class AiplatformContractController {
                     + "未录入 409 <strong>ORD_026</strong>（5026——scope 录入端点归 A5）；已有活跃"
                     + "合同（预检或并发撞部分唯一索引同译）409 <strong>ORD_024</strong>（5024）；"
                     + "最近合同已签署完成/订单非已报价态 409 ORD_021（5021——已签走变更沟通不碰"
-                    + "原合同）。X-User-Id/X-User-Name 透传头自动落痕（provider 合同动作操作者必填）。")
+                    + "原合同）。X-User-Id/X-User-Name 透传头自动落痕（provider 合同创建/重建操作者"
+                    + "必填，平台 #754 起两头必填，缺任一 400 <strong>ORD_049</strong>＝数字业务码 5049）。")
     public ApiResponse<AiplatformContractResponse> createForOrder(@PathVariable String orderId) {
         return ApiResponse.ok(contractAppService.createForOrder(orderId));
     }
@@ -169,7 +170,8 @@ public class AiplatformContractController {
                     + " 404 ORD_020（数字业务码 5020）；无推进边（终态）409 ORD_021（5021）；"
                     + "双方未均签 409 <strong>ORD_027</strong>（5027）；依据缺失 400 ORD_022"
                     + "（5022）；依据超长 400 ORD_023（5023）。X-User-Id/X-User-Name 透传头"
-                    + "自动落痕（provider 合同动作操作者必填、缺头 ORD_035 拒）。")
+                    + "自动落痕（provider 合同动作操作者必填，平台 #754 起两头必填，缺任一 400 "
+                    + "<strong>ORD_035</strong>＝数字业务码 5035）。")
     public ApiResponse<AiplatformContractResponse> advance(
             @PathVariable String id, @RequestBody AiplatformContractActionCommand command) {
         return ApiResponse.ok(contractAppService.advance(id, command));
@@ -189,7 +191,7 @@ public class AiplatformContractController {
                     + "（终态现值——已落签署位如实定格保留；版本引用三肢 confirmedVersionNo／"
                     + "prdVersionNo／demoVersionNo 随单在场，与详情同形）。合同不存在 404 ORD_020（5020）；"
                     + "依据缺失/超长 400 ORD_022/023（5022/5023）。X-User-Id/X-User-Name 透传头"
-                    + "自动落痕。")
+                    + "自动落痕（缺任一 400 <strong>ORD_035</strong>＝5035）。")
     public ApiResponse<AiplatformContractResponse> fail(
             @PathVariable String id, @RequestBody AiplatformContractActionCommand command) {
         return ApiResponse.ok(contractAppService.fail(id, command));
@@ -209,7 +211,7 @@ public class AiplatformContractController {
                     + "回执＝ContractResponse（终态现值；含已确认用户面版本号 confirmedVersionNo——"
                     + "与详情 contract 段同形）。合同不存在 404 ORD_020（5020）；"
                     + "依据缺失/超长 400 ORD_022/023（5022/5023）。X-User-Id/X-User-Name 透传头"
-                    + "自动留痕。")
+                    + "自动留痕（缺任一 400 <strong>ORD_035</strong>＝5035）。")
     public ApiResponse<AiplatformContractResponse> withdraw(
             @PathVariable String id, @RequestBody AiplatformContractActionCommand command) {
         return ApiResponse.ok(contractAppService.withdraw(id, command));
@@ -229,7 +231,8 @@ public class AiplatformContractController {
                     + "ContractResponse（终态现值，与 withdraw 共形——含已确认用户面版本号"
                     + " confirmedVersionNo）。错误族同撤回：合同不存在"
                     + " 404 ORD_020（5020）；终态再动 409 ORD_021（5021）；依据缺失/超长 400 "
-                    + "ORD_022/023（5022/5023）。X-User-Id/X-User-Name 透传头自动留痕。")
+                    + "ORD_022/023（5022/5023）。X-User-Id/X-User-Name 透传头自动留痕"
+                    + "（缺任一 400 <strong>ORD_035</strong>＝5035）。")
     public ApiResponse<AiplatformContractResponse> voidContract(
             @PathVariable String id, @RequestBody AiplatformContractActionCommand command) {
         return ApiResponse.ok(contractAppService.voidContract(id, command));
@@ -252,7 +255,7 @@ public class AiplatformContractController {
                     + "落定后的合同现值；含已确认用户面版本号 confirmedVersionNo——与详情 contract 段"
                     + "同形）。合同不存在 404 ORD_020（5020）；非签署进行中 409 "
                     + "ORD_021（5021）；依据缺失/超长 400 ORD_022/023（5022/5023）。"
-                    + "X-User-Id/X-User-Name 透传头自动留痕。")
+                    + "X-User-Id/X-User-Name 透传头自动留痕（缺任一 400 <strong>ORD_035</strong>＝5035）。")
     public ApiResponse<AiplatformContractResponse> sign(
             @PathVariable String id, @RequestBody AiplatformContractSignCommand command) {
         return ApiResponse.ok(contractAppService.sign(id, command));
@@ -277,7 +280,7 @@ public class AiplatformContractController {
                     + " confirmedVersionNo／prdVersionNo／demoVersionNo 随单在场，重录不动下单冻结的"
                     + "版本号）。合同"
                     + "不存在 404 ORD_020（5020）；依据缺失/超长 400 ORD_022/023（5022/5023）。"
-                    + "X-User-Id/X-User-Name 透传头自动留痕。")
+                    + "X-User-Id/X-User-Name 透传头自动留痕（缺任一 400 <strong>ORD_035</strong>＝5035）。")
     public ApiResponse<AiplatformContractResponse> record(
             @PathVariable String id, @RequestBody AiplatformContractRecordCommand command) {
         return ApiResponse.ok(contractAppService.record(id, command));

@@ -145,7 +145,8 @@ public class AiplatformPaymentController {
                     + "（录入后计划现值——占比现算随行）。订单不存在 404 ORD_001（5001）；无付款计划"
                     + " 404 ORD_036（5036）；录入无效（<strong>至少一条、名称必填、金额为正</strong>）"
                     + " 400 <strong>ORD_039</strong>（5039）；已开始支付 409 <strong>ORD_044</strong>"
-                    + "（5044——聚合腿与凭证腿两腿同译）。")
+                    + "（5044——聚合腿与凭证腿两腿同译）；X-User-Id/X-User-Name 透传头必携（平台 #754 "
+                    + "起两头必填，缺任一 400 <strong>ORD_050</strong>＝数字业务码 5050）。")
     public ApiResponse<AiplatformPaymentPlanResponse> enterNodes(
             @PathVariable String orderId, @RequestBody AiplatformPaymentNodesCommand command) {
         return ApiResponse.ok(paymentAppService.enterNodes(orderId, command));
@@ -169,7 +170,8 @@ public class AiplatformPaymentController {
                     + "——补传补核累计到全额即转。核验落库后即触发 provider 开工判定（付款腿触发点，"
                     + "BFF 不感知）。仅<strong>线下转账待核验</strong>态可达（409 <strong>ORD_038</strong>"
                     + "〔5038〕）；录入无效（实到金额须为正、实到时间必填）400 <strong>ORD_041</strong>"
-                    + "（5041）；操作者必携（X-User-Id/X-User-Name 透传头，400 <strong>ORD_043</strong>"
+                    + "（5041）；操作者必携（X-User-Id/X-User-Name 透传头，平台 #754 起两头必填，"
+                    + "缺任一 400 <strong>ORD_043</strong>"
                     + "〔5043〕——核验动作以"
                     + "操作者为审计正身，缺头拒不留无名痕）。命令体逐字镜像 {actualAmount, arrivedAt, "
                     + "voucherId, channelRefNo, basis}。回执＝PaymentPlanResponse（动作后计划现值）。"
@@ -195,7 +197,8 @@ public class AiplatformPaymentController {
                     + "拦截）；关联凭证可空（同核验校验，404 <strong>ORD_045</strong>〔5045〕）。"
                     + "<strong>打回不动累计已核到账</strong>（核到账只经核验录入累积）；打回后用户可再传"
                     + "凭证（回待支付＝用户可再动作态）。仅「线下转账待核验」态可达（409 "
-                    + "<strong>ORD_038</strong>〔5038〕）；操作者必携（<strong>ORD_043</strong>〔5043〕）。"
+                    + "<strong>ORD_038</strong>〔5038〕）；操作者必携（X-User-Id/X-User-Name 透传头，"
+                    + "平台 #754 起两头必填，缺任一 400 <strong>ORD_043</strong>〔5043〕）。"
                     + "命令体逐字镜像 {voucherId, basis}。回执＝PaymentPlanResponse（回待支付后的计划"
                     + "现值）。订单/计划不存在 404 ORD_001/ORD_036；节点不存在 404 ORD_037（5037）。")
     public ApiResponse<AiplatformPaymentPlanResponse> reject(

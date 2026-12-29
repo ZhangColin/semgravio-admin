@@ -295,8 +295,8 @@ import cn.dev33.satoken.config.SaTokenConfig;
  * <p><strong>操作者身份透传契约</strong>（issue #66 断言必带；#69 素材域、#70 订单域、#81 技能域同款必带）：订单三写
  * 操作（报价落痕价目行、取消/归档落痕订单行）、沙箱四干预动作、
  * 单价表改价/停用、素材停用/启用、技能四写口（#82 增指派整包替换，同款必带）、资源面手动清扫
- * （issue #128——provider 落 append-only 留痕行＋报告 JSON 落档，缺头落空 NULL）、时段规则
- * 三写口（issue #130——provider 落痕开新版本/改窗新行/停用被关行，缺头落空 NULL）从
+ * （issue #128——provider 落 append-only 留痕行＋报告 JSON 落档）、时段规则
+ * 三写口（issue #130——provider 落痕开新版本/改窗新行/停用被关行）从
  * {@code RequestContext} 读 operator 审计，admin 不在 body 塞
  * 身份——框架 cartisan-openapi 自动从 {@code RequestContext} 带 {@code X-User-Id/X-User-Name}
  * 出站 header。本测试在 mocked {@link AiplatformClient} 边界用 {@code doAnswer} 在调用瞬间抓取
@@ -1230,7 +1230,7 @@ class AiplatformRbacEnforcementIntegrationTest {
 
         // 「资源面」清扫写码专用运营（resource:sweep，无读码——观测权与动刀权分权，issue #128
         // 动刀类最小授权照 ADR-0045）——操作者透传断言用其 id/昵称（provider 落 append-only
-        // 留痕行＋报告 JSON 落档，缺头落空 NULL 不拦）
+        // 留痕行＋报告 JSON 落档；平台 #755 起两头必填，缺任一 400 WSP_020 原样透传）
         Long resourceSweepRoleId = roleAppService.create(
                 new CreateRoleCommand("AI平台资源清扫_" + suffix, "AIPLARSWP_" + suffix,
                         "AI 平台资源面手动清扫权限", 120, null));
@@ -1245,7 +1245,7 @@ class AiplatformRbacEnforcementIntegrationTest {
 
         // 「时段规则」三写码专用运营（time-band-rule:open/rewindow/deactivate，无读码——
         // 调窗权/停用权最小授权，issue #130 对称单价表域读写分权先例）——操作者透传断言用其
-        // id/昵称（provider 落痕开新版本/改窗新行/停用被关行，缺头落空 NULL 不拦）
+        // id/昵称（provider 落痕开新版本/改窗新行/停用被关行；平台 #755 起两头必填缺任一 400 METER_023）
         Long timeBandRuleWriteRoleId = roleAppService.create(
                 new CreateRoleCommand("AI平台时段调窗_" + suffix, "AIPLATBRW_" + suffix,
                         "AI 平台时段规则开行/改窗/停用权限", 121, null));
@@ -1261,7 +1261,7 @@ class AiplatformRbacEnforcementIntegrationTest {
 
         // 「一键回收」双写码专用运营（project:reclaim＋workspace:reclaim，无读码——动刀类最小授权
         // 照 ADR-0045，issue #129 镜像 aiplatform #490）——操作者透传断言用其 id/昵称（provider
-        // 落 append-only wsp_reclaim_actions 留痕行，缺头落空 NULL 不拦）
+        // 落 append-only wsp_reclaim_actions 留痕行；平台 #755 起两头必填缺任一 400 PRJ_114／WSP_020）
         Long reclaimRoleId = roleAppService.create(
                 new CreateRoleCommand("AI平台一键回收_" + suffix, "AIPLARCL_" + suffix,
                         "AI 平台项目级/工作区级一键回收权限", 120, null));
@@ -1291,8 +1291,8 @@ class AiplatformRbacEnforcementIntegrationTest {
                 new AssignRolesCommand(List.of(keepRunningRoleId)));
 
         // 账户运营五写码专用运营（grant+manual-topup+adjust+deduction-source+param，无读码——五口全写
-        // 零读面，#144）——操作者透传断言用其 id/昵称（provider 落 append-only 操作者留痕，缺头落空
-        // NULL 不拦——账户运营面无操作者守卫，区别于 PRJ 域写口）
+        // 零读面，#144）——操作者透传断言用其 id/昵称（provider 落 append-only 操作者留痕；
+        // 平台 #754 起两头必填，缺任一 400 BILL_028）
         Long billingWriteRoleId = roleAppService.create(
                 new CreateRoleCommand("AI平台账户运营写操作_" + suffix, "AIPLABLWR_" + suffix,
                         "AI 平台账户运营赠送 + 手动充值录入 + 余额调整 + 扣减源调整 + 计费运营参数调整权限",
@@ -1528,8 +1528,8 @@ class AiplatformRbacEnforcementIntegrationTest {
             capturedOperatorName.set(RequestContext.getUserName());
         };
         // 订单写路径 mock：四操作回执（用户面同构 OrderResponse）+ 抓取 RequestContext（操作者
-        // 透传契约证据——issue #70 断言必带；provider 落痕价目行/订单行，缺头落空。scope 例外：
-        // 工作副本现值语义 provider 无留痕，仍照抓——证明出站头机制不分写口）
+        // 透传契约证据——issue #70 断言必带；provider 落痕价目行/订单行；平台 #754 起四写口两头
+        // 必填缺任一 400 ORD_048。scope 无留痕仍照抓——证明出站头机制不分写口）
         doAnswer(inv -> {
             capture.run();
             return orderReceiptWire(2, "已报价", null, null, null);
@@ -1850,7 +1850,7 @@ class AiplatformRbacEnforcementIntegrationTest {
                         2, LocalDate.parse("2026-11-30"), BigInteger.valueOf(5000000000L))));
         // 账户运营 mock（#144）：五写口回执（赠送/手动充值/余额调整三金额类动作回执六件、扣减源调整
         // 不动账后三件 null、参数调整 void）+ 抓取 RequestContext（provider 落 append-only
-        // bil_operator_actions 操作者留痕——缺头落空 NULL 不拦，账户运营面无操作者守卫）
+        // bil_operator_actions 操作者留痕——平台 #754 起两头必填，缺任一 400 BILL_028）
         Runnable captureBilling = () -> {
             capturedBillingOperatorIds.add(RequestContext.getUserId());
             capturedBillingOperatorNames.add(RequestContext.getUserName());
@@ -2469,7 +2469,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         // 「资源面」mock（issue #128，aiplatform #489）：大盘读口＝采样帧全量面（主机盘/docker
         // 四类/无主计数/失联计数/sampledAt/最近清扫留痕直读）＋清扫写口回执＝逐项处置报告
         //（SWEPT/SKIPPED 两类原因代表面）＋抓取 RequestContext（操作者透传契约证据——provider
-        // 落 append-only 留痕行＋报告 JSON 落档，缺头落空 NULL 不拦）
+        // 落 append-only 留痕行＋报告 JSON 落档；平台 #755 起两头必填缺任一 400 WSP_020）
         when(aiplatformClient.getResourceOverview()).thenReturn(new AiplatformResourceOverviewWireResponse(
                 new AiplatformResourceOverviewWireResponse.HostFace(
                         "/var/lib/docker", 494384795648L, 301989888000L, 192394907648L),
@@ -2501,8 +2501,8 @@ class AiplatformRbacEnforcementIntegrationTest {
         }).when(aiplatformClient).sweepResources();
         // 「时段规则」mock（issue #130，aiplatform #497）：清单＝现行峰段两行＋历史谷段一行
         // （分页回显 provider 原值）＋开行/改窗/停用回执（改窗 closed/opened 双段、被关行保留
-        // 原操作者）＋三写口抓取 RequestContext（操作者透传契约证据——provider 落痕新行/被关行，
-        // 缺头落空 NULL 不拦）
+        // 原操作者）＋三写口抓取 RequestContext（操作者透传契约证据——provider 落痕新行/被关行；
+        // 平台 #755 起两头必填缺任一 400 METER_023）
         when(aiplatformClient.listTimeBandRules(any(), anyInt(), anyInt())).thenReturn(new PageResponse<>(
                 List.of(
                         new AiplatformTimeBandRuleWireResponse(
@@ -2553,7 +2553,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         // 「一键回收」mock（issue #129，aiplatform #490）：项目级回执＝四面全 CLEAN＋runsStopped
         // true＋residueFree true；工作区级回执＝三面全 CLEAN＋项目面 UNTOUCHED＋runsStopped
         // false——均抓取 RequestContext（操作者透传契约证据——provider 落 append-only
-        // wsp_reclaim_actions 留痕行，缺头落空 NULL 不拦）
+        // wsp_reclaim_actions 留痕行；平台 #755 起两头必填缺任一 400 PRJ_114／WSP_020）
         doAnswer(inv -> {
             capture.run();
             return new AiplatformReclaimWireResponse(
@@ -6102,7 +6102,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(grace.path("skipReason").asText()).isEqualTo("GRACE_WINDOW");
 
         // 操作者身份不经 body——经 RequestContext 抵达出站调用点（OpenApiClient 据此带
-        // X-User-Id/X-User-Name 出站头，provider 落留痕行＋报告 JSON 落档，缺头落空 NULL
+        // X-User-Id/X-User-Name 出站头，provider 落留痕行＋报告 JSON 落档；平台 #755 起两头必填
         // ——issue #128 断言必带）：== 登录资源治理运营的 id/昵称
         assertThat(capturedOperatorId.get()).isEqualTo(resourceSweepUserId);
         assertThat(capturedOperatorName.get()).isEqualTo(resourceSweepUserNickname);
@@ -6183,7 +6183,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(first.path("effectiveTo").isNull()).isTrue();
         assertThat(first.path("operatorId").asText()).isEqualTo("700101");
         assertThat(first.path("operatorName").asText()).isEqualTo("运维·老张");
-        // 历史行区间两端在场＋种子/无头行操作者落空 NULL
+        // 历史行区间两端在场＋存量/早期种子行操作者 NULL（平台 #755 起新落行必带操作者）
         JsonNode history = data.path("items").get(2);
         assertThat(history.path("band").asInt()).isEqualTo(2);
         assertThat(history.path("effectiveTo").asText()).isEqualTo("2026-08-16T00:00:00Z");
@@ -6214,7 +6214,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(data.get(0).path("operatorName").asText()).isEqualTo(timeBandRuleWriteUserNickname);
 
         // 操作者身份不经 body——经 RequestContext 抵达出站调用点（OpenApiClient 据此带
-        // X-User-Id/X-User-Name 出站头落痕新行，缺头落空 NULL——issue #130 断言必带）
+        // X-User-Id/X-User-Name 出站头落痕新行（平台 #755 起两头必填缺任一 400 METER_023）——issue #130 断言必带）
         assertThat(capturedOperatorId.get()).isEqualTo(timeBandRuleWriteUserId);
         assertThat(capturedOperatorName.get()).isEqualTo(timeBandRuleWriteUserNickname);
     }
@@ -6368,8 +6368,8 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(data.path("reclaimedAt").asText()).isEqualTo("2026-11-13T09:30:00");
 
         // 操作者身份不经 body——经 RequestContext 抵达出站调用点（OpenApiClient 据此带
-        // X-User-Id/X-User-Name 出站头落 append-only wsp_reclaim_actions，缺头落空 NULL
-        // ——issue #129 断言必带）：== 登录回收专员的 id/昵称
+        // X-User-Id/X-User-Name 出站头落 append-only wsp_reclaim_actions（平台 #755 起两头必填
+        // 缺任一 400 PRJ_114／WSP_020——issue #129 断言必带）：== 登录回收专员的 id/昵称
         assertThat(capturedOperatorId.get()).isEqualTo(reclaimUserId);
         assertThat(capturedOperatorName.get()).isEqualTo(reclaimUserNickname);
     }
@@ -9691,6 +9691,262 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(data.path("keepRunningStartingProjects").path("degraded").asBoolean()).isFalse();
         assertThat(data.path("inProgressContractsOrders").path("degraded").asBoolean()).isFalse();
         assertThat(data.path("inProgressContractsOrders").path("count").asLong()).isEqualTo(48L);
+    }
+
+    // ========== 写接口操作者必填错误码透传（#169：平台 #754/#755 统一 11 码） ==========
+    // 平台 #754/#755 让下列写接口必须同时携带 X-User-Id 与 X-User-Name（缺任一 400 业务码）；
+    // BFF 正常后台请求由框架自动透传两头（上文各域操作者透传用例已钉不回归），此处逐个错误码
+    // 钉「下游 400 → 北向 HTTP 400 + 数字业务码 + message 原文（不映射、不吞）」。
+
+    @Test
+    @DisplayName("BILL_028（计费五写口缺操作者头）→ 北向 HTTP 400 + 信封 code=8028 + message 原文")
+    void given_bill028FromDownstream_when_fiveBillingWrites_then_errorEnvelopePassedThrough() throws Exception {
+        String envelope = "{\"code\":8028,\"message\":\"操作者必填（计费后台写动作须携带操作者身份）\",\"data\":null}";
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).grant(any(AiplatformBillingGrantWireRequest.class));
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).recordManualTopup(any(AiplatformBillingManualTopupWireRequest.class));
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).adjustBalance(any(AiplatformBillingBalanceAdjustWireRequest.class));
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).reselectDeductionSource(eq(BILLING_PROJECT_ID),
+                        any(AiplatformBillingReselectSourceWireRequest.class));
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).adjustParam(eq(BILLING_PARAM_KEY),
+                        any(AiplatformBillingAdjustParamWireRequest.class));
+
+        String token = login(usernameWithBillingWrite);
+        String message = "操作者必填（计费后台写动作须携带操作者身份）";
+        // 用户路径三动账写口＋余额与流水路径两写口：五写口全部原样透传 BILL_028
+        assertOperatorRequiredPassThrough(
+                postWithToken(USER_BILLING_GRANT_ENDPOINT, USER_GRANT_BODY, token), 8028, message);
+        assertOperatorRequiredPassThrough(
+                postWithToken(USER_BILLING_MANUAL_TOPUP_ENDPOINT, USER_MANUAL_TOPUP_BODY, token), 8028, message);
+        assertOperatorRequiredPassThrough(
+                postWithToken(USER_BILLING_ADJUST_ENDPOINT, USER_ADJUST_BODY, token), 8028, message);
+        assertOperatorRequiredPassThrough(
+                postWithToken(BILLING_DEDUCTION_SOURCE_ENDPOINT, BILLING_DEDUCTION_SOURCE_BODY, token),
+                8028, message);
+        assertOperatorRequiredPassThrough(
+                postWithToken(BILLING_PARAM_ENDPOINT, BILLING_PARAM_BODY, token), 8028, message);
+    }
+
+    @Test
+    @DisplayName("ORD_048（订单四写口缺操作者头）→ 北向 HTTP 400 + 信封 code=5048 + message 原文")
+    void given_ord048FromDownstream_when_fourOrderWrites_then_errorEnvelopePassedThrough() throws Exception {
+        String envelope = "{\"code\":5048,\"message\":\"操作者必填（订单后台写动作须携带操作者身份）\",\"data\":null}";
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).quoteOrder(eq(ORDER_ID), any(AiplatformOrderQuoteWireRequest.class));
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).enterOrderScope(eq(ORDER_ID), any(AiplatformOrderScopeWireRequest.class));
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).cancelOrder(eq(ORDER_ID), any(AiplatformOrderCancelWireRequest.class));
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).retryArchiveOrder(eq(ORDER_ID));
+
+        String token = login(usernameWithOrderWrite);
+        String message = "操作者必填（订单后台写动作须携带操作者身份）";
+        assertOperatorRequiredPassThrough(postWithToken(QUOTE_ENDPOINT, QUOTE_BODY, token), 5048, message);
+        assertOperatorRequiredPassThrough(postWithToken(SCOPE_ENDPOINT, SCOPE_BODY, token), 5048, message);
+        assertOperatorRequiredPassThrough(postWithToken(CANCEL_ENDPOINT, CANCEL_BODY, token), 5048, message);
+        assertOperatorRequiredPassThrough(postWithToken(RETRY_ARCHIVE_ENDPOINT, token), 5048, message);
+    }
+
+    @Test
+    @DisplayName("ORD_049（合同创建/重建缺操作者头）→ 北向 HTTP 400 + 信封 code=5049 + message 原文")
+    void given_ord049FromDownstream_when_createForOrder_then_errorEnvelopePassedThrough() throws Exception {
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
+                "{\"code\":5049,\"message\":\"操作者必填（合同创建或重建须携带操作者身份）\",\"data\":null}")))
+                .when(aiplatformClient).createContractForOrder(eq(ORDER_ID));
+
+        String token = login(usernameWithContractCreate);
+        assertOperatorRequiredPassThrough(postWithToken(CONTRACT_CREATE_ENDPOINT, token), 5049,
+                "操作者必填（合同创建或重建须携带操作者身份）");
+    }
+
+    @Test
+    @DisplayName("ORD_035（合同六态动作缺操作者头）→ 北向 HTTP 400 + 信封 code=5035 + message 原文")
+    void given_ord035FromDownstream_when_sixContractActions_then_errorEnvelopePassedThrough() throws Exception {
+        String envelope = "{\"code\":5035,\"message\":\"操作者必填（合同人工动作须携带操作者身份）\",\"data\":null}";
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).advanceContract(eq(CONTRACT_ID),
+                        any(AiplatformContractActionWireRequest.class));
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).failContract(eq(CONTRACT_ID),
+                        any(AiplatformContractActionWireRequest.class));
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).withdrawContract(eq(CONTRACT_ID),
+                        any(AiplatformContractActionWireRequest.class));
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).voidContract(eq(CONTRACT_ID),
+                        any(AiplatformContractActionWireRequest.class));
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).signContract(eq(CONTRACT_ID),
+                        any(AiplatformContractSignWireRequest.class));
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).recordContract(eq(CONTRACT_ID),
+                        any(AiplatformContractRecordWireRequest.class));
+
+        String token = login(usernameWithContractWrite);
+        String message = "操作者必填（合同人工动作须携带操作者身份）";
+        assertOperatorRequiredPassThrough(
+                postWithToken(CONTRACT_ADVANCE_ENDPOINT, CONTRACT_ADVANCE_BODY, token), 5035, message);
+        assertOperatorRequiredPassThrough(
+                postWithToken(CONTRACT_FAIL_ENDPOINT, CONTRACT_FAIL_BODY, token), 5035, message);
+        assertOperatorRequiredPassThrough(
+                postWithToken(CONTRACT_WITHDRAW_ENDPOINT, CONTRACT_WITHDRAW_BODY, token), 5035, message);
+        assertOperatorRequiredPassThrough(
+                postWithToken(CONTRACT_VOID_ENDPOINT, CONTRACT_VOID_BODY, token), 5035, message);
+        assertOperatorRequiredPassThrough(
+                postWithToken(CONTRACT_SIGN_ENDPOINT, CONTRACT_SIGN_BODY, token), 5035, message);
+        assertOperatorRequiredPassThrough(
+                postWithToken(CONTRACT_RECORD_ENDPOINT, CONTRACT_RECORD_BODY, token), 5035, message);
+    }
+
+    @Test
+    @DisplayName("ORD_050（付款节点录入缺操作者头）→ 北向 HTTP 400 + 信封 code=5050 + message 原文")
+    void given_ord050FromDownstream_when_enterNodes_then_errorEnvelopePassedThrough() throws Exception {
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
+                "{\"code\":5050,\"message\":\"操作者必填（付款节点录入须携带操作者身份）\",\"data\":null}")))
+                .when(aiplatformClient).enterPaymentNodes(eq(ORDER_ID),
+                        any(AiplatformPaymentNodesWireRequest.class));
+
+        String token = login(usernameWithPaymentWrite);
+        assertOperatorRequiredPassThrough(postWithToken(PAYMENT_NODES_ENDPOINT, PAYMENT_NODES_BODY, token),
+                5050, "操作者必填（付款节点录入须携带操作者身份）");
+    }
+
+    @Test
+    @DisplayName("ORD_043（付款核验/打回缺操作者头）→ 北向 HTTP 400 + 信封 code=5043 + message 原文")
+    void given_ord043FromDownstream_when_verifyAndReject_then_errorEnvelopePassedThrough() throws Exception {
+        String envelope = "{\"code\":5043,\"message\":\"操作者必填（付款核验动作须携带操作者身份）\",\"data\":null}";
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).verifyPayment(eq(ORDER_ID), eq(PAYMENT_NODE_ID),
+                        any(AiplatformPaymentVerifyWireRequest.class));
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).rejectPayment(eq(ORDER_ID), eq(PAYMENT_NODE_ID),
+                        any(AiplatformPaymentRejectWireRequest.class));
+
+        String token = login(usernameWithPaymentWrite);
+        String message = "操作者必填（付款核验动作须携带操作者身份）";
+        assertOperatorRequiredPassThrough(
+                postWithToken(PAYMENT_VERIFY_ENDPOINT, PAYMENT_VERIFY_BODY, token), 5043, message);
+        assertOperatorRequiredPassThrough(
+                postWithToken(PAYMENT_REJECT_ENDPOINT, PAYMENT_REJECT_BODY, token), 5043, message);
+    }
+
+    @Test
+    @DisplayName("PRJ_059（生产承接更新/推进缺操作者头）→ 北向 HTTP 400 + 信封 code=4059 + message 原文")
+    void given_prj059FromDownstream_when_updateAndAdvance_then_errorEnvelopePassedThrough() throws Exception {
+        String envelope = "{\"code\":4059,\"message\":\"操作者必填（生产承接动作须携带操作者身份）\",\"data\":null}";
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).updateProductionHandoff(eq(PROJECT_ID),
+                        any(AiplatformProductionUpdateWireRequest.class));
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).advanceProductionHandoff(eq(PROJECT_ID),
+                        any(AiplatformProductionActionWireRequest.class));
+
+        String token = login(usernameWithProductionWrite);
+        String message = "操作者必填（生产承接动作须携带操作者身份）";
+        assertOperatorRequiredPassThrough(
+                postWithToken(PRODUCTION_UPDATE_ENDPOINT, PRODUCTION_UPDATE_BODY, token), 4059, message);
+        assertOperatorRequiredPassThrough(
+                postWithToken(PRODUCTION_ADVANCE_ENDPOINT, PRODUCTION_ADVANCE_BODY, token), 4059, message);
+    }
+
+    @Test
+    @DisplayName("PRJ_113（生产承接需用户补充置位缺操作者头）→ 北向 HTTP 400 + 信封 code=4113 + message 原文")
+    void given_prj113FromDownstream_when_setNeedsUserSupplement_then_errorEnvelopePassedThrough()
+            throws Exception {
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
+                "{\"code\":4113,\"message\":\"操作者必填（「需用户补充」置位须携带操作者身份）\",\"data\":null}")))
+                .when(aiplatformClient).setProductionNeedsUserSupplement(eq(PROJECT_ID),
+                        any(AiplatformProductionSupplementWireRequest.class));
+
+        String token = login(usernameWithProductionWrite);
+        assertOperatorRequiredPassThrough(
+                postWithToken(PRODUCTION_SUPPLEMENT_ENDPOINT, PRODUCTION_SUPPLEMENT_BODY, token), 4113,
+                "操作者必填（「需用户补充」置位须携带操作者身份）");
+    }
+
+    @Test
+    @DisplayName("METER_023（单价表与时段规则五写口缺操作者头）→ 北向 HTTP 400 + 信封 code=3023 + message 原文")
+    void given_meter023FromDownstream_when_priceAndTimeBandWrites_then_errorEnvelopePassedThrough()
+            throws Exception {
+        String envelope = "{\"code\":3023,\"message\":\"操作者必填（单价表与时段规则写动作须携带操作者身份）\","
+                + "\"data\":null}";
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).repricePriceEntry(eq(PRICE_ENTRY_ID),
+                        any(AiplatformPriceEntryRepriceWireRequest.class));
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).deactivatePriceEntry(eq(PRICE_ENTRY_ID));
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).openTimeBandRule(any(AiplatformTimeBandRuleOpenWireRequest.class));
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).rewindowTimeBandRule(eq(TIME_BAND_RULE_ID),
+                        any(AiplatformTimeBandRuleRewindowWireRequest.class));
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).deactivateTimeBandRule(eq(TIME_BAND_RULE_ID));
+
+        String message = "操作者必填（单价表与时段规则写动作须携带操作者身份）";
+        String priceToken = login(usernameWithPriceWrite);
+        assertOperatorRequiredPassThrough(postWithToken(REPRICE_ENDPOINT, REPRICE_BODY, priceToken),
+                3023, message);
+        assertOperatorRequiredPassThrough(postWithToken(DEACTIVATE_ENDPOINT, priceToken), 3023, message);
+
+        String timeBandToken = login(usernameWithTimeBandRuleWrite);
+        assertOperatorRequiredPassThrough(postWithToken(TIME_BAND_RULES_ENDPOINT,
+                "{\"provider\":\"deepseek\",\"windows\":["
+                        + "{\"band\":1,\"dayMask\":31,\"startMinute\":60,\"endMinute\":240}]}",
+                timeBandToken), 3023, message);
+        assertOperatorRequiredPassThrough(postWithToken(TIME_BAND_RULE_REWINDOW_ENDPOINT,
+                "{\"windows\":[{\"band\":1,\"dayMask\":31,\"startMinute\":90,\"endMinute\":270}]}",
+                timeBandToken), 3023, message);
+        assertOperatorRequiredPassThrough(postWithToken(TIME_BAND_RULE_DEACTIVATE_ENDPOINT, timeBandToken),
+                3023, message);
+    }
+
+    @Test
+    @DisplayName("PRJ_114（项目级回收缺操作者头）→ 北向 HTTP 400 + 信封 code=4114 + message 原文")
+    void given_prj114FromDownstream_when_reclaimProject_then_errorEnvelopePassedThrough() throws Exception {
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
+                "{\"code\":4114,\"message\":\"操作者必填（项目级一键回收须携带操作者身份）\",\"data\":null}")))
+                .when(aiplatformClient).reclaimProject(eq(PROJECT_ID));
+
+        String token = login(usernameWithReclaim);
+        assertOperatorRequiredPassThrough(postWithToken(PROJECT_RECLAIM_ENDPOINT, token), 4114,
+                "操作者必填（项目级一键回收须携带操作者身份）");
+    }
+
+    @Test
+    @DisplayName("WSP_020（工作区回收/资源清扫缺操作者头）→ 北向 HTTP 400 + 信封 code=1020 + message 原文")
+    void given_wsp020FromDownstream_when_reclaimWorkspaceAndSweep_then_errorEnvelopePassedThrough()
+            throws Exception {
+        String envelope = "{\"code\":1020,\"message\":\"操作者必填（工作区回收与资源清扫须携带操作者身份）\","
+                + "\"data\":null}";
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).reclaimWorkspace(eq(WORKSPACE_ID));
+        doThrow(AiplatformUpstreamException.from(new OpenApiClientException(400, envelope)))
+                .when(aiplatformClient).sweepResources();
+
+        String message = "操作者必填（工作区回收与资源清扫须携带操作者身份）";
+        String reclaimToken = login(usernameWithReclaim);
+        assertOperatorRequiredPassThrough(postWithToken(WORKSPACE_RECLAIM_ENDPOINT, reclaimToken),
+                1020, message);
+        String sweepToken = login(usernameWithResourceSweep);
+        assertOperatorRequiredPassThrough(postWithToken(RESOURCES_SWEEP_ENDPOINT, sweepToken),
+                1020, message);
+    }
+
+    /** 写接口缺操作者头 400 原样透传断言：HTTP 400＋信封数字业务码＋message 原文＋data null。 */
+    private void assertOperatorRequiredPassThrough(
+            ResponseEntity<String> response, int expectedCode, String expectedMessage) throws Exception {
+        assertThat(response.getStatusCode()).as("北向 HTTP 状态：%s", response.getBody())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        JsonNode root = objectMapper.readTree(response.getBody());
+        assertThat(root.path("code").asInt()).as("信封 code：%s", response.getBody()).isEqualTo(expectedCode);
+        assertThat(root.path("message").asText()).isEqualTo(expectedMessage);
+        assertThat(root.path("data").isNull()).isTrue();
     }
 
     // ========== 错误信封透传（忠实透传，不做映射） ==========

@@ -21,9 +21,10 @@ import org.springframework.stereotype.Service;
  * （append-only 留痕归 provider）。下游错误已由 {@link AiplatformClient} 统一翻译为
  * {@link AiplatformUpstreamException}（provider 信封原样透传），本层不再 try/catch。
  * 两态推进边、依据必填/超长、字段清空语义、置位语义全由 provider 承担，本层不解释
- * 不预判不复算。推进/更新操作者身份经框架 {@code RequestContext}→
+ * 不预判不复算。推进/更新/需用户补充置位操作者身份经框架 {@code RequestContext}→
  * {@code X-User-Id/X-User-Name} 自动透传（AppService 不经手），provider 落痕留痕行
- * （缺头 PRJ_059 拒）。</p>
+ * （平台 #754 起两头必填：推进/更新缺任一 400 PRJ_059＝4059，需用户补充置位缺任一
+ * 400 PRJ_113＝4113，均由 provider 裁决原样透传）。</p>
  *
  * <p>项目唯一约束如实文档化：承接<strong>挂项目只建一次</strong>（全生命周期一行，无
  * 终态概念——承接是交付过程的状态承接页）、<strong>创建无人工口</strong>（开工判定

@@ -79,10 +79,10 @@ public record AiplatformUnitPriceEntryResponse(
         /** 生效终点（不含；null = 当前行） */
         Instant effectiveTo,
 
-        /** 操作者标识（admin 侧管理员 TSID 十进制串；存量行/无头为 null） */
+        /** 操作者标识（admin 侧管理员 TSID 十进制串；存量行/早期种子行为 null） */
         String operatorId,
 
-        /** 操作者昵称（直读展示；同上落空口径） */
+        /** 操作者昵称（直读展示；同上） */
         String operatorName
 ) {
 }

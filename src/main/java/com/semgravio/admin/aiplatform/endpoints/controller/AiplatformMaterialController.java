@@ -34,7 +34,7 @@ import org.springframework.validation.annotation.Validated;
  * <p>权限码：读 {@code material:read} 一码；写操作共用 {@code material:write} 一码
  * （停用/启用/删除）——读写分权。操作者身份由框架 OpenApiClient 自动透传 {@code X-User-Id/X-User-Name}
  * 出站头（identity 同款），provider 落痕素材级（最近管理动作操作者）——知识治理动作必留痕，
- * 缺头会被 provider 以 400 KNW_006 拦截（与单价表缺头落空有意不同）；北向无操作者字段，
+ * 缺头会被 provider 以 400 KNW_006 拦截（与单价表/时段规则 #755 起 METER_023 必填同口径）；北向无操作者字段，
  * 前端无法伪造留痕。删除经框架 {@code OpenApiClient.delete}（cartisan-boot#33）出站。</p>
  *
  * @since 0.1.0
@@ -115,7 +115,7 @@ public class AiplatformMaterialController {
                     + "回执＝summary（provider 重读登记行的最新状态与操作者）。重复停用幂等"
                     + "（操作者留最近一次）。X-User-Id/X-User-Name 透传头自动落痕素材级——"
                     + "<strong>缺头 400 KNW_006</strong>（数字业务码 2006，知识治理动作必留痕，"
-                    + "与单价表缺头落空有意不同）；素材不存在（含畸形 id）404 KNW_005（2005）。")
+                    + "与单价表/时段规则 #755 起 METER_023 必填同口径）；素材不存在（含畸形 id）404 KNW_005（2005）。")
     public ApiResponse<AiplatformMaterialSummaryResponse> disable(@PathVariable String id) {
         return ApiResponse.ok(materialAppService.disable(id));
     }

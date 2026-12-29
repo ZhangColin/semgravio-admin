@@ -35,9 +35,9 @@ import com.semgravio.admin.aiplatform.application.dto.response.AiplatformResourc
  *       （SWEPT/FAILED 为 null）、resourceCreatedAt＝docker 回执时刻（在册项未起 inspect 恒
  *       null）；registryReachable=false＝库不可达一刀未动如实呈报（正常回执 200 非错误）。</li>
  *   <li>操作者两列（operatorId/operatorName）＝provider 落痕回显（X-User-Id/X-User-Name
- *       透传头缺头落空 NULL——照沙箱动作面口径，provider 不落强制守卫）。</li>
+ *       透传头落痕；平台 #755 起两头必填，缺任一 400 WSP_020 拒、被拒不落行）。</li>
  *   <li>错误透传（数字业务码＝WSP 域码 1×1000＋序号）：WSP_002→1002（500，docker CLI
- *       自身失败——清扫未执行完不定格不留痕）。</li>
+ *       自身失败——清扫未执行完不定格不留痕）、WSP_020→1020（400，操作者必填）。</li>
  * </ul>
  *
  * <p>本测试 <strong>不</strong> mock {@code AiplatformClient}（方法边界 mock 会绕过 wire
@@ -181,8 +181,8 @@ class AiplatformResourceClientContractTest {
               "message": "ok",
               "data": {
                 "sweptAt": "2026-11-13T09:06:00",
-                "operatorId": null,
-                "operatorName": null,
+                "operatorId": "700103",
+                "operatorName": "运维·小李",
                 "registryReachable": false,
                 "graceLine": "2026-11-13T08:56:00",
                 "sweptContainers": 0,
@@ -332,9 +332,9 @@ class AiplatformResourceClientContractTest {
         assertThat(sweep.skippedCount()).isZero();
         assertThat(sweep.failedCount()).isZero();
         assertThat(sweep.items()).isEmpty();
-        // 缺透传头操作者落空 NULL（照沙箱动作面口径——provider 不落强制守卫）
-        assertThat(sweep.operatorId()).isNull();
-        assertThat(sweep.operatorName()).isNull();
+        // 操作者两列＝透传头落痕回显（平台 #755 起两头必填——新清扫行两列恒有值）
+        assertThat(sweep.operatorId()).isEqualTo("700103");
+        assertThat(sweep.operatorName()).isEqualTo("运维·小李");
     }
 
     @Test
@@ -356,6 +356,29 @@ class AiplatformResourceClientContractTest {
                     assertThat(upstream.envelopeCode()).isEqualTo(1002);
                     assertThat(upstream.getMessage())
                             .contains("docker CLI 调用失败（docker system df 非零退出）");
+                });
+        assertThat(urlSink[0]).isEqualTo("http://stub-aiplatform/api/backoffice/resources/sweep");
+    }
+
+    @Test
+    void given_wsp020FromDownstream_when_sweep_then_operatorRequiredPassedThrough() {
+        String[] urlSink = new String[1];
+        AiplatformResourceAppService appService =
+                AiplatformWireTestSupport.resourceAppServiceWithErrorTransport(
+                        400,
+                        "{\"code\":1020,\"message\":\"操作者必填（工作区回收与资源清扫须携带操作者身份）\","
+                                + "\"data\":null}",
+                        urlSink);
+
+        // 平台 #755 起手动清扫操作者两头必填：缺任一 400 WSP_020→1020 原样透传
+        assertThatThrownBy(appService::sweep)
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(400);
+                    assertThat(upstream.envelopeCode()).isEqualTo(1020);
+                    assertThat(upstream.getMessage())
+                            .isEqualTo("操作者必填（工作区回收与资源清扫须携带操作者身份）");
                 });
         assertThat(urlSink[0]).isEqualTo("http://stub-aiplatform/api/backoffice/resources/sweep");
     }

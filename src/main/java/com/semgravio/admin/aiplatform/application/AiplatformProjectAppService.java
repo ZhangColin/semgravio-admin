@@ -219,7 +219,8 @@ public class AiplatformProjectAppService {
      * （容器/卷/注册表行/项目行）逐面 CLEAN/RESIDUE/UNKNOWN＋residueFree 零残留判据
      * （UNKNOWN 不算清——回执如实红不报错重试，物理销毁尽力而为不阻断记录删除，残留归收编
      * 通道）＋runsStopped。操作者经框架 {@code RequestContext}→{@code X-User-Id/X-User-Name}
-     * 自动透传落痕（AppService 不经手，缺头落空 NULL——照沙箱动作面口径）；错误（404 PRJ_001、
+     * 自动透传落痕（AppService 不经手；平台 #755 起两头必填，缺任一 400 PRJ_114＝数字业务码
+     * 4114 由 provider 裁决原样透传——被拒不落行）；错误（404 PRJ_001、
      * 销毁自身失败 500〔未成不留痕可重试〕）经 {@link AiplatformClient} 原样透传，本层不
      * try/catch。
      */

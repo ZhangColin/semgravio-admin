@@ -107,7 +107,7 @@ public record AiplatformResourceOverviewResponse(
     public record LastSweep(
             @Schema(description = "清扫时刻", example = "2026-11-13T09:00:00")
             LocalDateTime sweptAt,
-            @Schema(description = "操作者标识（admin 侧；缺透传头落空 NULL）", example = "700101")
+            @Schema(description = "操作者标识（admin 侧；清扫操作者透传头落痕回显）", example = "700101")
             String operatorId,
             @Schema(description = "操作者昵称（同上）", example = "运维·老张")
             String operatorName,

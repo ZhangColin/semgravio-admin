@@ -155,7 +155,7 @@ public class AiplatformBillingController {
     @Operation(summary = "计费参数清单（不分页全量）——透传 aiplatform billing/params",
             description = "全量计费运营参数现值行，不分页（data 直接是数组），按 paramKey 升序服务端"
                     + "定死。行字段：paramKey（参数键，如 conversion_rate）、paramValue（参数值，无量纲"
-                    + "正数）、operatorId／operatorName（最近调整操作者，种子/无头写入为 null）、"
+                    + "正数）、operatorId／operatorName（最近调整操作者，存量种子行/早期无操作者写入为 null）、"
                     + "updatedAt（最近更新时间）。初始 conversion_rate 可见。只读不写表。")
     public ApiResponse<List<AiplatformBillingParamResponse>> params() {
         return ApiResponse.ok(billingAppService.listParams());

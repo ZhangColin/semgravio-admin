@@ -12,8 +12,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
  *
  * <p><strong>刻意不带 bean 校验注解</strong>（照赠送命令先例）：值须为正数 400 BILL_016＝数字业务码
  * 8016 归 provider 聚合守卫。{@code value} 北向按 JSON 明文小数交接（BigDecimal，前后端均无浮点），
- * 缺省 null 出站在场（provider 判 BILL_016，不伪造成 0）。操作者经框架透传头落痕（缺头落空 NULL，
- * admin 不拦）。回执＝{@code data null}（信封即回执，无回读面）。</p>
+ * 缺省 null 出站在场（provider 判 BILL_016，不伪造成 0）。操作者经框架透传头落痕（平台 #754 起
+ * 两头必填，缺任一 400 BILL_028＝8028 由 provider 裁决原样透传；admin 不前置拦截）。
+ * 回执＝{@code data null}（信封即回执，无回读面）。</p>
  *
  * @since 0.1.0
  */

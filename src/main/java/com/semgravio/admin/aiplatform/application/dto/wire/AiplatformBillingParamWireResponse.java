@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
  *
  * @param paramKey     参数键（自然键，如 conversion_rate）
  * @param paramValue   参数值（无量纲正数）
- * @param operatorId   最近调整操作者标识（种子/无头写入为 null）
+ * @param operatorId   最近调整操作者标识（存量种子行/早期无操作者写入为 null）
  * @param operatorName 最近调整操作者名（直读展示）
  * @param updatedAt    最近更新时间
  */

@@ -355,8 +355,9 @@ public class AiplatformProjectController {
                     + "扫描轮/手动清扫收编——建议前端展示「残留待收编」提示而非报错重试）＋"
                     + "runsStopped。运维通道不经用户会话凭证——无凭证属主的账户项目照收（归属"
                     + "不查，签名面担保调用应用）。动刀类走 admin 手动＋留痕（ADR-0045）：操作者"
-                    + "经 X-User-Id/X-User-Name 透传头落 append-only wsp_reclaim_actions（缺头"
-                    + "落空 NULL，未成不留痕）；确认弹窗建议展示回收范围（项目级＝项目连同工作区"
+                    + "经 X-User-Id/X-User-Name 透传头落 append-only wsp_reclaim_actions（平台 #755 "
+                    + "起两头必填，缺任一 400 <strong>PRJ_114</strong>＝数字业务码 4114——被拒不落行；"
+                    + "未成不留痕）；确认弹窗建议展示回收范围（项目级＝项目连同工作区"
                     + "全删）。项目不存在 404 PRJ_001（数字业务码 4001）；销毁自身失败 500（未成"
                     + "不留痕，可重试）。")
     public ApiResponse<AiplatformReclaimResponse> reclaim(@PathVariable String id) {

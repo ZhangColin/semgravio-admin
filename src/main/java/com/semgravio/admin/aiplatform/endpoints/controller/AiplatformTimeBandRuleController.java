@@ -34,12 +34,13 @@ import org.springframework.web.bind.annotation.RestController;
  * {@code /api/backoffice/time-band-rules/**}——查询参数名、缺省值、分页基准（page 1-based，
  * 缺省 1/20）与单价表 controller 同形。错误经 {@code AiplatformUpstreamErrorAdvice} 原样
  * 透传（如 400 METER_013→3013、400 METER_014→3014、404 METER_015→3015、409 METER_016→3016、
- * 409 METER_008→3008）。窗不跨午夜（v1 不支持——表单侧建议提示后拆两行提交：22:00–02:00＝
+ * 409 METER_008→3008、400 METER_023→3023 操作者必填）。窗不跨午夜（v1 不支持——表单侧建议提示后拆两行提交：22:00–02:00＝
  * 22:00–24:00＋00:00–02:00，服务端拦 start≥end 出 METER_013）。</p>
  *
  * <p>权限码：读 {@code price-entry:read} 一码；写操作共用 {@code price-entry:write}
  * 一码（开行/改窗/停用，时段规则并入单价表域读写两档）。操作者身份由框架 OpenApiClient 自动透传
- * {@code X-User-Id/X-User-Name} 出站头（identity 同款），provider 落痕开新版本/改窗新行/
+ * {@code X-User-Id/X-User-Name} 出站头（identity 同款），平台 #755 起两头必填、
+ * 缺任一 400 METER_023＝数字业务码 3023 原样透传；provider 落痕开新版本/改窗新行/
  * 停用被关行——北向命令体不含操作者字段，前端无法伪造留痕。</p>
  *
  * @since 0.1.0
@@ -106,7 +107,8 @@ public class AiplatformTimeBandRuleController {
                     + "可空＝缺省即时，可回溯（种子敞口覆盖存量事件）、含未来时点＝预发布（对齐供应"
                     + "商调窗口公告期）——预发布与同通道区间重叠校验语义由 provider 承担，BFF 不代填"
                     + "时点不预判。回执＝新版本全部行。X-User-Id/X-User-Name 透传头自动落痕新行"
-                    + "（缺头落空——种子脚本即落空口径）。窗口项字段不完整/星期口径越界/跨午夜窗口 "
+                    + "（平台 #755 起两头必填，缺任一 400 <strong>METER_023</strong>＝数字业务码 3023；"
+                    + "种子脚本带固定系统操作者头 X-User-Id=0／X-User-Name=seed-script）。窗口项字段不完整/星期口径越界/跨午夜窗口 "
                     + "400 METER_013（3013）；同通道区间重叠（跨区间或同起点）409 METER_008（3008）。")
     public ApiResponse<List<AiplatformTimeBandRuleResponse>> open(
             @RequestBody AiplatformTimeBandRuleOpenCommand command) {
@@ -127,7 +129,8 @@ public class AiplatformTimeBandRuleController {
                     + "全部窗口不再延续）。effectiveFrom 可指定（ISO-8601 Instant，含未来时点＝预发布，"
                     + "对齐供应商调窗口公告期）；缺省＝即时。服务端补同通道生效区间重叠校验（本表无唯一"
                     + "约束兜底——同版本多窗口行共享起点，同起点拒由服务端拦）。X-User-Id/X-User-Name "
-                    + "透传头自动落痕新行（缺头落空）。中途任一守卫失败两段都不动。回执 {closed, "
+                    + "透传头自动落痕新行（平台 #755 起两头必填，缺任一 400 "
+                    + "<strong>METER_023</strong>＝数字业务码 3023）。中途任一守卫失败两段都不动。回执 {closed, "
                     + "opened} 双段（库内事实）。行不存在（含畸形 id）404 METER_015（3015）；窗口项"
                     + "字段不完整/星期口径越界/跨午夜窗口 400 METER_013（3013）；起点早于被关版本起点 "
                     + "400 METER_014（3014）；目标非当前行 409 METER_016（3016）；区间重叠（跨区间或"
@@ -149,7 +152,8 @@ public class AiplatformTimeBandRuleController {
                     + "命中＝不归带（引擎归段票接线后生效；读时归段未接线前不影响现行成本面）。对未生效的"
                     + "预发布版本停用＝钳到自身起点成空区间（从未生效）。<strong>无请求体</strong>。"
                     + "X-User-Id/X-User-Name 透传头自动落痕被关版本各行（停用不接新行，被关行是唯一"
-                    + "落点；缺头落空）。回执＝被关版本全部行。行不存在（含畸形 id）404 METER_015"
+                    + "落点；平台 #755 起两头必填，缺任一 400 <strong>METER_023</strong>＝3023）。"
+                    + "回执＝被关版本全部行。行不存在（含畸形 id）404 METER_015"
                     + "（3015）；目标非当前行 409 METER_016（3016）。")
     public ApiResponse<List<AiplatformTimeBandRuleResponse>> deactivate(@PathVariable String id) {
         return ApiResponse.ok(timeBandRuleAppService.deactivate(id));

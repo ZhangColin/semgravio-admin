@@ -12,12 +12,13 @@ import java.util.List;
  * 宽限双闸、点名删非 prune）。
  *
  * <p>{@code registryReachable}=false＝库不可达一刀未动（准绳无从构成时绝不按「全部无主」
- * 动手，如实呈报不重试）；操作者两列＝透传头落痕值（缺头落空 NULL——照沙箱动作面口径）。
+ * 动手，如实呈报不重试）；操作者两列＝透传头落痕值（平台 #755 起两头必填，缺任一 400
+ * WSP_020 拒、被拒不落行）。
  * 手动清扫不受休眠总开关静默（管理员显式动作，ADR-0045 动刀类走 admin 手动＋留痕）。
  * docker CLI 自身失败 500 WSP_002（未执行完的清扫不留痕不定格）。</p>
  *
  * @param sweptAt           清扫时刻
- * @param operatorId        操作者标识（admin 侧；缺透传头为 null——落空口径）
+ * @param operatorId        操作者标识（admin 侧；透传头落痕回显——平台 #755 起两头必填）
  * @param operatorName      操作者昵称（同上）
  * @param registryReachable 注册表可达否（false＝库不可达整体跳过轮）
  * @param graceLine         宽限线（早于本线创建的无主资源才收——新建窗口保护 10 分钟）

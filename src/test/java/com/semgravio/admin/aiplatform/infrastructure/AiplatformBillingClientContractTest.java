@@ -51,11 +51,10 @@ import com.semgravio.admin.aiplatform.application.dto.response.AiplatformBilling
  *       （可空肢一律装箱，不臆造默认值）。</li>
  *   <li>错误透传（BILL 域码 8×1000＋序号）：BILL_001→8001、002→8002、003→8003、005→8005、006→8006
  *       （备注/原因超长至多 500 字——上游源码实有、swagger 端点错误清单漏列，live 冒烟实查可达）、
- *       009→8009、015→8015（404）、016→8016、021→8021、022→8022（404）、024→8024——fail-fast 原样
- *       透传，admin 不映射不翻译。</li>
- *   <li>操作者不在命令体：经框架 {@code RequestContext}→{@code X-User-Id/X-User-Name} 自动透传出站落痕，
- *       <strong>缺头落空 NULL</strong>——provider 账户运营面无操作者守卫（BILL 族无「操作者不能为空」码；
- *       live 冒烟以不带操作者头的签名调用实查留痕两列为 NULL），admin 同样不拦。</li>
+ *       009→8009、015→8015（404）、016→8016、021→8021、022→8022（404）、024→8024、028→8028（400，
+ *       缺操作者头）——fail-fast 原样透传，admin 不映射不翻译。</li>
+ *   <li>操作者不在命令体：经框架 {@code RequestContext}→{@code X-User-Id/X-User-Name} 自动透传出站落痕；
+ *       平台 #754 起五写口两头必填，缺任一 400 BILL_028→8028 由 provider 裁决原样透传（admin 不前置拦截）。</li>
  * </ul>
  *
  * <p>本测试 <strong>不</strong> mock {@code AiplatformClient}（方法边界 mock 会绕过 wire 反序列化
@@ -607,6 +606,26 @@ class AiplatformBillingClientContractTest {
               "errors": null
             }
             """;
+
+    /** 操作者必填（#754）：HTTP 400 + 信封 code=8028（BILL_028——X-User-Id/X-User-Name 两头缺任一）。 */
+    private static final String BILL_028_ERROR_ENVELOPE = """
+            {
+              "code": 8028,
+              "message": "操作者必填（计费后台写动作须携带操作者身份）",
+              "data": null,
+              "requestId": "req-b028",
+              "errors": null
+            }
+            """;
+
+    @Test
+    void given_bill028ErrorEnvelope_when_fiveWrites_then_passThroughWithoutMapping() {
+        // 平台 #754 统一操作者必填：五写口（user 路径赠送/手动充值/余额调整＋扣减源/参数）
+        // 缺任一透传头 400 BILL_028→8028 原样透传，admin 不前置拦截不翻译
+        assertUpstream(400, BILL_028_ERROR_ENVELOPE, 8028,
+                "操作者必填（计费后台写动作须携带操作者身份）",
+                "grant", "manualTopup", "adjust", "reselectSource", "adjustParam");
+    }
 
     @Test
     void given_bill015ErrorEnvelope_when_adjustParam_then_passThroughWithoutMapping() {
