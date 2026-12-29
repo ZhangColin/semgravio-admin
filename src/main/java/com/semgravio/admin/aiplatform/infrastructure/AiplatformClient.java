@@ -10,6 +10,9 @@ import java.util.stream.Collectors;
 import com.semgravio.admin.aiplatform.application.AiplatformUpstreamException;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingActionRecordWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingEntryWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingParamWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingPoolWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProjectBillingWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUserDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUserSummaryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigTraceWireResponse;
@@ -476,6 +479,17 @@ public class AiplatformClient {
             new TypeReference<>() {};
 
     private static final TypeReference<ApiResponse<PageResponse<AiplatformBillingActionRecordWireResponse>>> BILLING_ACTION_RECORD_PAGE_TYPEREF =
+            new TypeReference<>() {};
+
+    // 余额与流水域读口（#750/#751，issue #163）：余额池清单＝PageResponse；计费参数清单＝裸 List
+    // （不分页全量、paramKey 升序）；项目余额与扣减源只读＝单对象（项目不存在/畸形 404 PRJ_001）
+    private static final TypeReference<ApiResponse<PageResponse<AiplatformBillingPoolWireResponse>>> BILLING_POOL_PAGE_TYPEREF =
+            new TypeReference<>() {};
+
+    private static final TypeReference<ApiResponse<List<AiplatformBillingParamWireResponse>>> BILLING_PARAM_LIST_TYPEREF =
+            new TypeReference<>() {};
+
+    private static final TypeReference<ApiResponse<AiplatformProjectBillingWireResponse>> PROJECT_BILLING_TYPEREF =
             new TypeReference<>() {};
 
     // 飞轮域（#643，issue #145——父 spec #137 阶段 8）：飞轮三个数统计回执＝自定义分页对象
@@ -4105,18 +4119,7 @@ public class AiplatformClient {
      */
     public PageResponse<AiplatformBillingEntryWireResponse> listBillingEntriesByAccount(
             String accountId, int page, int size) {
-        StringBuilder url = new StringBuilder(baseUrl)
-                .append("/api/backoffice/billing/entries?page=").append(page)
-                .append("&size=").append(size);
-        appendParam(url, "accountId", accountId);
-        log.debug("AiplatformClient.listBillingEntriesByAccount: {}", url);
-        try {
-            ApiResponse<PageResponse<AiplatformBillingEntryWireResponse>> resp =
-                    openApiClient.get(url.toString(), BILLING_ENTRY_PAGE_TYPEREF);
-            return resp.data();
-        } catch (OpenApiClientException e) {
-            throw AiplatformUpstreamException.from(e);
-        }
+        return listBillingEntries(null, accountId, null, null, page, size);
     }
 
     /**
@@ -4134,14 +4137,152 @@ public class AiplatformClient {
      */
     public PageResponse<AiplatformBillingActionRecordWireResponse> listBillingActionsByAccount(
             String accountId, int page, int size) {
+        return listBillingActions(null, accountId, null, page, size);
+    }
+
+    // ---------- 余额与流水域读口（父 spec #160 第 6 节「余额与流水」，issue #163——镜像 aiplatform #750/#751）----------
+
+    /**
+     * 余额池清单（透传 aiplatform，余额与流水域读口）——全平台余额池总览，新在前（id 倒序，
+     * provider 定死）。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/billing/pools}（#750）：返回
+     * {@code ApiResponse<PageResponse<BackofficeBillingPoolResponse>>}。可选筛选：kind（Integer code：
+     * 1=账户池 2=项目池；非法码 400 原样透传）、keyword（账户池按所属账号显示名或任一登录标识、
+     * 项目池按项目名包含匹配，大小写不敏感，空白视同不筛）。null 过滤肢不出站；page 1-based 直传。</p>
+     *
+     * @param kind    池种类码（1=账户池 2=项目池；可空）
+     * @param keyword 关键词（可空）
+     * @param page    页码，<strong>1-based</strong>
+     * @param size    每页大小
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（不做映射）
+     */
+    public PageResponse<AiplatformBillingPoolWireResponse> listBillingPools(
+            Integer kind, String keyword, int page, int size) {
+        StringBuilder url = new StringBuilder(baseUrl)
+                .append("/api/backoffice/billing/pools?page=").append(page)
+                .append("&size=").append(size);
+        appendParam(url, "kind", kind);
+        appendParam(url, "keyword", keyword);
+        log.debug("AiplatformClient.listBillingPools: {}", url);
+        try {
+            ApiResponse<PageResponse<AiplatformBillingPoolWireResponse>> resp =
+                    openApiClient.get(url.toString(), BILLING_POOL_PAGE_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 流水清单（透传 aiplatform，余额与流水域读口）——全平台流水对账面，新在前（id 倒序，
+     * provider 定死）。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/billing/entries}（#750）：返回
+     * {@code ApiResponse<PageResponse<BackofficeBillingEntryResponse>>}。可选筛选可组合：poolId／
+     * accountId（该账户池全部流水，含为项目扣减的行）／projectId（项目 id 等于该项目的流水）／
+     * kind（Integer code：1=入账 2=扣减 3=调整；非法码 400 原样透传）。非数值/查无过滤值＝空页 200；
+     * null 过滤肢不出站；page 1-based 直传。</p>
+     *
+     * @param poolId    池 id（可空）
+     * @param accountId 账户 id（可空）
+     * @param projectId 项目 id（可空）
+     * @param kind      行种类码（1=入账 2=扣减 3=调整；可空）
+     * @param page      页码，<strong>1-based</strong>
+     * @param size      每页大小
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（不做映射）
+     */
+    public PageResponse<AiplatformBillingEntryWireResponse> listBillingEntries(
+            String poolId, String accountId, String projectId, Integer kind, int page, int size) {
+        StringBuilder url = new StringBuilder(baseUrl)
+                .append("/api/backoffice/billing/entries?page=").append(page)
+                .append("&size=").append(size);
+        appendParam(url, "poolId", poolId);
+        appendParam(url, "accountId", accountId);
+        appendParam(url, "projectId", projectId);
+        appendParam(url, "kind", kind);
+        log.debug("AiplatformClient.listBillingEntries: {}", url);
+        try {
+            ApiResponse<PageResponse<AiplatformBillingEntryWireResponse>> resp =
+                    openApiClient.get(url.toString(), BILLING_ENTRY_PAGE_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 运营操作记录清单（透传 aiplatform，余额与流水域读口）——全平台后台运营动作留痕清单，
+     * 新在前（id 倒序，provider 定死）。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/billing/actions}（#751）：返回
+     * {@code ApiResponse<PageResponse<BackofficeBillingActionResponse>>}。可选筛选可组合：
+     * actionType（Integer code：1=赠送 2=手动充值 3=余额调整 4=扣减源调整；非法码 400 原样透传）、
+     * accountId、projectId（非数值/查无＝空页 200）。null 过滤肢不出站；page 1-based 直传。</p>
+     *
+     * @param actionType 动作种类码（1=赠送 2=手动充值 3=余额调整 4=扣减源调整；可空）
+     * @param accountId  账户 id（可空）
+     * @param projectId  项目 id（可空）
+     * @param page       页码，<strong>1-based</strong>
+     * @param size       每页大小
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（不做映射）
+     */
+    public PageResponse<AiplatformBillingActionRecordWireResponse> listBillingActions(
+            Integer actionType, String accountId, String projectId, int page, int size) {
         StringBuilder url = new StringBuilder(baseUrl)
                 .append("/api/backoffice/billing/actions?page=").append(page)
                 .append("&size=").append(size);
+        appendParam(url, "actionType", actionType);
         appendParam(url, "accountId", accountId);
-        log.debug("AiplatformClient.listBillingActionsByAccount: {}", url);
+        appendParam(url, "projectId", projectId);
+        log.debug("AiplatformClient.listBillingActions: {}", url);
         try {
             ApiResponse<PageResponse<AiplatformBillingActionRecordWireResponse>> resp =
                     openApiClient.get(url.toString(), BILLING_ACTION_RECORD_PAGE_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 计费参数清单（透传 aiplatform，余额与流水域读口）——全量计费运营参数现值行，不分页
+     * （data 直接是数组），按 paramKey 升序（provider 定死）。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/billing/params}（#751）：返回
+     * {@code ApiResponse<List<BackofficeBillingParamResponse>>}。</p>
+     *
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（不做映射）
+     */
+    public List<AiplatformBillingParamWireResponse> listBillingParams() {
+        String url = baseUrl + "/api/backoffice/billing/params";
+        log.debug("AiplatformClient.listBillingParams: {}", url);
+        try {
+            ApiResponse<List<AiplatformBillingParamWireResponse>> resp =
+                    openApiClient.get(url, BILLING_PARAM_LIST_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 项目余额与扣减源只读（透传 aiplatform，余额与流水域读口）——项目余额池（从未入池 null）、
+     * 扣减源与定格账户、选定时间、翻转时间与付费状态。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/projects/{projectId}/billing}（#750）：返回
+     * {@code ApiResponse<BackofficeProjectBillingResponse>}。{@code projectId} 字符串路径参数原样
+     * 编码拼入（admin 不预检——项目不存在或畸形 id 由 provider 判 404 PRJ_001）。</p>
+     *
+     * @param projectId 项目 id（TSID 十进制字符串；非数值/查无 404 PRJ_001 由 provider 裁决）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_001 等，不做映射）
+     */
+    public AiplatformProjectBillingWireResponse getProjectBilling(String projectId) {
+        String url = baseUrl + "/api/backoffice/projects/" + encode(projectId) + "/billing";
+        log.debug("AiplatformClient.getProjectBilling: {}", url);
+        try {
+            ApiResponse<AiplatformProjectBillingWireResponse> resp =
+                    openApiClient.get(url, PROJECT_BILLING_TYPEREF);
             return resp.data();
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);

@@ -1712,6 +1712,43 @@ final class AiplatformWireTestSupport {
     }
 
     /**
+     * 余额与流水域读口版（issue #163——镜像 provider #750/#751）：余额池/流水/操作记录/计费参数/
+     * 项目余额只读全走 {@code get}，按真实 {@link TypeReference} 反序列化。
+     */
+    static AiplatformBillingAppService billingReadAppServiceWithStubTransport(
+            String envelopeBody, String[] wireUrlSink) {
+        ObjectMapper mapper = bootDefaultMapper();
+        OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, mapper) {
+            @Override
+            public <T> T get(String url, TypeReference<T> typeReference) {
+                wireUrlSink[0] = url;
+                try {
+                    return mapper.readValue(envelopeBody, typeReference);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        };
+        return new AiplatformBillingAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
+    }
+
+    /**
+     * 余额与流水域读口版错误传输——{@code get} 始终抛 {@link OpenApiClientException}（项目不存在
+     * 或畸形 id 404 PRJ_001 等错误信封透传）。
+     */
+    static AiplatformBillingAppService billingReadAppServiceWithErrorTransport(
+            int statusCode, String errorBody, String[] wireUrlSink) {
+        OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, bootDefaultMapper()) {
+            @Override
+            public <T> T get(String url, TypeReference<T> typeReference) {
+                wireUrlSink[0] = url;
+                throw new OpenApiClientException(statusCode, errorBody);
+            }
+        };
+        return new AiplatformBillingAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
+    }
+
+    /**
      * 平台用户域读口版（issue #162——镜像 provider #745/#750/#751）：账号清单/详情、名下项目、
      * 流水清单、运营操作记录清单全走 {@code get}，按真实 {@link TypeReference} 反序列化。
      */

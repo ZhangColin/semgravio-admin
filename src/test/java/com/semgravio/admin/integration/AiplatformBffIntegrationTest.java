@@ -92,6 +92,9 @@ import com.semgravio.admin.aiplatform.application.dto.query.AiplatformWorkspaceQ
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformBillingActionRecordResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformBillingActionResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformBillingEntryResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformBillingParamResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformBillingPoolResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProjectBillingResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformLoginIdentifierResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformUserDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformUserSummaryResponse;
@@ -135,7 +138,10 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingAdju
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingBalanceAdjustWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingGrantWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingManualTopupWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingParamWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingPoolWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingReselectSourceWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProjectBillingWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformLoginIdentifierWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUserDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUserSummaryWireResponse;
@@ -2612,6 +2618,186 @@ class AiplatformBffIntegrationTest {
                     assertThat(upstream.envelopeCode()).isEqualTo(8028);
                     assertThat(upstream.getMessage())
                             .isEqualTo("操作者必填（计费后台写动作须携带操作者身份）");
+                });
+    }
+
+    // ========== 余额与流水域（#163，父 spec #160 第 6 节）· 五读口 wire→北向逐字段映射 + PRJ_001 透传 ==========
+
+    @Test
+    void given_poolsWire_when_listPools_then_filtersForwardedAndRowsMappedIncludingNegativeBalance() {
+        when(aiplatformClient.listBillingPools(1, "文野", 2, 10)).thenReturn(new PageResponse<>(List.of(
+                new AiplatformBillingPoolWireResponse(
+                        "7101", 1, "账户池", "1001", "文野", null, null, -1200L, "CNY"),
+                new AiplatformBillingPoolWireResponse(
+                        "7103", 2, "项目池", null, null, "100", "宠物店官网", 4000L, "CNY")), 2, 2, 10));
+
+        PageResponse<AiplatformBillingPoolResponse> page =
+                billingAppService.listPools(1, "文野", 2, 10);
+
+        verify(aiplatformClient).listBillingPools(1, "文野", 2, 10);
+        assertThat(page.total()).isEqualTo(2L);
+        assertThat(page.page()).isEqualTo(2);
+        assertThat(page.size()).isEqualTo(10);
+        AiplatformBillingPoolResponse accountPool = page.items().get(0);
+        assertThat(accountPool.poolId()).isEqualTo("7101");
+        assertThat(accountPool.kind()).isEqualTo(1);
+        assertThat(accountPool.kindName()).isEqualTo("账户池");
+        assertThat(accountPool.accountId()).isEqualTo("1001");
+        assertThat(accountPool.accountName()).isEqualTo("文野");
+        assertThat(accountPool.projectId()).isNull();
+        assertThat(accountPool.balance()).isEqualTo(-1200L);
+        assertThat(accountPool.currency()).isEqualTo("CNY");
+        AiplatformBillingPoolResponse projectPool = page.items().get(1);
+        assertThat(projectPool.kind()).isEqualTo(2);
+        assertThat(projectPool.projectId()).isEqualTo("100");
+        assertThat(projectPool.projectName()).isEqualTo("宠物店官网");
+        assertThat(projectPool.balance()).isEqualTo(4000L);
+    }
+
+    @Test
+    void given_entriesWire_when_listEntries_then_filtersForwardedAndRowsMapped() {
+        when(aiplatformClient.listBillingEntries("7101", "1001", "100", 2, 1, 20))
+                .thenReturn(new PageResponse<>(List.of(
+                        new AiplatformBillingEntryWireResponse(
+                                "7201", "7101", 1, "入账", 3, "手动充值", 500000L, 500000L, "CNY",
+                                "1001", "文野", null, null, "对公转账手动充值",
+                                "7001", "运营·账务", LocalDateTime.of(2026, 12, 5, 10, 0, 0)),
+                        new AiplatformBillingEntryWireResponse(
+                                "7202", "7101", 2, "扣减", null, null, -3000L, 497000L, "CNY",
+                                "1001", "文野", "100", "宠物店官网", null, null, null,
+                                LocalDateTime.of(2026, 12, 6, 10, 0, 0))), 2, 1, 20));
+
+        PageResponse<AiplatformBillingEntryResponse> page =
+                billingAppService.listEntries("7101", "1001", "100", 2, 1, 20);
+
+        verify(aiplatformClient).listBillingEntries("7101", "1001", "100", 2, 1, 20);
+        assertThat(page.total()).isEqualTo(2L);
+        AiplatformBillingEntryResponse credit = page.items().get(0);
+        assertThat(credit.entryId()).isEqualTo("7201");
+        assertThat(credit.kind()).isEqualTo(1);
+        assertThat(credit.kindName()).isEqualTo("入账");
+        assertThat(credit.source()).isEqualTo(3);
+        assertThat(credit.sourceName()).isEqualTo("手动充值");
+        assertThat(credit.amount()).isEqualTo(500000L);
+        assertThat(credit.balanceAfter()).isEqualTo(500000L);
+        assertThat(credit.accountName()).isEqualTo("文野");
+        assertThat(credit.note()).isEqualTo("对公转账手动充值");
+        assertThat(credit.operatorId()).isEqualTo("7001");
+        AiplatformBillingEntryResponse debit = page.items().get(1);
+        assertThat(debit.kind()).isEqualTo(2);
+        assertThat(debit.source()).isNull();
+        assertThat(debit.sourceName()).isNull();
+        assertThat(debit.amount()).isEqualTo(-3000L);
+        assertThat(debit.projectId()).isEqualTo("100");
+        assertThat(debit.projectName()).isEqualTo("宠物店官网");
+    }
+
+    @Test
+    void given_actionsWire_when_listActions_then_filtersForwardedAndDetailPassedThrough() {
+        when(aiplatformClient.listBillingActions(3, "1001", "100", 1, 20))
+                .thenReturn(new PageResponse<>(List.of(
+                        new AiplatformBillingActionRecordWireResponse(
+                                "751101", 3, "余额调整", "1001", "文野", null, null, "7101",
+                                -3000L, 20000L, 17000L, Map.of("reason", "平台故障退款返还"),
+                                "7001", "运营·账务", LocalDateTime.of(2026, 12, 5, 10, 0, 0))), 1, 1, 20));
+
+        PageResponse<AiplatformBillingActionRecordResponse> page =
+                billingAppService.listActions(3, "1001", "100", 1, 20);
+
+        verify(aiplatformClient).listBillingActions(3, "1001", "100", 1, 20);
+        assertThat(page.total()).isEqualTo(1L);
+        AiplatformBillingActionRecordResponse row = page.items().get(0);
+        assertThat(row.id()).isEqualTo("751101");
+        assertThat(row.actionType()).isEqualTo(3);
+        assertThat(row.actionTypeName()).isEqualTo("余额调整");
+        assertThat(row.accountName()).isEqualTo("文野");
+        assertThat(row.poolId()).isEqualTo("7101");
+        assertThat(row.amount()).isEqualTo(-3000L);
+        assertThat(row.balanceBefore()).isEqualTo(20000L);
+        assertThat(row.balanceAfter()).isEqualTo(17000L);
+        assertThat(row.detail()).isEqualTo(Map.of("reason", "平台故障退款返还"));
+        assertThat(row.operatorId()).isEqualTo("7001");
+        assertThat(row.operatorName()).isEqualTo("运营·账务");
+        assertThat(row.createdAt()).isEqualTo(LocalDateTime.of(2026, 12, 5, 10, 0, 0));
+    }
+
+    @Test
+    void given_paramsWire_when_listParams_then_allRowsMappedInOrder() {
+        when(aiplatformClient.listBillingParams()).thenReturn(List.of(
+                new AiplatformBillingParamWireResponse(
+                        "conversion_rate", new BigDecimal("1.2500000000"), "7001", "运营·账务",
+                        LocalDateTime.of(2026, 12, 5, 10, 0, 0)),
+                new AiplatformBillingParamWireResponse(
+                        "min_topup_fen", new BigDecimal("100"), null, null,
+                        LocalDateTime.of(2026, 12, 1, 9, 0, 0))));
+
+        List<AiplatformBillingParamResponse> params = billingAppService.listParams();
+
+        verify(aiplatformClient).listBillingParams();
+        assertThat(params).hasSize(2);
+        assertThat(params.get(0).paramKey()).isEqualTo("conversion_rate");
+        assertThat(params.get(0).paramValue()).isEqualByComparingTo(new BigDecimal("1.25"));
+        assertThat(params.get(0).operatorId()).isEqualTo("7001");
+        assertThat(params.get(0).operatorName()).isEqualTo("运营·账务");
+        assertThat(params.get(0).updatedAt()).isEqualTo(LocalDateTime.of(2026, 12, 5, 10, 0, 0));
+        assertThat(params.get(1).paramKey()).isEqualTo("min_topup_fen");
+        assertThat(params.get(1).paramValue()).isEqualByComparingTo(new BigDecimal("100"));
+        assertThat(params.get(1).operatorId()).isNull();
+    }
+
+    @Test
+    void given_projectBillingWire_when_projectBilling_then_poolAndSourceFieldsMapped() {
+        when(aiplatformClient.getProjectBilling("100")).thenReturn(new AiplatformProjectBillingWireResponse(
+                "100", new AiplatformProjectBillingWireResponse.Pool("7103", 4000L, "CNY"),
+                1, "账户余额", "1001", "文野",
+                Instant.parse("2026-12-02T10:00:00Z"), Instant.parse("2026-12-03T09:00:00Z"), true));
+
+        AiplatformProjectBillingResponse billing = billingAppService.projectBilling("100");
+
+        verify(aiplatformClient).getProjectBilling("100");
+        assertThat(billing.projectId()).isEqualTo("100");
+        assertThat(billing.pool()).isEqualTo(
+                new AiplatformProjectBillingResponse.Pool("7103", 4000L, "CNY"));
+        assertThat(billing.deductionSource()).isEqualTo(1);
+        assertThat(billing.deductionSourceName()).isEqualTo("账户余额");
+        assertThat(billing.sourceAccountId()).isEqualTo("1001");
+        assertThat(billing.sourceAccountName()).isEqualTo("文野");
+        assertThat(billing.sourceSelectedAt()).isEqualTo(Instant.parse("2026-12-02T10:00:00Z"));
+        assertThat(billing.flippedAt()).isEqualTo(Instant.parse("2026-12-03T09:00:00Z"));
+        assertThat(billing.paid()).isTrue();
+    }
+
+    @Test
+    void given_projectNeverPooledWire_when_projectBilling_then_nullPoolAndSourceKeepNull() {
+        when(aiplatformClient.getProjectBilling("101")).thenReturn(new AiplatformProjectBillingWireResponse(
+                "101", null, null, null, null, null, null, null, false));
+
+        AiplatformProjectBillingResponse billing = billingAppService.projectBilling("101");
+
+        assertThat(billing.pool()).isNull();
+        assertThat(billing.deductionSource()).isNull();
+        assertThat(billing.deductionSourceName()).isNull();
+        assertThat(billing.sourceAccountId()).isNull();
+        assertThat(billing.sourceAccountName()).isNull();
+        assertThat(billing.sourceSelectedAt()).isNull();
+        assertThat(billing.flippedAt()).isNull();
+        assertThat(billing.paid()).isFalse();
+    }
+
+    @Test
+    void given_prj001FromDownstream_when_projectBilling_then_errorEnvelopePropagatedWithoutMapping() {
+        when(aiplatformClient.getProjectBilling("not-a-number")).thenThrow(AiplatformUpstreamException.from(
+                new OpenApiClientException(404,
+                        "{\"code\":4001,\"message\":\"项目不存在\",\"data\":null}")));
+
+        assertThatThrownBy(() -> billingAppService.projectBilling("not-a-number"))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    // PRJ_001 → HTTP 404 + 数字业务码 4001（域码 4×1000＋1）原样透传
+                    assertThat(upstream.httpStatus()).isEqualTo(404);
+                    assertThat(upstream.envelopeCode()).isEqualTo(4001);
+                    assertThat(upstream.getMessage()).isEqualTo("项目不存在");
                 });
     }
 

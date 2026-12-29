@@ -55,7 +55,10 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingBala
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingEntryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingGrantWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingManualTopupWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingParamWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingPoolWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingReselectSourceWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProjectBillingWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformLoginIdentifierWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCostOverviewWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCostWindowWireRequest;
@@ -641,6 +644,7 @@ class AiplatformRbacEnforcementIntegrationTest {
     // 账户运营（issue #144——#137 阶段 7，aiplatform #535 计费⑤／ADR-0047：赠送/手动充值录入/余额调整/
     // 扣减源调整/计费运营参数调整五写口——每写口一码，零读面无菜单叶）
     private static final String USER_READ_PERMISSION = "admin:aiplatform:user:read";
+    private static final String BILLING_READ_PERMISSION = "admin:aiplatform:billing:read";
     private static final String BILLING_GRANT_PERMISSION = "admin:aiplatform:billing:grant";
     private static final String BILLING_MANUAL_TOPUP_PERMISSION = "admin:aiplatform:billing:manual-topup";
     private static final String BILLING_ADJUST_PERMISSION = "admin:aiplatform:billing:adjust";
@@ -648,9 +652,15 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String BILLING_PARAM_PERMISSION = "admin:aiplatform:billing:param";
     /** 账户寻址（TSID 十进制串——provider 侧 Long；用户路径 {accountId} 绑定 Long）。 */
     private static final long BILLING_ACCOUNT_ID = 3869300001000101L;
-    /** 项目寻址（TSID 十进制串——provider 侧 Long；扣减源调整口为 Long 路径参数）。 */
+    /** 项目寻址（TSID 十进制串——provider 侧 Long；项目资金/扣减源路径参数）。 */
     private static final long BILLING_PROJECT_ID = 3869300001000202L;
     private static final String BILLING_ENDPOINT = "/api/admin/aiplatform/billing";
+    private static final String BILLING_POOLS_ENDPOINT = BILLING_ENDPOINT + "/pools";
+    private static final String BILLING_ENTRIES_ENDPOINT = BILLING_ENDPOINT + "/entries";
+    private static final String BILLING_ACTIONS_ENDPOINT = BILLING_ENDPOINT + "/actions";
+    private static final String BILLING_PARAMS_ENDPOINT = BILLING_ENDPOINT + "/params";
+    private static final String PROJECT_BILLING_ENDPOINT =
+            "/api/admin/aiplatform/projects/" + BILLING_PROJECT_ID + "/billing";
     private static final String USERS_ENDPOINT = "/api/admin/aiplatform/users";
     private static final String USER_ACCOUNT_ENDPOINT = USERS_ENDPOINT + "/" + BILLING_ACCOUNT_ID;
     private static final String USER_PROJECTS_ENDPOINT = USER_ACCOUNT_ENDPOINT + "/projects";
@@ -664,8 +674,11 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String OLD_BILLING_GRANT_ENDPOINT = BILLING_ENDPOINT + "/grant";
     private static final String OLD_BILLING_MANUAL_TOPUP_ENDPOINT = BILLING_ENDPOINT + "/manual-topups";
     private static final String OLD_BILLING_ADJUST_ENDPOINT = BILLING_ENDPOINT + "/adjustments";
-    private static final String BILLING_DEDUCTION_SOURCE_ENDPOINT =
+    /** 旧混合扣减源路径（#163 删除，无兼容期）：迁至 /projects/{projectId}/billing/deduction-source。 */
+    private static final String OLD_BILLING_DEDUCTION_SOURCE_ENDPOINT =
             BILLING_ENDPOINT + "/projects/" + BILLING_PROJECT_ID + "/deduction-source";
+    private static final String BILLING_DEDUCTION_SOURCE_ENDPOINT =
+            PROJECT_BILLING_ENDPOINT + "/deduction-source";
     /** 计费运营参数自然键（开发库种子键 conversion_rate——全局折算率，初值 1）。 */
     private static final String BILLING_PARAM_KEY = "conversion_rate";
     private static final String BILLING_PARAM_ENDPOINT = BILLING_ENDPOINT + "/params/" + BILLING_PARAM_KEY;
@@ -744,6 +757,7 @@ class AiplatformRbacEnforcementIntegrationTest {
     private String usernameWithRunRecordsOnly;
     private String usernameWithSafetyRecordOnly;
     private String usernameWithUserReadOnly;
+    private String usernameWithBillingReadOnly;
 
     // 在 mocked client 调用瞬间抓取 RequestContext——证明 operator 身份抵达出站调用点
     // （供 OpenApiClient 带 X-User-Id/X-User-Name 出站头，issue #66/#69/#70 断言必带）
@@ -868,6 +882,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         usernameWithRunRecordsOnly = "aiplarro" + suffix;
         usernameWithSafetyRecordOnly = "aiplasro" + suffix;
         usernameWithUserReadOnly = "aiplauro" + suffix;
+        usernameWithBillingReadOnly = "aiplabro" + suffix;
 
         Long readRoleId = roleAppService.create(
                 new CreateRoleCommand("AI平台读权限_" + suffix, "AIPLAREAD_" + suffix,
@@ -1351,6 +1366,18 @@ class AiplatformRbacEnforcementIntegrationTest {
         userAppService.assignRoles(userReadOnlyUserId,
                 new AssignRolesCommand(List.of(userReadOnlyRoleId)));
 
+        // 仅 billing:read 单读码（#163）——钉死余额与流水五读口只读放行、不越权写口与其他域
+        Long billingReadOnlyRoleId = roleAppService.create(
+                new CreateRoleCommand("AI平台余额流水仅读_" + suffix, "AIPLABLRO_" + suffix,
+                        "AI 平台余额与流水查看权限", 133, null));
+        roleAppService.assignPermissions(billingReadOnlyRoleId,
+                new AssignPermissionsCommand(List.of(BILLING_READ_PERMISSION)));
+        Long billingReadOnlyUserId = userAppService.create(
+                new CreateAdminUserCommand(usernameWithBillingReadOnly, PASSWORD,
+                        "余额流水观测员_" + suffix, null, null, null));
+        userAppService.assignRoles(billingReadOnlyUserId,
+                new AssignRolesCommand(List.of(billingReadOnlyRoleId)));
+
         // 200 用例：aiplatform 下游 mock，证明通路接通（不依赖真实 aiplatform 服务）
         when(aiplatformClient.listOrders(any(), anyInt(), anyInt())).thenReturn(new PageResponse<>(
                 List.of(new AiplatformOrderSummaryWireResponse(
@@ -1830,6 +1857,48 @@ class AiplatformRbacEnforcementIntegrationTest {
                                 null, null, "7101", -3000L, 20000L, 17000L,
                                 Map.of("reason", "平台故障返还"), "7001", "运营·账务",
                                 LocalDateTime.of(2026, 12, 5, 10, 0, 0))), 1, 1, 20));
+        // 余额与流水域五读口 mock（#163，出站对齐平台 #750/#751）
+        when(aiplatformClient.listBillingPools(any(), any(), anyInt(), anyInt()))
+                .thenReturn(new PageResponse<>(List.of(
+                        new AiplatformBillingPoolWireResponse(
+                                "7101", 1, "账户池", String.valueOf(BILLING_ACCOUNT_ID), "文野",
+                                null, null, -1200L, "CNY"),
+                        new AiplatformBillingPoolWireResponse(
+                                "7103", 2, "项目池", null, null,
+                                String.valueOf(BILLING_PROJECT_ID), "英语学习助手", 4000L, "CNY")),
+                        2, 1, 20));
+        when(aiplatformClient.listBillingEntries(any(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(new PageResponse<>(List.of(
+                        new AiplatformBillingEntryWireResponse(
+                                "7201", "7101", 1, "入账", 3, "手动充值", 500000L, 500000L, "CNY",
+                                String.valueOf(BILLING_ACCOUNT_ID), "文野", null, null, "对公转账手动充值",
+                                "7001", "运营·账务", LocalDateTime.of(2026, 12, 5, 10, 0, 0)),
+                        new AiplatformBillingEntryWireResponse(
+                                "7202", "7101", 2, "扣减", null, null, -3000L, 497000L, "CNY",
+                                String.valueOf(BILLING_ACCOUNT_ID), "文野",
+                                String.valueOf(BILLING_PROJECT_ID), "英语学习助手",
+                                null, null, null, LocalDateTime.of(2026, 12, 6, 10, 0, 0))), 2, 1, 20));
+        when(aiplatformClient.listBillingActions(any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(new PageResponse<>(List.of(
+                        new AiplatformBillingActionRecordWireResponse(
+                                "751101", 3, "余额调整", String.valueOf(BILLING_ACCOUNT_ID), "文野",
+                                null, null, "7101", -3000L, 20000L, 17000L,
+                                Map.of("reason", "平台故障返还"), "7001", "运营·账务",
+                                LocalDateTime.of(2026, 12, 5, 10, 0, 0))), 1, 1, 20));
+        when(aiplatformClient.listBillingParams()).thenReturn(List.of(
+                new AiplatformBillingParamWireResponse(
+                        BILLING_PARAM_KEY, new BigDecimal("1.2500000000"), "7001", "运营·账务",
+                        LocalDateTime.of(2026, 12, 5, 10, 0, 0)),
+                new AiplatformBillingParamWireResponse(
+                        "min_topup_fen", new BigDecimal("100"), null, null,
+                        LocalDateTime.of(2026, 12, 1, 9, 0, 0))));
+        when(aiplatformClient.getProjectBilling(eq(String.valueOf(BILLING_PROJECT_ID))))
+                .thenReturn(new AiplatformProjectBillingWireResponse(
+                        String.valueOf(BILLING_PROJECT_ID),
+                        new AiplatformProjectBillingWireResponse.Pool("7103", 4000L, "CNY"),
+                        1, "账户余额", String.valueOf(BILLING_ACCOUNT_ID), "文野",
+                        Instant.parse("2026-12-02T10:00:00Z"),
+                        Instant.parse("2026-12-03T09:00:00Z"), true));
         // 飞轮/知识观测三读口 mock（#145）：飞轮三个数（有命中行＋无命中行＋summary 两组）/
         // 命中留痕（命中行＋降级行）/ 向量健康（当次探活可用）
         when(aiplatformClient.getFlywheelStats(anyInt(), anyInt()))
@@ -8240,16 +8309,18 @@ class AiplatformRbacEnforcementIntegrationTest {
         verify(aiplatformClient).adjustParam(BILLING_PARAM_KEY,
                 new AiplatformBillingAdjustParamWireRequest(new BigDecimal("1.25")));
 
-        // 读写分权：写码不含 user:read → 五读口 403
+        // 读写分权：写码不含 user:read / billing:read → 用户五读口与余额与流水五读口 403
         for (String path : List.of(USERS_ENDPOINT, USER_ACCOUNT_ENDPOINT, USER_PROJECTS_ENDPOINT,
-                USER_BILLING_ENTRIES_ENDPOINT, USER_BILLING_ACTIONS_ENDPOINT)) {
+                USER_BILLING_ENTRIES_ENDPOINT, USER_BILLING_ACTIONS_ENDPOINT,
+                BILLING_POOLS_ENDPOINT, BILLING_ENTRIES_ENDPOINT, BILLING_ACTIONS_ENDPOINT,
+                BILLING_PARAMS_ENDPOINT, PROJECT_BILLING_ENDPOINT)) {
             assertThat(getWithToken(path, token).getStatusCode()).as("读口 %s 应 403", path)
                     .isEqualTo(HttpStatus.FORBIDDEN);
         }
     }
 
     @Test
-    @DisplayName("仅 billing:grant 单写码 → 用户赠送 200，其余用户写口/扣减源/参数 403（敏感码彼此独立）")
+    @DisplayName("仅 billing:grant 单写码 → 用户赠送 200，其余用户写口/扣减源/参数/五读口 403（敏感码彼此独立）")
     void given_billingGrantOnly_when_billingEndpoints_then_onlyGrantAllowed() {
         String grantOnlyToken = login(usernameWithBillingGrantOnly);
         assertThat(postWithToken(USER_BILLING_GRANT_ENDPOINT, USER_GRANT_BODY, grantOnlyToken).getStatusCode())
@@ -8262,6 +8333,12 @@ class AiplatformRbacEnforcementIntegrationTest {
                 .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(postWithToken(BILLING_PARAM_ENDPOINT, BILLING_PARAM_BODY, grantOnlyToken).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
+        for (String path : List.of(BILLING_POOLS_ENDPOINT, BILLING_ENTRIES_ENDPOINT,
+                BILLING_ACTIONS_ENDPOINT, BILLING_PARAMS_ENDPOINT, PROJECT_BILLING_ENDPOINT)) {
+            assertThat(getWithToken(path, grantOnlyToken).getStatusCode())
+                    .as("单写码不应带入读口 %s", path)
+                    .isEqualTo(HttpStatus.FORBIDDEN);
+        }
     }
 
     @Test
@@ -8352,7 +8429,7 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("旧混合写口 /billing/grant|manual-topups|adjustments 已删除 → 404（无兼容期）")
+    @DisplayName("旧混合写口 /billing/grant|manual-topups|adjustments 与旧扣减源混合路径已删除 → 404（无兼容期）")
     void given_oldMixedBillingPaths_when_post_then_404() {
         String token = login(usernameWithBillingWrite);
         assertThat(postWithToken(OLD_BILLING_GRANT_ENDPOINT, USER_GRANT_BODY, token).getStatusCode())
@@ -8361,6 +8438,195 @@ class AiplatformRbacEnforcementIntegrationTest {
                 .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(postWithToken(OLD_BILLING_ADJUST_ENDPOINT, USER_ADJUST_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.NOT_FOUND);
+        // #163：旧混合扣减源路径 /billing/projects/{projectId}/deduction-source 迁至
+        // /projects/{projectId}/billing/deduction-source，旧路径不得在场
+        assertThat(postWithToken(OLD_BILLING_DEDUCTION_SOURCE_ENDPOINT, BILLING_DEDUCTION_SOURCE_BODY, token)
+                .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    // ========== 余额与流水（#163，父 spec #160 第 6 节——billing:read 五读口 + 计费参数/项目
+    // 扣减源两写口；敏感码分权 + 北向出口形状 + 查询参数映射 + PRJ_001 透传）==========
+
+    @Test
+    @DisplayName("非超管且缺少权限 → 余额与流水五读口全 403（无码不串）")
+    void given_nonSuperAdminWithoutPermission_when_billingReadEndpoints_then_403() {
+        String token = login(usernameWithoutPermission);
+        for (String path : List.of(BILLING_POOLS_ENDPOINT, BILLING_ENTRIES_ENDPOINT,
+                BILLING_ACTIONS_ENDPOINT, BILLING_PARAMS_ENDPOINT, PROJECT_BILLING_ENDPOINT)) {
+            assertThat(getWithToken(path, token).getStatusCode()).as("读口 %s 应 403", path)
+                    .isEqualTo(HttpStatus.FORBIDDEN);
+        }
+    }
+
+    @Test
+    @DisplayName("未登录访问余额与流水五读口返回 401")
+    void given_unauthenticated_when_billingReadEndpoints_then_401() {
+        for (String path : List.of(BILLING_POOLS_ENDPOINT, BILLING_ENTRIES_ENDPOINT,
+                BILLING_ACTIONS_ENDPOINT, BILLING_PARAMS_ENDPOINT, PROJECT_BILLING_ENDPOINT)) {
+            assertThat(getWithToken(path, null).getStatusCode()).as("读口 %s 应 401", path)
+                    .isEqualTo(HttpStatus.UNAUTHORIZED);
+        }
+    }
+
+    @Test
+    @DisplayName("超管（SUPER_ADMIN 角色、未授予 billing:read 码）→ 余额与流水五读口 200（框架 bypass 放行）")
+    void given_superAdminWithoutBillingReadCode_when_billingReads_then_200ByBypass() {
+        String token = loginFreshSuperAdmin("aiplabsa");
+        for (String path : List.of(BILLING_POOLS_ENDPOINT, BILLING_ENTRIES_ENDPOINT,
+                BILLING_ACTIONS_ENDPOINT, BILLING_PARAMS_ENDPOINT, PROJECT_BILLING_ENDPOINT)) {
+            assertThat(getWithToken(path, token).getStatusCode()).as("读口 %s 应 200", path)
+                    .isEqualTo(HttpStatus.OK);
+        }
+    }
+
+    @Test
+    @DisplayName("仅有 billing:read → 五读口 200（形状镜像平台契约＋查询参数透传），五写口与其他域读口 403")
+    void given_billingReadOnly_when_billingReads_then_200_andWritesAndOtherDomainsForbidden() throws Exception {
+        String token = login(usernameWithBillingReadOnly);
+
+        // 1) 余额池清单：kind/keyword 透传、分页 1-based、行带可为负余额与账户/项目名称
+        ResponseEntity<String> pools = getWithToken(
+                BILLING_POOLS_ENDPOINT + "?kind=1&keyword=wenye&page=2&size=10", token);
+        assertThat(pools.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode poolPage = objectMapper.readTree(pools.getBody()).path("data");
+        assertThat(poolPage.path("total").asLong()).isEqualTo(2L);
+        assertThat(poolPage.path("page").asInt()).isEqualTo(1);
+        assertThat(poolPage.path("size").asInt()).isEqualTo(20);
+        JsonNode accountPool = poolPage.path("items").get(0);
+        assertThat(accountPool.fieldNames()).toIterable().containsExactly(
+                "poolId", "kind", "kindName", "accountId", "accountName",
+                "projectId", "projectName", "balance", "currency");
+        assertThat(accountPool.path("poolId").asText()).isEqualTo("7101");
+        assertThat(accountPool.path("kind").asInt()).isEqualTo(1);
+        assertThat(accountPool.path("kindName").asText()).isEqualTo("账户池");
+        assertThat(accountPool.path("accountId").asText()).isEqualTo(String.valueOf(BILLING_ACCOUNT_ID));
+        assertThat(accountPool.path("accountName").asText()).isEqualTo("文野");
+        assertThat(accountPool.path("projectId").isNull()).isTrue();
+        assertThat(accountPool.path("balance").asLong()).isEqualTo(-1200L);
+        assertThat(accountPool.path("currency").asText()).isEqualTo("CNY");
+        JsonNode projectPool = poolPage.path("items").get(1);
+        assertThat(projectPool.path("kind").asInt()).isEqualTo(2);
+        assertThat(projectPool.path("projectId").asText()).isEqualTo(String.valueOf(BILLING_PROJECT_ID));
+        assertThat(projectPool.path("projectName").asText()).isEqualTo("英语学习助手");
+        verify(aiplatformClient).listBillingPools(1, "wenye", 2, 10);
+
+        // 2) 流水清单：四维筛选透传、入账来源仅入账行、带符号金额、账户/项目名称
+        ResponseEntity<String> entries = getWithToken(BILLING_ENTRIES_ENDPOINT
+                + "?poolId=7101&accountId=" + BILLING_ACCOUNT_ID
+                + "&projectId=" + BILLING_PROJECT_ID + "&kind=2&page=1&size=20", token);
+        assertThat(entries.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode entryPage = objectMapper.readTree(entries.getBody()).path("data");
+        assertThat(entryPage.path("total").asLong()).isEqualTo(2L);
+        JsonNode creditRow = entryPage.path("items").get(0);
+        assertThat(creditRow.fieldNames()).toIterable().containsExactly(
+                "entryId", "poolId", "kind", "kindName", "source", "sourceName",
+                "amount", "balanceAfter", "currency", "accountId", "accountName",
+                "projectId", "projectName", "note", "operatorId", "operatorName", "createdAt");
+        assertThat(creditRow.path("kind").asInt()).isEqualTo(1);
+        assertThat(creditRow.path("source").asInt()).isEqualTo(3);
+        assertThat(creditRow.path("sourceName").asText()).isEqualTo("手动充值");
+        assertThat(creditRow.path("amount").asLong()).isEqualTo(500000L);
+        assertThat(creditRow.path("balanceAfter").asLong()).isEqualTo(500000L);
+        JsonNode debitRow = entryPage.path("items").get(1);
+        assertThat(debitRow.path("kind").asInt()).isEqualTo(2);
+        assertThat(debitRow.path("source").isNull()).isTrue();
+        assertThat(debitRow.path("amount").asLong()).isEqualTo(-3000L);
+        assertThat(debitRow.path("projectName").asText()).isEqualTo("英语学习助手");
+        verify(aiplatformClient).listBillingEntries("7101", String.valueOf(BILLING_ACCOUNT_ID),
+                String.valueOf(BILLING_PROJECT_ID), 2, 1, 20);
+
+        // 3) 操作记录：actionType/accountId/projectId 透传、detail 原样、前后余额快照
+        ResponseEntity<String> actions = getWithToken(BILLING_ACTIONS_ENDPOINT
+                + "?actionType=3&accountId=" + BILLING_ACCOUNT_ID
+                + "&projectId=" + BILLING_PROJECT_ID + "&page=1&size=20", token);
+        assertThat(actions.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode actionPage = objectMapper.readTree(actions.getBody()).path("data");
+        assertThat(actionPage.path("total").asLong()).isEqualTo(1L);
+        JsonNode actionRow = actionPage.path("items").get(0);
+        assertThat(actionRow.fieldNames()).toIterable().containsExactly(
+                "id", "actionType", "actionTypeName", "accountId", "accountName",
+                "projectId", "projectName", "poolId", "amount", "balanceBefore", "balanceAfter",
+                "detail", "operatorId", "operatorName", "createdAt");
+        assertThat(actionRow.path("actionType").asInt()).isEqualTo(3);
+        assertThat(actionRow.path("actionTypeName").asText()).isEqualTo("余额调整");
+        assertThat(actionRow.path("detail").path("reason").asText()).isEqualTo("平台故障返还");
+        assertThat(actionRow.path("balanceBefore").asLong()).isEqualTo(20000L);
+        assertThat(actionRow.path("balanceAfter").asLong()).isEqualTo(17000L);
+        verify(aiplatformClient).listBillingActions(3, String.valueOf(BILLING_ACCOUNT_ID),
+                String.valueOf(BILLING_PROJECT_ID), 1, 20);
+
+        // 4) 计费参数清单：不分页裸数组、paramKey 升序、paramValue 数值/operator/updatedAt
+        ResponseEntity<String> params = getWithToken(BILLING_PARAMS_ENDPOINT, token);
+        assertThat(params.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode paramsData = objectMapper.readTree(params.getBody()).path("data");
+        assertThat(paramsData.isArray()).isTrue();
+        assertThat(paramsData).hasSize(2);
+        JsonNode rateRow = paramsData.get(0);
+        assertThat(rateRow.fieldNames()).toIterable().containsExactly(
+                "paramKey", "paramValue", "operatorId", "operatorName", "updatedAt");
+        assertThat(rateRow.path("paramKey").asText()).isEqualTo(BILLING_PARAM_KEY);
+        assertThat(rateRow.path("paramValue").decimalValue()).isEqualByComparingTo(new BigDecimal("1.25"));
+        assertThat(rateRow.path("operatorId").asText()).isEqualTo("7001");
+        assertThat(rateRow.path("operatorName").asText()).isEqualTo("运营·账务");
+        assertThat(rateRow.path("updatedAt").asText()).isEqualTo("2026-12-05T10:00:00");
+        assertThat(paramsData.get(1).path("paramKey").asText()).isEqualTo("min_topup_fen");
+        assertThat(paramsData.get(1).path("operatorId").isNull()).isTrue();
+        verify(aiplatformClient).listBillingParams();
+
+        // 5) 项目余额与扣减源只读：pool 可 null、扣减源/定格账户/时间/paid 九件
+        ResponseEntity<String> projectBilling = getWithToken(PROJECT_BILLING_ENDPOINT, token);
+        assertThat(projectBilling.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode billingData = objectMapper.readTree(projectBilling.getBody()).path("data");
+        assertThat(billingData.fieldNames()).toIterable().containsExactly(
+                "projectId", "pool", "deductionSource", "deductionSourceName",
+                "sourceAccountId", "sourceAccountName", "sourceSelectedAt", "flippedAt", "paid");
+        assertThat(billingData.path("projectId").asText()).isEqualTo(String.valueOf(BILLING_PROJECT_ID));
+        assertThat(billingData.path("pool").fieldNames()).toIterable().containsExactly(
+                "poolId", "balance", "currency");
+        assertThat(billingData.path("pool").path("poolId").asText()).isEqualTo("7103");
+        assertThat(billingData.path("pool").path("balance").asLong()).isEqualTo(4000L);
+        assertThat(billingData.path("deductionSource").asInt()).isEqualTo(1);
+        assertThat(billingData.path("deductionSourceName").asText()).isEqualTo("账户余额");
+        assertThat(billingData.path("sourceAccountId").asText())
+                .isEqualTo(String.valueOf(BILLING_ACCOUNT_ID));
+        assertThat(billingData.path("sourceAccountName").asText()).isEqualTo("文野");
+        assertThat(billingData.path("paid").asBoolean()).isTrue();
+        verify(aiplatformClient).getProjectBilling(String.valueOf(BILLING_PROJECT_ID));
+
+        // 读写分权：billing:read 不越权五写口
+        assertThat(postWithToken(USER_BILLING_GRANT_ENDPOINT, USER_GRANT_BODY, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(postWithToken(USER_BILLING_MANUAL_TOPUP_ENDPOINT, USER_MANUAL_TOPUP_BODY, token)
+                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(postWithToken(USER_BILLING_ADJUST_ENDPOINT, USER_ADJUST_BODY, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(postWithToken(BILLING_DEDUCTION_SOURCE_ENDPOINT, BILLING_DEDUCTION_SOURCE_BODY, token)
+                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(postWithToken(BILLING_PARAM_ENDPOINT, BILLING_PARAM_BODY, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+
+        // 域级读码不串：user:read 读口与订单读口 403
+        assertThat(getWithToken(USERS_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(ORDERS_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("项目资金下游 404 PRJ_001（项目不存在或畸形 id）→ 北向 HTTP 404 + 信封 code=4001 + message 原文")
+    void given_prj001FromDownstream_when_projectBilling_then_errorEnvelopePassedThrough() throws Exception {
+        doThrow(AiplatformUpstreamException.from(
+                new OpenApiClientException(404,
+                        "{\"code\":4001,\"message\":\"项目不存在\",\"data\":null}")))
+                .when(aiplatformClient).getProjectBilling("not-a-number");
+
+        String token = login(usernameWithBillingReadOnly);
+        ResponseEntity<String> response = getWithToken(
+                "/api/admin/aiplatform/projects/not-a-number/billing", token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        JsonNode root = objectMapper.readTree(response.getBody());
+        assertThat(root.path("code").asInt()).isEqualTo(4001);
+        assertThat(root.path("message").asText()).isEqualTo("项目不存在");
+        assertThat(root.path("data").isNull()).isTrue();
     }
 
     // ========== 飞轮三个数＋知识观测（#145，#137 阶段 8——flywheel:read / knowledge:read 两读码，

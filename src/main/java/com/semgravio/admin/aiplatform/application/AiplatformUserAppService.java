@@ -78,7 +78,7 @@ public class AiplatformUserAppService {
         PageResponse<AiplatformBillingEntryWireResponse> wirePage =
                 aiplatformClient.listBillingEntriesByAccount(accountId, page, size);
         List<AiplatformBillingEntryResponse> items = wirePage.items().stream()
-                .map(AiplatformUserAppService::toBillingEntry)
+                .map(AiplatformBillingViews::toBillingEntry)
                 .toList();
         return new PageResponse<>(items, wirePage.total(), wirePage.page(), wirePage.size());
     }
@@ -92,7 +92,7 @@ public class AiplatformUserAppService {
         PageResponse<AiplatformBillingActionRecordWireResponse> wirePage =
                 aiplatformClient.listBillingActionsByAccount(accountId, page, size);
         List<AiplatformBillingActionRecordResponse> items = wirePage.items().stream()
-                .map(AiplatformUserAppService::toBillingActionRecord)
+                .map(AiplatformBillingViews::toBillingActionRecord)
                 .toList();
         return new PageResponse<>(items, wirePage.total(), wirePage.page(), wirePage.size());
     }
@@ -121,21 +121,4 @@ public class AiplatformUserAppService {
                 .toList();
     }
 
-    private static AiplatformBillingEntryResponse toBillingEntry(AiplatformBillingEntryWireResponse wire) {
-        return new AiplatformBillingEntryResponse(
-                wire.entryId(), wire.poolId(), wire.kind(), wire.kindName(),
-                wire.source(), wire.sourceName(), wire.amount(), wire.balanceAfter(),
-                wire.currency(), wire.accountId(), wire.accountName(),
-                wire.projectId(), wire.projectName(), wire.note(),
-                wire.operatorId(), wire.operatorName(), wire.createdAt());
-    }
-
-    private static AiplatformBillingActionRecordResponse toBillingActionRecord(
-            AiplatformBillingActionRecordWireResponse wire) {
-        return new AiplatformBillingActionRecordResponse(
-                wire.id(), wire.actionType(), wire.actionTypeName(),
-                wire.accountId(), wire.accountName(), wire.projectId(), wire.projectName(),
-                wire.poolId(), wire.amount(), wire.balanceBefore(), wire.balanceAfter(),
-                wire.detail(), wire.operatorId(), wire.operatorName(), wire.createdAt());
-    }
 }
