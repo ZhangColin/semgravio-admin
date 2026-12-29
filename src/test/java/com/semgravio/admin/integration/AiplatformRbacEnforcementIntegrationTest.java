@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -86,6 +87,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractAct
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractRecordWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractSignWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKeepRunningToggleWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformMaterialSummaryWireResponse;
@@ -140,6 +142,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProjectCost
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProjectDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProjectFileContentWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProjectFilesWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProjectListWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProjectSummaryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformReclaimWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformResourceOverviewWireResponse;
@@ -381,6 +384,8 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String PROJECT_RECLAIM_PERMISSION = "admin:aiplatform:project:reclaim";
     private static final String WORKSPACE_RECLAIM_PERMISSION = "admin:aiplatform:workspace:reclaim";
     private static final String PROJECT_RECLAIM_ENDPOINT = PROJECT_DETAIL_ENDPOINT + "/reclaim";
+    private static final String PROJECT_KEEP_RUNNING_PERMISSION = "admin:aiplatform:project:keep-running";
+    private static final String PROJECT_KEEP_RUNNING_ENDPOINT = PROJECT_DETAIL_ENDPOINT + "/keep-running";
     private static final String COST_READ_PERMISSION = "admin:aiplatform:cost:read";
     private static final String COSTS_ENDPOINT = "/api/admin/aiplatform/costs";
     private static final String COST_FROM = "2026-09-01T00:00:00Z";
@@ -728,6 +733,7 @@ class AiplatformRbacEnforcementIntegrationTest {
     private String usernameWithResourceSweep;
     private String usernameWithTimeBandRuleWrite;
     private String usernameWithReclaim;
+    private String usernameWithKeepRunning;
     private String usernameWithBillingWrite;
     private String usernameWithBillingGrantOnly;
     private String usernameWithFlywheelOnly;
@@ -739,6 +745,9 @@ class AiplatformRbacEnforcementIntegrationTest {
     // （供 OpenApiClient 带 X-User-Id/X-User-Name 出站头，issue #66/#69/#70 断言必带）
     private final AtomicReference<Long> capturedOperatorId = new AtomicReference<>();
     private final AtomicReference<String> capturedOperatorName = new AtomicReference<>();
+    /** 保持运行开关写出站 wire 载荷快照（#159 透传断言）。 */
+    private final AtomicReference<AiplatformKeepRunningToggleWireRequest> capturedKeepRunningCommand =
+            new AtomicReference<>();
     /** 智能体配置全量写出站 wire 载荷快照（#155 透传断言）。 */
     private final AtomicReference<AiplatformAgentConfigUpdateWireRequest> capturedAgentConfigUpdate =
             new AtomicReference<>();
@@ -789,6 +798,8 @@ class AiplatformRbacEnforcementIntegrationTest {
     private String timeBandRuleWriteUserNickname;
     private Long reclaimUserId;
     private String reclaimUserNickname;
+    private Long keepRunningUserId;
+    private String keepRunningUserNickname;
     private Long billingWriteUserId;
     private String billingWriteUserNickname;
 
@@ -810,6 +821,7 @@ class AiplatformRbacEnforcementIntegrationTest {
     void setUp() {
         capturedOperatorId.set(null);
         capturedOperatorName.set(null);
+        capturedKeepRunningCommand.set(null);
         capturedAgentConfigUpdate.set(null);
         capturedBillingOperatorIds.clear();
         capturedBillingOperatorNames.clear();
@@ -853,6 +865,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         usernameWithResourceSweep = "aiplarswp" + suffix;
         usernameWithTimeBandRuleWrite = "aiplatbrw" + suffix;
         usernameWithReclaim = "aiplarcl" + suffix;
+        usernameWithKeepRunning = "aiplakrn" + suffix;
         usernameWithBillingWrite = "aiplablwr" + suffix;
         usernameWithBillingGrantOnly = "aiplabgon" + suffix;
         usernameWithFlywheelOnly = "aiplaflyo" + suffix;
@@ -1358,6 +1371,21 @@ class AiplatformRbacEnforcementIntegrationTest {
         userAppService.assignRoles(reclaimUserId,
                 new AssignRolesCommand(List.of(reclaimRoleId)));
 
+        // 「保持运行」开关写码专用运营（project:keep-running，无读码——窄幅动刀面最小授权，issue #159
+        // 镜像 aiplatform #740/#741）——操作者透传断言用其 id/昵称（provider 落 prj_keep_running_actions
+        // 操作记录，X-User-Id/X-User-Name 必填，缺头 400 PRJ_109 拒）
+        Long keepRunningRoleId = roleAppService.create(
+                new CreateRoleCommand("AI平台保持运行开关_" + suffix, "AIPLAKRN_" + suffix,
+                        "AI 平台项目保持运行开关权限", 131, null));
+        roleAppService.assignPermissions(keepRunningRoleId,
+                new AssignPermissionsCommand(List.of(PROJECT_KEEP_RUNNING_PERMISSION)));
+        keepRunningUserNickname = "保持运行运营_" + suffix;
+        keepRunningUserId = userAppService.create(
+                new CreateAdminUserCommand(usernameWithKeepRunning, PASSWORD,
+                        keepRunningUserNickname, null, null, null));
+        userAppService.assignRoles(keepRunningUserId,
+                new AssignRolesCommand(List.of(keepRunningRoleId)));
+
         // 账户运营五写码专用运营（grant+manual-topup+adjust+deduction-source+param，无读码——五口全写
         // 零读面，#144）——操作者透传断言用其 id/昵称（provider 落 append-only 操作者留痕，缺头落空
         // NULL 不拦——账户运营面无操作者守卫，区别于 PRJ 域写口）
@@ -1486,15 +1514,9 @@ class AiplatformRbacEnforcementIntegrationTest {
                         PROJECT_ID, "英语学习助手", EXTERNAL_ID, "文野",
                         1, "官网", 3, "已归档", true,
                         LocalDateTime.of(2026, 8, 1, 9, 0, 0),
-                        LocalDateTime.of(2026, 9, 1, 12, 0, 0))), 7, 2, 50));
-        when(aiplatformClient.getProject(eq(PROJECT_ID))).thenReturn(new AiplatformProjectDetailWireResponse(
-                PROJECT_ID, "英语学习助手", EXTERNAL_ID, "文野", "3829492009999999",
-                1, "官网", 1, "进行中", false, null,  // archived, needsUserSupplement（provider 未发版窗口 null）
-                LocalDateTime.of(2026, 9, 10, 14, 20, 0), LocalDateTime.of(2026, 9, 14, 18, 30, 0),
-                LocalDateTime.of(2026, 9, 10, 20, 0, 0), LocalDateTime.of(2026, 9, 11, 8, 0, 0),
-                new AiplatformOrderBriefWireResponse(ORDER_ID, 2, "已报价"),
-                new AiplatformOrderBriefWireResponse("3829492005555444", 4, "已归档"),
-                new AiplatformProjectDetailWireResponse.CostSummary(Map.of("CNY", new BigDecimal("12.3456")), true)));
+                        LocalDateTime.of(2026, 9, 1, 12, 0, 0), true)), 7, 2, 50));
+        when(aiplatformClient.getProject(eq(PROJECT_ID))).thenReturn(
+                projectDetailWire(true, "给客户A演示", LocalDateTime.of(2026, 12, 29, 10, 0, 0), true));
         when(aiplatformClient.getConversation(eq(PROJECT_ID))).thenReturn(List.of(
                 new AiplatformConversationEntryWireResponse(
                         90001L, 1, "用户发言", null, "首页加一个轮播图",
@@ -1547,7 +1569,7 @@ class AiplatformRbacEnforcementIntegrationTest {
                         LocalDateTime.of(2026, 9, 14, 22, 10, 0),
                         2147483648L, LocalDateTime.of(2026, 9, 14, 22, 11, 0), null, null, null,
                         new AiplatformWorkspaceSummaryWireResponse.ProjectRef(
-                                PROJECT_ID, "英语学习助手", false))), 17, 2, 20));
+                                PROJECT_ID, "英语学习助手", false, true))), 17, 2, 20));
         when(aiplatformClient.getWorkspace(eq(WORKSPACE_ID))).thenReturn(
                 workspaceActionReceiptWire(3, "封存", 3, "无容器",
                         "workspace-archives/" + WORKSPACE_ID + ".tar.gz", 89128960L));
@@ -2504,6 +2526,31 @@ class AiplatformRbacEnforcementIntegrationTest {
                     String.valueOf(reclaimUserId), reclaimUserNickname,
                     LocalDateTime.of(2026, 11, 13, 9, 35, 0));
         }).when(aiplatformClient).reclaimWorkspace(eq(WORKSPACE_ID));
+        // 「保持运行」开关（#159 镜像 aiplatform #740/#741）：写口回执＝更新后的项目详情 + 抓取
+        // RequestContext（操作者头必填，缺头 PRJ_109 拒无名）＋出站命令体快照
+        doAnswer(inv -> {
+            capture.run();
+            capturedKeepRunningCommand.set(inv.getArgument(1));
+            return projectDetailWire(true, "给客户A演示",
+                    LocalDateTime.of(2026, 12, 29, 10, 0, 0), true);
+        }).when(aiplatformClient).setProjectKeepRunning(eq(PROJECT_ID),
+                any(AiplatformKeepRunningToggleWireRequest.class));
+    }
+
+    /** 项目详情 wire 载荷工厂（#740/#741：保持运行四件参数化——其余字段固定）。 */
+    private static AiplatformProjectDetailWireResponse projectDetailWire(
+            boolean keepRunning, String keepRunningNote,
+            LocalDateTime keepRunningEnabledAt, boolean keepRunningStarting) {
+        return new AiplatformProjectDetailWireResponse(
+                PROJECT_ID, "英语学习助手", EXTERNAL_ID, "文野", "3829492009999999",
+                1, "官网", 1, "进行中", false,
+                LocalDateTime.of(2026, 9, 10, 14, 20, 0), LocalDateTime.of(2026, 9, 14, 18, 30, 0),
+                LocalDateTime.of(2026, 9, 10, 20, 0, 0), LocalDateTime.of(2026, 9, 11, 8, 0, 0),
+                new AiplatformOrderBriefWireResponse(ORDER_ID, 2, "已报价"),
+                new AiplatformOrderBriefWireResponse("3829492005555444", 4, "已归档"),
+                new AiplatformProjectDetailWireResponse.CostSummary(
+                        Map.of("CNY", new BigDecimal("12.3456")), true),
+                true, keepRunning, keepRunningNote, keepRunningEnabledAt, keepRunningStarting);
     }
 
     /**
@@ -2976,7 +3023,7 @@ class AiplatformRbacEnforcementIntegrationTest {
                 List.of(new AiplatformWorkspaceDetailWireResponse.MiddlewareResourceObservation(
                         1, "mw-" + WORKSPACE_ID + "-pg",
                         "postgresql://semgravio:secret@mw-" + WORKSPACE_ID + "-pg:5432/semgravio")),
-                new AiplatformWorkspaceSummaryWireResponse.ProjectRef(PROJECT_ID, "英语学习助手", false));
+                new AiplatformWorkspaceSummaryWireResponse.ProjectRef(PROJECT_ID, "英语学习助手", false, true));
     }
 
     // ========== 账号档案（admin:aiplatform:account:read）· 权限三态 + 北向出口形状 ==========
@@ -3355,6 +3402,8 @@ class AiplatformRbacEnforcementIntegrationTest {
         // owner 摘要两肢（issue #76）：externalId＝账号档案读口的寻址键 + 显示名
         assertThat(row.path("ownerExternalId").asText()).isEqualTo(EXTERNAL_ID);
         assertThat(row.path("ownerDisplayName").asText()).isEqualTo("文野");
+        // 保持运行开关（#740，issue #159）：清单行带 keepRunning
+        assertThat(row.path("keepRunning").asBoolean()).isTrue();
     }
 
     @Test
@@ -3377,6 +3426,11 @@ class AiplatformRbacEnforcementIntegrationTest {
         // 成本指针：cost 按币种（JSON 数字）+ unpriced 标记
         assertThat(data.path("costSummary").path("cost").path("CNY").asDouble()).isEqualTo(12.3456);
         assertThat(data.path("costSummary").path("unpriced").asBoolean()).isTrue();
+        // 保持运行四件（#740/#741，issue #159）：开关态＋备注＋打开时间＋唤醒在途标记
+        assertThat(data.path("keepRunning").asBoolean()).isTrue();
+        assertThat(data.path("keepRunningNote").asText()).isEqualTo("给客户A演示");
+        assertThat(data.path("keepRunningEnabledAt").asText()).isEqualTo("2026-12-29T10:00:00");
+        assertThat(data.path("keepRunningStarting").asBoolean()).isTrue();
     }
 
     @Test
@@ -3548,6 +3602,167 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(root.path("data").isNull()).isTrue();
     }
 
+    // ========== 「保持运行」开关（project:keep-running，issue #159 镜像 aiplatform #739–#743）· 权限三态 + 北向形状 + 操作者透传 ==========
+
+    @Test
+    @DisplayName("非超管且拥有 project:keep-running → 开关开 200，回执＝更新后详情四件＋RequestContext 透传＋出站命令体逐字段")
+    void given_nonSuperAdminWithKeepRunningCode_when_toggleKeepRunning_then_200UpdatedDetailAndOperatorForwarded()
+            throws Exception {
+        String token = login(usernameWithKeepRunning);
+        ResponseEntity<String> response = putWithToken(PROJECT_KEEP_RUNNING_ENDPOINT,
+                "{\"enabled\":true,\"note\":\"给客户A演示\"}", token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode data = objectMapper.readTree(response.getBody()).path("data");
+        assertThat(data.path("id").asText()).isEqualTo(PROJECT_ID);
+        assertThat(data.path("keepRunning").asBoolean()).isTrue();
+        assertThat(data.path("keepRunningNote").asText()).isEqualTo("给客户A演示");
+        assertThat(data.path("keepRunningEnabledAt").asText()).isEqualTo("2026-12-29T10:00:00");
+        assertThat(data.path("keepRunningStarting").asBoolean()).isTrue();
+
+        // 操作者身份经 RequestContext 抵达出站调用点（OpenApiClient 据此带 X-User-Id/X-User-Name
+        // 出站头落 prj_keep_running_actions；缺头由 provider 400 PRJ_109 拒）
+        assertThat(capturedOperatorId.get()).isEqualTo(keepRunningUserId);
+        assertThat(capturedOperatorName.get()).isEqualTo(keepRunningUserNickname);
+        // 北向命令 → 出站 wire 命令体逐字段映射
+        assertThat(capturedKeepRunningCommand.get()).isEqualTo(
+                new AiplatformKeepRunningToggleWireRequest(true, "给客户A演示"));
+    }
+
+    @Test
+    @DisplayName("保持运行关闭写口：enabled=false 且 note 缺省 → 出站 note null 在场，回执 keepRunning=false")
+    void given_closeKeepRunningWithoutNote_when_toggleKeepRunning_then_200AndNoteNullInPlace() throws Exception {
+        when(aiplatformClient.setProjectKeepRunning(eq(PROJECT_ID),
+                any(AiplatformKeepRunningToggleWireRequest.class))).thenAnswer(inv -> {
+                    capturedOperatorId.set(RequestContext.getUserId());
+                    capturedOperatorName.set(RequestContext.getUserName());
+                    capturedKeepRunningCommand.set(inv.getArgument(1));
+                    return projectDetailWire(false, null, null, false);
+                });
+        String token = login(usernameWithKeepRunning);
+        ResponseEntity<String> response = putWithToken(PROJECT_KEEP_RUNNING_ENDPOINT,
+                "{\"enabled\":false}", token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode data = objectMapper.readTree(response.getBody()).path("data");
+        assertThat(data.path("keepRunning").asBoolean()).isFalse();
+        assertThat(data.path("keepRunningNote").isNull()).isTrue();
+        assertThat(data.path("keepRunningEnabledAt").isNull()).isTrue();
+        assertThat(data.path("keepRunningStarting").asBoolean()).isFalse();
+        assertThat(capturedKeepRunningCommand.get()).isEqualTo(
+                new AiplatformKeepRunningToggleWireRequest(false, null));
+    }
+
+    @Test
+    @DisplayName("缺请求体（无 body）→ BFF 不前置拦截，null 原样出站透传给 provider（由 provider 判 400 PRJ_112）")
+    void given_missingBody_when_toggleKeepRunning_then_nullEnabledSentOutWithoutPreValidation() throws Exception {
+        String token = login(usernameWithKeepRunning);
+        ResponseEntity<String> response = putWithToken(PROJECT_KEEP_RUNNING_ENDPOINT, null, token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(capturedKeepRunningCommand.get()).isEqualTo(
+                new AiplatformKeepRunningToggleWireRequest(null, null));
+    }
+
+    @Test
+    @DisplayName("仅有 read 码（无 project:keep-running）→ 开关写口 403；仅有写码（无 project:read）→ 项目读面 403（读写分权）")
+    void given_readOrWriteCodeOnly_when_keepRunningAndProjectRead_then_403BySeparation() {
+        String readToken = login(usernameWithReadPermission);
+        assertThat(putWithToken(PROJECT_KEEP_RUNNING_ENDPOINT, "{\"enabled\":true}", readToken)
+                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        String keepRunningToken = login(usernameWithKeepRunning);
+        assertThat(getWithToken(PROJECTS_ENDPOINT, keepRunningToken).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(PROJECT_DETAIL_ENDPOINT, keepRunningToken).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("无权限与未登录：保持运行开关写口 403 / 401")
+    void given_noPermissionOrUnauthenticated_when_toggleKeepRunning_then_403Or401() {
+        String noPermissionToken = login(usernameWithoutPermission);
+        assertThat(putWithToken(PROJECT_KEEP_RUNNING_ENDPOINT, "{\"enabled\":true}", noPermissionToken)
+                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(putWithToken(PROJECT_KEEP_RUNNING_ENDPOINT, "{\"enabled\":true}", null)
+                .getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    @DisplayName("超管（SUPER_ADMIN 角色、未授予 project:keep-running）→ 开关写口 200（框架 bypass 放行）")
+    void given_superAdminWithoutKeepRunningCode_when_toggleKeepRunning_then_200ByBypass() throws Exception {
+        String token = loginFreshSuperAdmin("aiplaksga");
+        ResponseEntity<String> response = putWithToken(PROJECT_KEEP_RUNNING_ENDPOINT,
+                "{\"enabled\":true}", token);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(objectMapper.readTree(response.getBody()).path("data").path("keepRunning").asBoolean())
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName("保持运行下游 PRJ_109~PRJ_112/PRJ_001 → 北向 HTTP 状态与数字业务码＋message 原文原样透传（不映射不二次校验）")
+    void given_keepRunningDownstreamErrors_when_toggleKeepRunning_then_errorEnvelopesPassedThrough()
+            throws Exception {
+        String[][] cases = {
+                {"400", "{\"code\":4109,\"message\":\"操作者必填（保持运行开关须携带操作者身份）\",\"data\":null}", "4109"},
+                {"400", "{\"code\":4110,\"message\":\"备注超长（至多 200 字）\",\"data\":null}", "4110"},
+                {"409", "{\"code\":4111,\"message\":\"项目还没有生成过系统，不能打开「保持运行」——请先完成一次生成\",\"data\":null}", "4111"},
+                {"400", "{\"code\":4112,\"message\":\"开关目标态必填（enabled=true/false）\",\"data\":null}", "4112"},
+                {"404", "{\"code\":4001,\"message\":\"项目不存在\",\"data\":null}", "4001"},
+        };
+        String token = login(usernameWithKeepRunning);
+        for (String[] c : cases) {
+            when(aiplatformClient.setProjectKeepRunning(eq(PROJECT_ID), any())).thenThrow(
+                    AiplatformUpstreamException.from(
+                            new OpenApiClientException(Integer.parseInt(c[0]), c[1])));
+            ResponseEntity<String> response = putWithToken(PROJECT_KEEP_RUNNING_ENDPOINT,
+                    "{\"enabled\":true,\"note\":\"备注\"}", token);
+            assertThat(response.getStatusCode().value()).isEqualTo(Integer.parseInt(c[0]));
+            JsonNode root = objectMapper.readTree(response.getBody());
+            assertThat(root.path("code").asInt()).isEqualTo(Integer.parseInt(c[2]));
+            assertThat(root.path("message").asText()).isEqualTo(
+                    objectMapper.readTree(c[1]).path("message").asText());
+            assertThat(root.path("data").isNull()).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("非超管且拥有 project:read → 清单 keepRunning 筛选参数逐字出站（true/false/缺省 null 不携带）")
+    void given_keepRunningFilter_when_listProjects_then_queryMappedToWireRequest() {
+        String token = login(usernameWithReadPermission);
+        assertThat(getWithToken(PROJECTS_ENDPOINT + "?keepRunning=true", token).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(PROJECTS_ENDPOINT + "?keepRunning=false", token).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(getWithToken(PROJECTS_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        ArgumentCaptor<AiplatformProjectListWireRequest> wireCaptor =
+                ArgumentCaptor.forClass(AiplatformProjectListWireRequest.class);
+        verify(aiplatformClient, times(3)).listProjects(wireCaptor.capture(), anyInt(), anyInt());
+        assertThat(wireCaptor.getAllValues().get(0).keepRunning()).isTrue();
+        assertThat(wireCaptor.getAllValues().get(1).keepRunning()).isFalse();
+        assertThat(wireCaptor.getAllValues().get(2).keepRunning()).isNull();
+    }
+
+    @Test
+    @DisplayName("非超管且拥有 project:read → 项目清单/详情读面含 keepRunning 字段，沙箱所属项目引用含 keepRunning")
+    void given_projectReadOnly_when_readProjectAndWorkspace_then_keepRunningFieldsOnReadFaces() throws Exception {
+        String token = login(usernameWithReadPermission);
+        JsonNode detail = objectMapper.readTree(getWithToken(PROJECT_DETAIL_ENDPOINT, token).getBody()).path("data");
+        assertThat(detail.path("keepRunning").asBoolean()).isTrue();
+        assertThat(detail.path("keepRunningNote").asText()).isEqualTo("给客户A演示");
+        assertThat(detail.path("keepRunningEnabledAt").asText()).isEqualTo("2026-12-29T10:00:00");
+        assertThat(detail.path("keepRunningStarting").asBoolean()).isTrue();
+
+        JsonNode list = objectMapper.readTree(getWithToken(PROJECTS_ENDPOINT, token).getBody()).path("data");
+        assertThat(list.path("items").get(0).path("keepRunning").asBoolean()).isTrue();
+
+        JsonNode workspaces = objectMapper.readTree(
+                getWithToken(WORKSPACES_ENDPOINT, token).getBody()).path("data");
+        assertThat(workspaces.path("items").get(0).path("project").path("keepRunning").asBoolean()).isTrue();
+    }
+
     // ========== 沙箱观测（admin:aiplatform:workspace:read）· 权限三态 + 北向出口形状 ==========
 
     @Test
@@ -3581,6 +3796,8 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(row.path("project").path("projectId").asText()).isEqualTo(PROJECT_ID);
         assertThat(row.path("project").path("name").asText()).isEqualTo("英语学习助手");
         assertThat(row.path("project").path("archived").asBoolean()).isFalse();
+        // 所属项目引用带保持运行标记（#740，issue #159）
+        assertThat(row.path("project").path("keepRunning").asBoolean()).isTrue();
         // 未封存字段如实出 JSON null（全局 Jackson 含 null）
         assertThat(row.path("sealedAt").isNull()).isTrue();
         assertThat(row.path("archiveSizeBytes").isNull()).isTrue();
@@ -3614,6 +3831,7 @@ class AiplatformRbacEnforcementIntegrationTest {
         assertThat(pg.path("containerName").asText()).isEqualTo("mw-" + WORKSPACE_ID + "-pg");
         assertThat(pg.path("internalUrl").asText()).startsWith("postgresql://");
         assertThat(data.path("project").path("projectId").asText()).isEqualTo(PROJECT_ID);
+        assertThat(data.path("project").path("keepRunning").asBoolean()).isTrue();
     }
 
     @Test

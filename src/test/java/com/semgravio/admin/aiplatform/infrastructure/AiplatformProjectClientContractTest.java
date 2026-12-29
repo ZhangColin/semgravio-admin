@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.semgravio.admin.aiplatform.application.AiplatformUpstreamException;
+import com.semgravio.admin.aiplatform.application.dto.command.AiplatformKeepRunningToggleCommand;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformProjectQuery;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformConversationEntryResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProjectDetailResponse;
@@ -97,7 +98,8 @@ class AiplatformProjectClientContractTest {
                     "statusName": "进行中",
                     "archived": false,
                     "createdAt": "2026-09-10T14:20:00",
-                    "updatedAt": "2026-09-14T18:30:00"
+                    "updatedAt": "2026-09-14T18:30:00",
+                    "keepRunning": false
                   },
                   {
                     "id": "3829492001111111",
@@ -110,7 +112,8 @@ class AiplatformProjectClientContractTest {
                     "statusName": "已归档",
                     "archived": true,
                     "createdAt": "2026-08-01T09:00:00",
-                    "updatedAt": "2026-09-01T12:00:00"
+                    "updatedAt": "2026-09-01T12:00:00",
+                    "keepRunning": true
                   }
                 ],
                 "total": "42",
@@ -142,7 +145,6 @@ class AiplatformProjectClientContractTest {
                 "status": 1,
                 "statusName": "进行中",
                 "archived": false,
-                "needsUserSupplement": true,
                 "createdAt": "2026-09-10T14:20:00",
                 "updatedAt": "2026-09-14T18:30:00",
                 "prdProducedAt": "2026-09-10T20:00:00",
@@ -160,7 +162,12 @@ class AiplatformProjectClientContractTest {
                 "costSummary": {
                   "cost": {"CNY": 12.3456},
                   "unpriced": true
-                }
+                },
+                "needsUserSupplement": true,
+                "keepRunning": true,
+                "keepRunningNote": "给客户A演示",
+                "keepRunningEnabledAt": "2026-12-29T10:00:00",
+                "keepRunningStarting": true
               },
               "requestId": "req-6f7a8b",
               "errors": null
@@ -519,7 +526,7 @@ class AiplatformProjectClientContractTest {
                 3,
                 LocalDateTime.of(2026, 9, 1, 0, 0, 0),
                 LocalDateTime.of(2026, 9, 15, 23, 59, 59),
-                "auth0|65f2c8a1", "3829492007654321"), 3, 20);
+                "auth0|65f2c8a1", "3829492007654321", true), 3, 20);
 
         // 出站 wire 形状逐字镜像 provider 契约：page 1-based 直传（无 ±1）；status 单选单值直传
         // （1=进行中 3=已归档——与订单域多选拼逗号有意不同）；时间为全秒 ISO；特殊字符 URL 编码
@@ -529,7 +536,8 @@ class AiplatformProjectClientContractTest {
                 + "&createdFrom=2026-09-01T00%3A00%3A00"
                 + "&createdTo=2026-09-15T23%3A59%3A59"
                 + "&externalId=auth0%7C65f2c8a1"
-                + "&projectId=3829492007654321");
+                + "&projectId=3829492007654321"
+                + "&keepRunning=true");
     }
 
     @Test
@@ -539,7 +547,10 @@ class AiplatformProjectClientContractTest {
                 PROJECT_PAGE_ENVELOPE, wireUrl);
 
         PageResponse<AiplatformProjectSummaryResponse> page =
-                appService.list(new AiplatformProjectQuery(null, null, null, null, null), 1, 20);
+                appService.list(new AiplatformProjectQuery(null, null, null, null, null, null), 1, 20);
+
+        // 缺省 keepRunning（null）不出站：五维筛选中该维 null 时查询串不含 keepRunning
+        assertThat(wireUrl[0]).doesNotContain("keepRunning");
 
         // 信封正确拆开（items 非 null）——证明 PROJECT_PAGE_TYPEREF 按 ApiResponse<PageResponse<…>> 反序列化并取 .data()
         assertThat(page.items()).hasSize(2);
@@ -563,6 +574,8 @@ class AiplatformProjectClientContractTest {
         assertThat(active.archived()).isFalse();
         assertThat(active.createdAt()).isEqualTo(LocalDateTime.of(2026, 9, 10, 14, 20, 0));
         assertThat(active.updatedAt()).isEqualTo(LocalDateTime.of(2026, 9, 14, 18, 30, 0));
+        // 保持运行开关（#740，issue #159）：清单行带回 keepRunning，默认关/false 如实透传
+        assertThat(active.keepRunning()).isFalse();
 
         // 归档行照读（provider 缺省含归档、BFF 不二次过滤）：派生 status=3 + archived 原始事实位；
         // 无主项目 owner 两肢 null
@@ -572,6 +585,7 @@ class AiplatformProjectClientContractTest {
         assertThat(archived.archived()).isTrue();
         assertThat(archived.ownerExternalId()).isNull();
         assertThat(archived.ownerDisplayName()).isNull();
+        assertThat(archived.keepRunning()).isTrue();
     }
 
     @Test
@@ -582,7 +596,7 @@ class AiplatformProjectClientContractTest {
 
         // 忠实透传（spec #62）：HTTP 400 + 数字业务码 4014（PRJ_014）+ provider message 原样
         assertThatThrownBy(() -> appService.list(
-                new AiplatformProjectQuery(2, null, null, null, null), 1, 20))
+                new AiplatformProjectQuery(2, null, null, null, null, null), 1, 20))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
                     var upstream = (AiplatformUpstreamException) e;
@@ -633,6 +647,12 @@ class AiplatformProjectClientContractTest {
                 .containsOnlyKeys("CNY")
                 .containsEntry("CNY", new BigDecimal("12.3456"));
         assertThat(detail.costSummary().unpriced()).isTrue();
+
+        // 保持运行四件（#740/#741，issue #159）：开关态＋备注＋打开时间＋唤醒在途标记
+        assertThat(detail.keepRunning()).isTrue();
+        assertThat(detail.keepRunningNote()).isEqualTo("给客户A演示");
+        assertThat(detail.keepRunningEnabledAt()).isEqualTo(LocalDateTime.of(2026, 12, 29, 10, 0, 0));
+        assertThat(detail.keepRunningStarting()).isTrue();
     }
 
     /**
@@ -671,6 +691,72 @@ class AiplatformProjectClientContractTest {
                     assertThat(upstream.envelopeCode()).isEqualTo(4001);
                     assertThat(upstream.getMessage()).isEqualTo("项目不存在");
                 });
+    }
+
+    // ========== 保持运行开关写口（#740/#741，issue #159 镜像 aiplatform #739–#743）==========
+
+    @Test
+    void given_toggleCommand_when_toggleKeepRunning_then_putUrlBodyAndDetailMapped() {
+        String[] wireUrl = new String[1];
+        String[] wireBody = new String[1];
+        var appService = AiplatformWireTestSupport.keepRunningProjectAppServiceWithStubTransport(
+                PROJECT_DETAIL_ENVELOPE, wireUrl, wireBody);
+
+        AiplatformProjectDetailResponse detail = appService.setKeepRunning("3829492007654321",
+                new AiplatformKeepRunningToggleCommand(true, "给客户A演示"));
+
+        // 出站 URL 逐字镜像 provider：PUT /api/backoffice/projects/{id}/keep-running
+        assertThat(wireUrl[0]).isEqualTo(
+                "http://stub-aiplatform/api/backoffice/projects/3829492007654321/keep-running");
+        // 出站命令体 {enabled, note} 逐字镜像（字段序同 provider 命令）
+        assertThat(wireBody[0]).isEqualTo("{\"enabled\":true,\"note\":\"给客户A演示\"}");
+        // 回执＝更新后的项目详情：保持运行四件逐字段映射
+        assertThat(detail.id()).isEqualTo("3829492007654321");
+        assertThat(detail.keepRunning()).isTrue();
+        assertThat(detail.keepRunningNote()).isEqualTo("给客户A演示");
+        assertThat(detail.keepRunningEnabledAt()).isEqualTo(LocalDateTime.of(2026, 12, 29, 10, 0, 0));
+        assertThat(detail.keepRunningStarting()).isTrue();
+    }
+
+    @Test
+    void given_missingToggleCommand_when_toggleKeepRunning_then_nullFieldsSentInPlace() {
+        String[] wireUrl = new String[1];
+        String[] wireBody = new String[1];
+        var appService = AiplatformWireTestSupport.keepRunningProjectAppServiceWithStubTransport(
+                PROJECT_DETAIL_ENVELOPE, wireUrl, wireBody);
+
+        // 缺 body（null command）＝provider 形态：missing enabled 出站在场（null）——由 provider 判 400 PRJ_112
+        appService.setKeepRunning("3829492007654321", null);
+
+        assertThat(wireUrl[0]).isEqualTo(
+                "http://stub-aiplatform/api/backoffice/projects/3829492007654321/keep-running");
+        assertThat(wireBody[0]).isEqualTo("{\"enabled\":null,\"note\":null}");
+    }
+
+    @Test
+    void given_prj109ToPrj112AndPrj001Errors_when_toggleKeepRunning_then_errorEnvelopesPassThroughWithoutMapping() {
+        String[][] cases = {
+                {"400", "{\"code\":4109,\"message\":\"操作者必填（保持运行开关须携带操作者身份）\",\"data\":null}", "4109"},
+                {"400", "{\"code\":4110,\"message\":\"备注超长（至多 200 字）\",\"data\":null}", "4110"},
+                {"409", "{\"code\":4111,\"message\":\"项目还没有生成过系统，不能打开「保持运行」——请先完成一次生成\",\"data\":null}", "4111"},
+                {"400", "{\"code\":4112,\"message\":\"开关目标态必填（enabled=true/false）\",\"data\":null}", "4112"},
+                {"404", "{\"code\":4001,\"message\":\"项目不存在\",\"data\":null}", "4001"},
+        };
+        for (String[] c : cases) {
+            String[] wireUrl = new String[1];
+            var appService = AiplatformWireTestSupport.keepRunningProjectAppServiceWithErrorTransport(
+                    Integer.parseInt(c[0]), c[1], wireUrl);
+            assertThatThrownBy(() -> appService.setKeepRunning("3829492007654321",
+                    new AiplatformKeepRunningToggleCommand(true, null)))
+                    .isInstanceOf(AiplatformUpstreamException.class)
+                    .satisfies(e -> {
+                        var upstream = (AiplatformUpstreamException) e;
+                        assertThat(upstream.httpStatus()).isEqualTo(Integer.parseInt(c[0]));
+                        assertThat(upstream.envelopeCode()).isEqualTo(Integer.parseInt(c[2]));
+                    });
+            assertThat(wireUrl[0]).isEqualTo(
+                    "http://stub-aiplatform/api/backoffice/projects/3829492007654321/keep-running");
+        }
     }
 
     // ========== 对话史（kind + kindName 随行 + 载荷原样透传）==========

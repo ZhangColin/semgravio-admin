@@ -30,8 +30,9 @@ import com.cartisan.web.response.PageResponse;
  *       探查后内存过滤——actual=3 即捞漂移清单）。</li>
  *   <li>枚举四对 Integer code + {@code *Name} 中文名随行：kind/kindName（1=开发 2=测试 3=生产）、
  *       status/statusName（1=置备中 2=就绪 3=失败）、desiredState/desiredStateName、
- *       containerState/containerStateName。所属项目引用 {@code project}（projectId/name/archived
- *       三字段）软引用容缺——工作区先于项目存在，无所属项目为 null。</li>
+ *       containerState/containerStateName。所属项目引用 {@code project}（projectId/name/archived/
+ *       keepRunning 四字段——keepRunning 为 #740 保持运行开关标记）软引用容缺——工作区先于项目
+ *       存在，无所属项目为 null。</li>
  *   <li>详情另带 networkName/provisionError/封存包寻址键 archivePath/审计列 createdAt/updatedAt +
  *       中间件资源清单 {@code resources}（kind Integer code + containerName + internalUrl 三字段，
  *       连接串原文容器内回环形态——provider 出口无 *Name，忠实镜像不加戏）。</li>
@@ -92,7 +93,8 @@ class AiplatformWorkspaceClientContractTest {
                     "project": {
                       "projectId": "3829492007654321",
                       "name": "英语学习助手",
-                      "archived": false
+                      "archived": false,
+                      "keepRunning": false
                     }
                   },
                   {
@@ -191,7 +193,8 @@ class AiplatformWorkspaceClientContractTest {
                 "project": {
                   "projectId": "3829492007654321",
                   "name": "英语学习助手",
-                  "archived": false
+                  "archived": false,
+                  "keepRunning": true
                 }
               },
               "requestId": "req-w2d3e",
@@ -312,6 +315,7 @@ class AiplatformWorkspaceClientContractTest {
         assertThat(drift.sealedAt()).isNull();
         assertThat(drift.archiveSizeBytes()).isNull();
         assertThat(drift.project().projectId()).isEqualTo("3829492007654321");
+        assertThat(drift.project().keepRunning()).isFalse();
         assertThat(drift.project().name()).isEqualTo("英语学习助手");
         assertThat(drift.project().archived()).isFalse();
 
@@ -410,6 +414,8 @@ class AiplatformWorkspaceClientContractTest {
         // 所属项目引用（清单行同形）
         assertThat(detail.project().projectId()).isEqualTo("3829492007654321");
         assertThat(detail.project().archived()).isFalse();
+        // 保持运行标记（#740，issue #159）：沙箱详情所属项目引用带回 keepRunning=true
+        assertThat(detail.project().keepRunning()).isTrue();
     }
 
     @Test

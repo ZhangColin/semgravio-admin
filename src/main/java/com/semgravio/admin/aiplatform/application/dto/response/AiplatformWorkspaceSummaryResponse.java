@@ -84,7 +84,10 @@ public record AiplatformWorkspaceSummaryResponse(
             String name,
 
             /** 是否已归档 */
-            Boolean archived
+            Boolean archived,
+
+            /** 「保持运行」开关状态（#740：true=开着 / false=关，默认关） */
+            Boolean keepRunning
     ) {
     }
 }

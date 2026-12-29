@@ -56,6 +56,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractRec
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractSignWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractSummaryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformContractWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKeepRunningToggleWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentNodesWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentPlanDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentPlanWireResponse;
@@ -1300,6 +1301,7 @@ public class AiplatformClient {
         appendParam(url, "createdTo", filter.createdTo());
         appendParam(url, "externalId", filter.externalId());
         appendParam(url, "projectId", filter.projectId());
+        appendParam(url, "keepRunning", filter.keepRunning());
         log.debug("AiplatformClient.listProjects: {}", url);
         try {
             ApiResponse<PageResponse<AiplatformProjectSummaryWireResponse>> resp =
@@ -1326,6 +1328,37 @@ public class AiplatformClient {
         log.debug("AiplatformClient.getProject: {}", url);
         try {
             ApiResponse<AiplatformProjectDetailWireResponse> resp = openApiClient.get(url, PROJECT_DETAIL_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 「保持运行」开关写口（透传 aiplatform，issue #159 镜像 aiplatform #739–#743）——打开/关闭
+     * 项目上的手动开关，返回更新后的项目详情（含 keepRunning / keepRunningNote /
+     * keepRunningEnabledAt / keepRunningStarting）。
+     *
+     * <p>对接 aiplatform {@code PUT /api/backoffice/projects/{id}/keep-running}（#740/#741）：
+     * 请求体 {@code {enabled, note?}} 逐字镜像（enabled Boolean 装箱必填、note 可选至多 200 字，
+     * 空白归一 null 归 provider），HTTP <strong>PUT</strong> 动词经框架 {@link OpenApiClient#put}；
+     * 返回 {@code ApiResponse<BackofficeProjectDetailResponse>}。{@code id} 为字符串路径参数原样
+     * 出站——admin 透传不预校验：项目不存在或畸形 id 404 PRJ_001（4001）、操作者缺失 400
+     * PRJ_109（4109）、备注超长 400 PRJ_110（4110）、未生成过系统的项目打开 409 PRJ_111（4111）、
+     * 缺目标态 400 PRJ_112（4112）均由 provider 裁决原样透传。操作者身份经框架
+     * {@code OpenApiClient} 自动带 {@code X-User-Id/X-User-Name} 头。重复打开/重复关闭幂等成功。</p>
+     *
+     * @param id      项目标识（TSID 十进制字符串；admin 不预检）
+     * @param command 开关命令体（缺 body 传 null enabled/note，合法性与业务守卫归 provider）
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（404 PRJ_001、400 PRJ_109~112、409 PRJ_111 等，不做映射）
+     */
+    public AiplatformProjectDetailWireResponse setProjectKeepRunning(
+            String id, AiplatformKeepRunningToggleWireRequest command) {
+        String url = baseUrl + "/api/backoffice/projects/" + encode(id) + "/keep-running";
+        log.debug("AiplatformClient.setProjectKeepRunning: {}", url);
+        try {
+            ApiResponse<AiplatformProjectDetailWireResponse> resp =
+                    openApiClient.put(url, command, PROJECT_DETAIL_TYPEREF);
             return resp.data();
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);

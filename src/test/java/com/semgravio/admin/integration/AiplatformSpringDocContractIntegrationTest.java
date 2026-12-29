@@ -16,6 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.annotation.DirtiesContext;
 
+import cn.hutool.core.map.MapUtil;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -3804,6 +3805,86 @@ class AiplatformSpringDocContractIntegrationTest {
         JsonNode schemas = apiDocs().path("components").path("schemas");
         assertThat(schemas.isObject()).as("api-docs 应含 components.schemas").isTrue();
         return schemas;
+    }
+
+    @Test
+    @DisplayName("swagger 契约：保持运行开关单写端点（#159）描述自描述（开关语义/失败族 4109~4112 与 4001/幂等/正在启动/操作者透传）＋清单 keepRunning 查询参数与三处读面 schema 字段声明序类型逐字对齐 provider")
+    void given_keepRunningEndpoint_when_readOperationsAndSchemas_then_descriptionsAndSchemasMirrorProvider()
+            throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+        String path = "/api/admin/aiplatform/projects/{id}/keep-running";
+
+        // 单写端点 PUT-only
+        assertThat(paths.path(path).fieldNames()).toIterable()
+                .as("保持运行开关路径的 HTTP 方法").containsExactly("put");
+        JsonNode op = paths.path(path).path("put");
+        assertThat(op.isMissingNode()).as("api-docs 应含保持运行开关端点").isFalse();
+        assertThat(op.path("summary").asText(""))
+                .contains("保持运行").contains("项目详情").contains("透传 aiplatform");
+        assertThat(op.path("description").asText(""))
+                .contains("自动休眠").contains("自动封存")
+                .contains("正在启动").contains("keepRunningStarting")
+                .contains("异步唤醒")
+                .contains("关闭即恢复正常回收")
+                .contains("enabled 必填").contains("无缺省翻转语义")
+                .contains("至多 200 字").contains("空白归一 null")
+                .contains("X-User-Id/X-User-Name")
+                .contains("PRJ_109").contains("4109")
+                .contains("PRJ_110").contains("4110")
+                .contains("PRJ_111").contains("4111")
+                .contains("PRJ_112").contains("4112")
+                .contains("PRJ_001").contains("4001")
+                .contains("幂等")
+                .contains("保持原打开时间")
+                .contains("操作记录")
+                .contains("不额外收紧校验")
+                .contains("PUT");
+        assertThat(pathParameter(op, "id").path("type").asText()).isEqualTo("string");
+
+        // 清单查询参数新增 keepRunning（query、可缺省、boolean），四维→五维
+        JsonNode listOp = paths.path("/api/admin/aiplatform/projects").path("get");
+        assertThat(listOp.path("summary").asText("")).contains("五维检索");
+        assertThat(listOp.path("description").asText(""))
+                .contains("keepRunning")
+                .contains("true=只看开着")
+                .contains("false=只看关闭");
+        Map<String, JsonNode> listParams = MapUtil.newHashMap();
+        listOp.path("parameters").forEach(p -> listParams.put(p.path("name").asText(), p));
+        assertThat(listParams).containsKey("keepRunning");
+        assertThat(listParams.get("keepRunning").path("in").asText()).isEqualTo("query");
+        assertThat(listParams.get("keepRunning").path("required").asBoolean(false)).isFalse();
+        assertThat(listParams.get("keepRunning").path("schema").path("type").asText()).isEqualTo("boolean");
+
+        // 项目清单行 schema：keepRunning boolean 居末
+        assertPropertyOrder("AiplatformProjectSummaryResponse",
+                "id", "name", "ownerExternalId", "ownerDisplayName", "type", "typeName",
+                "status", "statusName", "archived", "createdAt", "updatedAt", "keepRunning");
+        assertPropertyType("AiplatformProjectSummaryResponse", "keepRunning", "boolean", "");
+
+        // 项目详情 schema：保持运行四件居末（声明序对齐 provider swagger）
+        assertPropertyOrder("AiplatformProjectDetailResponse",
+                "id", "name", "ownerExternalId", "ownerDisplayName", "workspaceId",
+                "type", "typeName", "status", "statusName", "archived",
+                "createdAt", "updatedAt", "prdProducedAt", "generatedAt",
+                "activeOrder", "latestOrder", "costSummary", "needsUserSupplement",
+                "keepRunning", "keepRunningNote", "keepRunningEnabledAt", "keepRunningStarting");
+        assertPropertyType("AiplatformProjectDetailResponse", "keepRunning", "boolean", "");
+        assertPropertyType("AiplatformProjectDetailResponse", "keepRunningNote", "string", "");
+        assertPropertyType("AiplatformProjectDetailResponse", "keepRunningEnabledAt", "string", "date-time");
+        assertPropertyType("AiplatformProjectDetailResponse", "keepRunningStarting", "boolean", "");
+        assertThat(property("AiplatformProjectDetailResponse", "keepRunning")
+                .path("description").asText("")).contains("保持运行").contains("自动休眠");
+        assertThat(property("AiplatformProjectDetailResponse", "keepRunningStarting")
+                .path("description").asText("")).contains("正在启动");
+
+        // 写命令体 schema：enabled/note 声明序与类型
+        assertPropertyOrder("AiplatformKeepRunningToggleCommand", "enabled", "note");
+        assertPropertyType("AiplatformKeepRunningToggleCommand", "enabled", "boolean", "");
+        assertPropertyType("AiplatformKeepRunningToggleCommand", "note", "string", "");
+
+        // 沙箱所属项目引用 schema：keepRunning boolean 居末
+        assertPropertyOrder("ProjectRef", "projectId", "name", "archived", "keepRunning");
+        assertPropertyType("ProjectRef", "keepRunning", "boolean", "");
     }
 
     /** components.schemas.{schema}.properties.{field}（缺失即契约漂移，直接失败）。 */

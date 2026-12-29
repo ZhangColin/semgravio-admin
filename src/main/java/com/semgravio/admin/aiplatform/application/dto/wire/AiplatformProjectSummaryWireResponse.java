@@ -47,6 +47,9 @@ public record AiplatformProjectSummaryWireResponse(
         LocalDateTime createdAt,
 
         /** 更新时间（审计列） */
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+
+        /** 「保持运行」开关状态（#740：true=开着 / false=关，默认关） */
+        Boolean keepRunning
 ) {
 }
