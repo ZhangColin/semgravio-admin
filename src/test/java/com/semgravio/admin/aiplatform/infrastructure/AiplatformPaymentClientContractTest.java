@@ -17,6 +17,7 @@ import com.semgravio.admin.aiplatform.application.dto.command.AiplatformPaymentR
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformPaymentVerifyCommand;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformPaymentPlanDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformPaymentPlanResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformPendingPaymentNodeResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformPaymentVoucherContentResponse;
 import com.cartisan.openapi.client.BinaryResponse;
 
@@ -92,6 +93,12 @@ class AiplatformPaymentClientContractTest {
               "code": 0,
               "message": "ok",
               "data": {
+                "projectId": "3829409001234567",
+                "projectName": "宠物店官网",
+                "ownerAccountId": "1001",
+                "ownerDisplayName": "文野",
+                "ownerKind": 1,
+                "ownerKindName": "账号",
                 "plan": {
                   "id": "3829495000000001",
                   "orderId": "3829492001234567",
@@ -360,6 +367,15 @@ class AiplatformPaymentClientContractTest {
         assertThat(wireUrl[0]).isEqualTo(
                 "http://stub-aiplatform/api/backoffice/orders/" + ORDER_ID + "/payment-plan");
 
+        // 顶层项目与归属人六字段（#749 平台最终契约，issue #168）——经所属订单换算：
+        // ownerDisplayName 在 ownerKind 之前（平台 swagger 声明序）
+        assertThat(detail.projectId()).isEqualTo("3829409001234567");
+        assertThat(detail.projectName()).isEqualTo("宠物店官网");
+        assertThat(detail.ownerAccountId()).isEqualTo("1001");
+        assertThat(detail.ownerDisplayName()).isEqualTo("文野");
+        assertThat(detail.ownerKind()).isEqualTo(1);
+        assertThat(detail.ownerKindName()).isEqualTo("账号");
+
         // 第一段 plan：计划身份/合同冻结同刻信息/总额与累计已核到账
         var plan = detail.plan();
         assertThat(plan.id()).isEqualTo("3829495000000001");
@@ -478,6 +494,144 @@ class AiplatformPaymentClientContractTest {
                     assertThat(upstream.envelopeCode()).isEqualTo(5036);
                     assertThat(upstream.getMessage()).isEqualTo("付款计划不存在");
                 });
+    }
+
+    /**
+     * aiplatform GET /api/backoffice/payment-nodes/pending 的真实成功响应形状（#749 平台最终契约，
+     * issue #168）：跨订单活跃付款计划中「线下转账待核验」节点，submittedAt 升序＝等待最久在前。
+     * 两行恰钉两型——账号单（项目名/归属账号/显示名齐备，ownerKind=1）与访客单（项目缺档
+     * projectName null、访客单 ownerAccountId/ownerDisplayName null、ownerKind=2 访客）；
+     * 金额类 Long 出 JSON string，voucherCount/ownerKind Integer 出 JSON number，total 出 string。
+     */
+    private static final String PENDING_NODES_PAGE_ENVELOPE = """
+            {
+              "code": 200,
+              "message": "success",
+              "data": {
+                "items": [
+                  {
+                    "orderId": "3829492001234567",
+                    "projectId": "3829409001234567",
+                    "projectName": "宠物店官网",
+                    "ownerAccountId": "1001",
+                    "ownerDisplayName": "文野",
+                    "ownerKind": 1,
+                    "ownerKindName": "账号",
+                    "contractNo": "SG-l5eq8m2k7c",
+                    "nodeId": "3829496001000004",
+                    "nodeName": "尾款结算一",
+                    "amount": "585000",
+                    "settledAmount": "0",
+                    "remainingAmount": "585000",
+                    "voucherCount": 2,
+                    "submittedAt": "2026-10-16T15:10:00"
+                  },
+                  {
+                    "orderId": "3829492001234999",
+                    "projectId": "3829409001234999",
+                    "projectName": null,
+                    "ownerAccountId": null,
+                    "ownerDisplayName": null,
+                    "ownerKind": 2,
+                    "ownerKindName": "访客",
+                    "contractNo": "SG-l590hd3t5y",
+                    "nodeId": "3829496001000009",
+                    "nodeName": "首期开工款",
+                    "amount": "1920000",
+                    "settledAmount": "0",
+                    "remainingAmount": "1920000",
+                    "voucherCount": 1,
+                    "submittedAt": "2026-10-17T09:00:00"
+                  }
+                ],
+                "total": "2",
+                "page": 2,
+                "size": 5
+              },
+              "requestId": "req-pd1e2f",
+              "errors": null
+            }
+            """;
+
+    /** 分页参数非数值：HTTP 400 + 通用 BAD_REQUEST 信封（code=400、message=Invalid request）。 */
+    private static final String BAD_REQUEST_ERROR_ENVELOPE = """
+            {
+              "code": 400,
+              "message": "Invalid request",
+              "data": null,
+              "requestId": "req-pe2f3a",
+              "errors": null
+            }
+            """;
+
+    // ========== 待核验付款节点清单（跨订单，分页，submittedAt 升序；#749 / issue #168）==========
+
+    @Test
+    void given_pendingPageEnvelope_when_listPendingNodes_then_wireUrlMirrorsAndRowsBound() {
+        String[] wireUrl = new String[1];
+        String[] wireBody = new String[1];
+        var appService = AiplatformWireTestSupport.paymentAppServiceWithStubTransport(
+                PENDING_NODES_PAGE_ENVELOPE, null, wireUrl, wireBody);
+
+        var page = appService.listPendingNodes(2, 5);
+
+        // 出站路径逐字镜像平台 backoffice 路由，page/size 原样直传（1-based 零换算）
+        assertThat(wireUrl[0]).isEqualTo(
+                "http://stub-aiplatform/api/backoffice/payment-nodes/pending?page=2&size=5");
+        // 分页信封四件逐位直通（total 出 JSON string）
+        assertThat(page.total()).isEqualTo(2L);
+        assertThat(page.page()).isEqualTo(2);
+        assertThat(page.size()).isEqualTo(5);
+        assertThat(page.items()).hasSize(2);
+
+        // 账号单行：全字段（金额分 Long、凭证数/归属码 Integer、时间 ISO）
+        AiplatformPendingPaymentNodeResponse accountRow = page.items().get(0);
+        assertThat(accountRow.orderId()).isEqualTo("3829492001234567");
+        assertThat(accountRow.projectId()).isEqualTo("3829409001234567");
+        assertThat(accountRow.projectName()).isEqualTo("宠物店官网");
+        assertThat(accountRow.ownerAccountId()).isEqualTo("1001");
+        assertThat(accountRow.ownerDisplayName()).isEqualTo("文野");
+        assertThat(accountRow.ownerKind()).isEqualTo(1);
+        assertThat(accountRow.ownerKindName()).isEqualTo("账号");
+        assertThat(accountRow.contractNo()).isEqualTo("SG-l5eq8m2k7c");
+        assertThat(accountRow.nodeId()).isEqualTo("3829496001000004");
+        assertThat(accountRow.nodeName()).isEqualTo("尾款结算一");
+        assertThat(accountRow.amount()).isEqualTo(585000L);
+        assertThat(accountRow.settledAmount()).isEqualTo(0L);
+        assertThat(accountRow.remainingAmount()).isEqualTo(585000L);
+        assertThat(accountRow.voucherCount()).isEqualTo(2);
+        assertThat(accountRow.submittedAt()).isEqualTo(LocalDateTime.of(2026, 10, 16, 15, 10, 0));
+
+        // 访客单行：项目缺档 projectName null、归属账号与显示名 null、ownerKind=2 访客
+        AiplatformPendingPaymentNodeResponse visitorRow = page.items().get(1);
+        assertThat(visitorRow.projectName()).isNull();
+        assertThat(visitorRow.ownerAccountId()).isNull();
+        assertThat(visitorRow.ownerDisplayName()).isNull();
+        assertThat(visitorRow.ownerKind()).isEqualTo(2);
+        assertThat(visitorRow.ownerKindName()).isEqualTo("访客");
+        assertThat(visitorRow.amount()).isEqualTo(1920000L);
+        assertThat(visitorRow.remainingAmount()).isEqualTo(1920000L);
+        assertThat(visitorRow.voucherCount()).isEqualTo(1);
+        assertThat(visitorRow.submittedAt()).isEqualTo(LocalDateTime.of(2026, 10, 17, 9, 0, 0));
+    }
+
+    @Test
+    void given_badRequestEnvelope_when_listPendingNodes_then_passThroughWithoutMapping() {
+        String[] wireUrl = new String[1];
+        var appService = AiplatformWireTestSupport.paymentAppServiceWithErrorTransport(
+                400, BAD_REQUEST_ERROR_ENVELOPE, wireUrl);
+
+        // 分页参数非法 400 原样透传（错误信封不映射、不顶替）
+        assertThatThrownBy(() -> appService.listPendingNodes(1, 20))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(400);
+                    assertThat(upstream.envelopeCode()).isEqualTo(400);
+                    assertThat(upstream.getMessage()).isEqualTo("Invalid request");
+                });
+        assertThat(wireUrl[0]).isEqualTo(
+                "http://stub-aiplatform/api/backoffice/payment-nodes/pending?page=1&size=20");
     }
 
     /**

@@ -85,6 +85,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentReje
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentVerificationWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentVerifyWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentVoucherWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPendingPaymentNodeWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProductionActionWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProductionHandoffWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProductionSupplementWireRequest;
@@ -493,6 +494,7 @@ class AiplatformRbacEnforcementIntegrationTest {
     private static final String PAYMENT_PLAN_ENDPOINT =
             "/api/admin/aiplatform/orders/" + ORDER_ID + "/payment-plan";
     private static final String PAYMENT_NODES_ENDPOINT = PAYMENT_PLAN_ENDPOINT + "/nodes";
+    private static final String PAYMENT_PENDING_ENDPOINT = "/api/admin/aiplatform/payment-nodes/pending";
     private static final String PAYMENT_VERIFY_ENDPOINT =
             "/api/admin/aiplatform/orders/" + ORDER_ID + "/payment-nodes/" + PAYMENT_NODE_ID + "/verify";
     private static final String PAYMENT_REJECT_ENDPOINT =
@@ -1561,6 +1563,23 @@ class AiplatformRbacEnforcementIntegrationTest {
         // 起步/核验口全额转已到账/打回口回待支付）+ 抓取 RequestContext（核验/打回操作者必携——
         // provider ORD_043 拒无名留痕）；凭证内容 BinaryResponse（pdf 真实媒体类型＋attachment 文件名）
         when(aiplatformClient.getPaymentPlan(eq(ORDER_ID))).thenReturn(paymentPlanDetailWire());
+        // 待核验付款节点清单（#749，issue #168）：分页信封回显 provider 回报 page/size；两行恰钉
+        // 账号单（项目/归属人齐备，ownerKind=1）与访客单（项目缺档/归属账号与显示名 null、ownerKind=2）
+        when(aiplatformClient.listPendingPaymentNodes(anyInt(), anyInt())).thenAnswer(inv ->
+                new PageResponse<>(List.of(
+                        new AiplatformPendingPaymentNodeWireResponse(
+                                ORDER_ID, "3829409001234567", "宠物店官网",
+                                "1001", "文野", 1, "账号",
+                                "SG-l5eq8m2k7c", PAYMENT_NODE_ID, "尾款结算一",
+                                585000L, 0L, 585000L, 2,
+                                LocalDateTime.of(2026, 10, 16, 15, 10, 0)),
+                        new AiplatformPendingPaymentNodeWireResponse(
+                                "3829492001234999", "3829409001234999", null,
+                                null, null, 2, "访客",
+                                "SG-l590hd3t5y", "3829496001000009", "首期开工款",
+                                1920000L, 0L, 1920000L, 1,
+                                LocalDateTime.of(2026, 10, 17, 9, 0, 0))),
+                        2L, inv.getArgument(0), inv.getArgument(1)));
         doAnswer(inv -> {
             capture.run();
             return paymentNodeReceiptWire(1, "待支付", 0L, 1920000L, null, null);
@@ -2725,6 +2744,7 @@ class AiplatformRbacEnforcementIntegrationTest {
      */
     private static AiplatformPaymentPlanDetailWireResponse paymentPlanDetailWire() {
         return new AiplatformPaymentPlanDetailWireResponse(
+                "3829409001234567", "宠物店官网", "1001", "文野", 1, "账号",
                 new AiplatformPaymentPlanWireResponse(
                         "3829495000000001", ORDER_ID, "3829493005555555", "SG-l5eq8m2k7c",
                         3900000L, 195000L, LocalDateTime.of(2026, 10, 20, 9, 0, 0),
@@ -6768,11 +6788,13 @@ class AiplatformRbacEnforcementIntegrationTest {
     // ========== 付款核验域（#106 A3，四码：read 两读端点共用＋三写码）· 三态逐码 + 北向出口形状 + 操作者透传 ==========
 
     @Test
-    @DisplayName("非超管且缺少权限 → 付款核验五端点 403（payment:read 两读口＋三写口各一码——无码不串）")
+    @DisplayName("非超管且缺少权限 → 付款核验六端点 403（payment:read 三读口＋三写口各一码——无码不串）")
     void given_nonSuperAdminWithoutPermission_when_paymentEndpoints_then_403() {
         String token = login(usernameWithoutPermission);
         assertThat(getWithToken(PAYMENT_PLAN_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(getWithToken(PAYMENT_VOUCHER_CONTENT_ENDPOINT, token).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getWithToken(PAYMENT_PENDING_ENDPOINT, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(postWithToken(PAYMENT_NODES_ENDPOINT, PAYMENT_NODES_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
@@ -6783,10 +6805,12 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("未登录访问付款核验五端点返回 401")
+    @DisplayName("未登录访问付款核验六端点返回 401")
     void given_unauthenticated_when_paymentEndpoints_then_401() {
         assertThat(getWithToken(PAYMENT_PLAN_ENDPOINT, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(getWithToken(PAYMENT_VOUCHER_CONTENT_ENDPOINT, null).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(getWithToken(PAYMENT_PENDING_ENDPOINT, null).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(postWithToken(PAYMENT_NODES_ENDPOINT, PAYMENT_NODES_BODY, null).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
@@ -6797,9 +6821,10 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("仅有 payment:read（无写码）→ 三写端点 403（read ≠ 三写码，读写不串）")
+    @DisplayName("仅有 payment:read（无写码）→ 三写端点 403（read ≠ 三写码，读写不串）；待核验节点清单 200")
     void given_nonSuperAdminWithPaymentReadOnly_when_writeEndpoints_then_403() {
         String token = login(usernameWithReadPermission);
+        assertThat(getWithToken(PAYMENT_PENDING_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(postWithToken(PAYMENT_NODES_ENDPOINT, PAYMENT_NODES_BODY, token).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(postWithToken(PAYMENT_VERIFY_ENDPOINT, PAYMENT_VERIFY_BODY, token).getStatusCode())
@@ -6819,13 +6844,22 @@ class AiplatformRbacEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("非超管且拥有 payment:read → 计划详情 200，三段齐备（五节点五态 number、金额 string、留痕行、历史行）")
+    @DisplayName("非超管且拥有 payment:read → 计划详情 200，顶层项目归属人六字段＋三段齐备（五节点五态 number、金额 string、留痕行、历史行）")
     void given_nonSuperAdminWithPaymentRead_when_getPlanDetail_then_200AndThreeSegmentsMirrored() throws Exception {
         String token = login(usernameWithReadPermission);
         ResponseEntity<String> response = getWithToken(PAYMENT_PLAN_ENDPOINT, token);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode data = objectMapper.readTree(response.getBody()).path("data");
+        // 顶层项目与归属人六字段（#749，issue #168）：ownerDisplayName 在 ownerKind 之前；
+        // ownerKind Integer code 出 JSON number，中文名随行
+        assertThat(data.path("projectId").asText()).isEqualTo("3829409001234567");
+        assertThat(data.path("projectName").asText()).isEqualTo("宠物店官网");
+        assertThat(data.path("ownerAccountId").asText()).isEqualTo("1001");
+        assertThat(data.path("ownerDisplayName").asText()).isEqualTo("文野");
+        assertThat(data.path("ownerKind").isNumber()).isTrue();
+        assertThat(data.path("ownerKind").asInt()).isEqualTo(1);
+        assertThat(data.path("ownerKindName").asText()).isEqualTo("账号");
         // 第一段 plan：五态 code Integer 出 JSON number（非 Long）＋中文名随行；金额类 Long（分）
         // 出 JSON string（全局出口口径）；附言码/开工门/渠道位在场
         JsonNode plan = data.path("plan");
@@ -6858,6 +6892,75 @@ class AiplatformRbacEnforcementIntegrationTest {
         // 第三段 history：历史计划行摘要（旧计划随旧合同留痕）
         assertThat(data.path("history").get(0).path("contractNo").asText()).isEqualTo("SG-l590hd3t5y");
         assertThat(data.path("history").get(0).path("nodeCount").asInt()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("非超管且拥有 payment:read → 待核验付款节点清单 200（分页直传映射、行字段齐全含中文名、访客单 null 型）；超管 bypass 200")
+    void given_nonSuperAdminWithPaymentRead_when_listPendingNodes_then_200AndPageMapped() throws Exception {
+        String token = login(usernameWithReadPermission);
+        ResponseEntity<String> response = getWithToken(PAYMENT_PENDING_ENDPOINT + "?page=2&size=5", token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        // 分页参数逐字出站（1-based 直传零换算）
+        verify(aiplatformClient).listPendingPaymentNodes(2, 5);
+        JsonNode data = objectMapper.readTree(response.getBody()).path("data");
+        // 分页信封四件（total Long 出 JSON string；page/size 回显 provider 回报值）
+        assertThat(data.path("total").asLong()).isEqualTo(2L);
+        assertThat(data.path("page").asInt()).isEqualTo(2);
+        assertThat(data.path("size").asInt()).isEqualTo(5);
+        assertThat(data.path("items").size()).isEqualTo(2);
+        // 账号单行：行字段齐全（归属类型码出 JSON number 且中文名随行、金额分、凭证数、提交时间）
+        JsonNode accountRow = data.path("items").get(0);
+        assertThat(accountRow.path("orderId").asText()).isEqualTo(ORDER_ID);
+        assertThat(accountRow.path("projectId").asText()).isEqualTo("3829409001234567");
+        assertThat(accountRow.path("projectName").asText()).isEqualTo("宠物店官网");
+        assertThat(accountRow.path("ownerAccountId").asText()).isEqualTo("1001");
+        assertThat(accountRow.path("ownerDisplayName").asText()).isEqualTo("文野");
+        assertThat(accountRow.path("ownerKind").isNumber()).isTrue();
+        assertThat(accountRow.path("ownerKind").asInt()).isEqualTo(1);
+        assertThat(accountRow.path("ownerKindName").asText()).isEqualTo("账号");
+        assertThat(accountRow.path("contractNo").asText()).isEqualTo("SG-l5eq8m2k7c");
+        assertThat(accountRow.path("nodeId").asText()).isEqualTo(PAYMENT_NODE_ID);
+        assertThat(accountRow.path("nodeName").asText()).isEqualTo("尾款结算一");
+        assertThat(accountRow.path("amount").asLong()).isEqualTo(585000L);
+        assertThat(accountRow.path("settledAmount").asLong()).isEqualTo(0L);
+        assertThat(accountRow.path("remainingAmount").asLong()).isEqualTo(585000L);
+        assertThat(accountRow.path("voucherCount").asInt()).isEqualTo(2);
+        assertThat(accountRow.path("submittedAt").asText()).isEqualTo("2026-10-16T15:10:00");
+        // 访客单行：项目缺档 null、归属账号/显示名 null、ownerKind=2 访客
+        JsonNode visitorRow = data.path("items").get(1);
+        assertThat(visitorRow.path("projectName").isNull()).isTrue();
+        assertThat(visitorRow.path("ownerAccountId").isNull()).isTrue();
+        assertThat(visitorRow.path("ownerDisplayName").isNull()).isTrue();
+        assertThat(visitorRow.path("ownerKind").asInt()).isEqualTo(2);
+        assertThat(visitorRow.path("ownerKindName").asText()).isEqualTo("访客");
+
+        // 缺省分页：page=1、size=20 逐字出站
+        assertThat(getWithToken(PAYMENT_PENDING_ENDPOINT, token).getStatusCode()).isEqualTo(HttpStatus.OK);
+        verify(aiplatformClient).listPendingPaymentNodes(1, 20);
+
+        // 超管（SUPER_ADMIN 角色、未授予 payment:read）→ 框架 bypass 放行 200（acceptance 点名三态）
+        String superToken = loginFreshSuperAdmin("aiplapsga");
+        assertThat(getWithToken(PAYMENT_PENDING_ENDPOINT, superToken).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    @DisplayName("待核验付款节点清单下游 400 BAD_REQUEST → 北向 HTTP 400 + 信封 code=400 + message 原文（不映射）")
+    void given_badRequestFromDownstream_when_listPendingNodes_then_errorEnvelopePassedThrough() throws Exception {
+        when(aiplatformClient.listPendingPaymentNodes(eq(0), anyInt()))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
+                        "{\"code\":400,\"message\":\"Invalid request\",\"data\":null}")));
+
+        String token = login(usernameWithReadPermission);
+        ResponseEntity<String> response = getWithToken(PAYMENT_PENDING_ENDPOINT + "?page=0", token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        JsonNode root = objectMapper.readTree(response.getBody());
+        // 分页参数非法 400 原样透传（错误信封不映射、不顶替）
+        assertThat(root.path("code").asInt()).isEqualTo(400);
+        assertThat(root.path("message").asText()).isEqualTo("Invalid request");
+        assertThat(root.path("data").isNull()).isTrue();
     }
 
     @Test

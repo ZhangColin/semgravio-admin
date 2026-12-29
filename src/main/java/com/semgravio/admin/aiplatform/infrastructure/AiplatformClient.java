@@ -69,6 +69,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentPlan
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentPlanWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentRejectWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentVerifyWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPendingPaymentNodeWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCostOverviewWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCostWindowWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformFlywheelStatsWireResponse;
@@ -213,6 +214,10 @@ public class AiplatformClient {
             new TypeReference<>() {};
 
     private static final TypeReference<ApiResponse<AiplatformPaymentPlanWireResponse>> PAYMENT_PLAN_TYPEREF =
+            new TypeReference<>() {};
+
+    // 待核验付款节点清单（#749，issue #168）：分页信封（page 1-based、total JSON string）
+    private static final TypeReference<ApiResponse<PageResponse<AiplatformPendingPaymentNodeWireResponse>>> PAYMENT_PENDING_NODE_PAGE_TYPEREF =
             new TypeReference<>() {};
 
     // 生产承接域（#107，spec #102 A 批 A4——provider aiplatform #338）：详情/信息更新/推进
@@ -1040,6 +1045,32 @@ public class AiplatformClient {
         try {
             ApiResponse<AiplatformPaymentPlanDetailWireResponse> resp =
                     openApiClient.get(url, PAYMENT_PLAN_DETAIL_TYPEREF);
+            return resp.data();
+        } catch (OpenApiClientException e) {
+            throw AiplatformUpstreamException.from(e);
+        }
+    }
+
+    /**
+     * 读待核验付款节点清单（透传 aiplatform，issue #168 镜像平台 #749）——跨订单活跃付款
+     * 计划中「线下转账待核验」（status=4）节点，按最近一张凭证上传时间（submittedAt）升序＝
+     * 等待最久在前（同刻按节点 id 升序，服务端定死）；旧计划留痕行的节点不进入本清单。
+     *
+     * <p>对接 aiplatform {@code GET /api/backoffice/payment-nodes/pending}：返回
+     * {@code ApiResponse<PageResponse<BackofficePendingPaymentNodeResponse>>}（total 即待核验
+     * 节点计数，无待核验节点＝空页 200）。page 1-based 直传零换算，page/size 缺省值由北向
+     * controller 给出；分页参数非法 400 原样透传。</p>
+     *
+     * @param page 页码，<strong>1-based</strong>（北向原样直传）
+     * @param size 每页大小
+     * @throws AiplatformUpstreamException aiplatform 错误信封透传（400 等，不做映射）
+     */
+    public PageResponse<AiplatformPendingPaymentNodeWireResponse> listPendingPaymentNodes(int page, int size) {
+        String url = baseUrl + "/api/backoffice/payment-nodes/pending?page=" + page + "&size=" + size;
+        log.debug("AiplatformClient.listPendingPaymentNodes: {}", url);
+        try {
+            ApiResponse<PageResponse<AiplatformPendingPaymentNodeWireResponse>> resp =
+                    openApiClient.get(url, PAYMENT_PENDING_NODE_PAGE_TYPEREF);
             return resp.data();
         } catch (OpenApiClientException e) {
             throw AiplatformUpstreamException.from(e);

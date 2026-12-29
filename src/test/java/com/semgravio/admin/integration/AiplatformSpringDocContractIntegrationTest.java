@@ -2048,6 +2048,88 @@ class AiplatformSpringDocContractIntegrationTest {
     }
 
     @Test
+    @DisplayName("swagger 契约：付款面读口（#168）——待核验付款节点清单描述自描述＋分页查询参数＋行 schema 声明序类型；付款计划详情顶层项目归属人六字段")
+    void given_ticket168PaymentSurfaces_when_readOperationsAndSchemas_then_newContractMirrored() throws Exception {
+        JsonNode paths = apiDocs().path("paths");
+
+        // 1) 待核验付款节点清单：GET-only、分页参数 page/size，payment:read 与计划详情/凭证内容共用
+        String path = "/api/admin/aiplatform/payment-nodes/pending";
+        assertThat(paths.path(path).fieldNames()).toIterable()
+                .as("待核验付款节点清单路径的 HTTP 方法").containsExactly("get");
+        JsonNode op = paths.path(path).path("get");
+        assertThat(op.isMissingNode()).as("api-docs 应含待核验付款节点清单端点").isFalse();
+        assertThat(op.path("summary").asText(""))
+                .contains("待核验付款节点清单").contains("分页").contains("等待最久在前").contains("透传 aiplatform");
+        assertThat(op.path("description").asText(""))
+                .contains("跨订单").contains("线下转账待核验").contains("旧计划")
+                .contains("submittedAt").contains("升序").contains("total")
+                .contains("orderId").contains("projectId").contains("projectName")
+                .contains("ownerAccountId").contains("ownerDisplayName")
+                .contains("ownerKind").contains("1=账号 2=访客").contains("ownerKindName")
+                .contains("contractNo").contains("nodeId").contains("nodeName")
+                .contains("amount").contains("settledAmount").contains("remainingAmount")
+                .contains("voucherCount")
+                .contains("page 1 基").contains("size 缺省 20")
+                .contains("400").contains("payment:read");
+        Map<String, JsonNode> opParams = MapUtil.newHashMap();
+        op.path("parameters").forEach(p -> opParams.put(p.path("name").asText(), p));
+        assertThat(opParams).containsKeys("page", "size");
+        assertThat(opParams.get("page").path("in").asText()).isEqualTo("query");
+        assertThat(opParams.get("size").path("in").asText()).isEqualTo("query");
+        assertThat(opParams.get("page").path("required").asBoolean(false)).isFalse();
+        assertThat(opParams.get("size").path("required").asBoolean(false)).isFalse();
+
+        // 行 schema：声明序与类型对齐平台 BackofficePendingPaymentNodeResponse
+        assertPropertyOrder("AiplatformPendingPaymentNodeResponse",
+                "orderId", "projectId", "projectName",
+                "ownerAccountId", "ownerDisplayName", "ownerKind", "ownerKindName",
+                "contractNo", "nodeId", "nodeName",
+                "amount", "settledAmount", "remainingAmount", "voucherCount", "submittedAt");
+        assertPropertyType("AiplatformPendingPaymentNodeResponse", "orderId", "string", "");
+        assertPropertyType("AiplatformPendingPaymentNodeResponse", "projectId", "string", "");
+        assertPropertyType("AiplatformPendingPaymentNodeResponse", "projectName", "string", "");
+        assertPropertyType("AiplatformPendingPaymentNodeResponse", "ownerAccountId", "string", "");
+        assertPropertyType("AiplatformPendingPaymentNodeResponse", "ownerDisplayName", "string", "");
+        assertPropertyType("AiplatformPendingPaymentNodeResponse", "ownerKind", "integer", "int32");
+        assertPropertyType("AiplatformPendingPaymentNodeResponse", "ownerKindName", "string", "");
+        assertPropertyType("AiplatformPendingPaymentNodeResponse", "contractNo", "string", "");
+        assertPropertyType("AiplatformPendingPaymentNodeResponse", "nodeId", "string", "");
+        assertPropertyType("AiplatformPendingPaymentNodeResponse", "nodeName", "string", "");
+        assertPropertyType("AiplatformPendingPaymentNodeResponse", "amount", "integer", "int64");
+        assertPropertyType("AiplatformPendingPaymentNodeResponse", "settledAmount", "integer", "int64");
+        assertPropertyType("AiplatformPendingPaymentNodeResponse", "remainingAmount", "integer", "int64");
+        assertPropertyType("AiplatformPendingPaymentNodeResponse", "voucherCount", "integer", "int32");
+        assertPropertyType("AiplatformPendingPaymentNodeResponse", "submittedAt", "string", "date-time");
+        assertThat(property("AiplatformPendingPaymentNodeResponse", "ownerKind")
+                .path("description").asText("")).contains("1=账号").contains("2=访客");
+        assertThat(property("AiplatformPendingPaymentNodeResponse", "ownerDisplayName")
+                .path("description").asText("")).contains("访客").contains("null");
+        assertThat(property("AiplatformPendingPaymentNodeResponse", "ownerKindName")
+                .path("description").asText("")).contains("账号").contains("访客");
+
+        // 2) 付款计划详情顶层六字段：声明序与类型对齐平台 BackofficePaymentPlanDetailResponse
+        JsonNode detail = paths.path("/api/admin/aiplatform/orders/{orderId}/payment-plan").path("get");
+        assertThat(detail.path("description").asText(""))
+                .contains("顶层带项目与归属人六字段")
+                .contains("projectId").contains("projectName")
+                .contains("ownerAccountId").contains("ownerDisplayName")
+                .contains("ownerKind").contains("ownerKindName");
+        assertPropertyOrder("AiplatformPaymentPlanDetailResponse",
+                "projectId", "projectName", "ownerAccountId", "ownerDisplayName",
+                "ownerKind", "ownerKindName", "plan", "trails", "history");
+        assertPropertyType("AiplatformPaymentPlanDetailResponse", "projectId", "string", "");
+        assertPropertyType("AiplatformPaymentPlanDetailResponse", "projectName", "string", "");
+        assertPropertyType("AiplatformPaymentPlanDetailResponse", "ownerAccountId", "string", "");
+        assertPropertyType("AiplatformPaymentPlanDetailResponse", "ownerDisplayName", "string", "");
+        assertPropertyType("AiplatformPaymentPlanDetailResponse", "ownerKind", "integer", "int32");
+        assertPropertyType("AiplatformPaymentPlanDetailResponse", "ownerKindName", "string", "");
+        assertThat(property("AiplatformPaymentPlanDetailResponse", "ownerKind")
+                .path("description").asText("")).contains("1=账号").contains("2=访客");
+        assertThat(property("AiplatformPaymentPlanDetailResponse", "projectName")
+                .path("description").asText("")).contains("缺档").contains("null");
+    }
+
+    @Test
     @DisplayName("swagger 契约：生产承接域四端点 @Operation 描述镜像 provider（#107，两态/系统触发建档/盖帽语义 + PRJ_001/055~059 数字码在场）")
     void given_productionEndpoints_when_readOperations_then_descriptionsMirrorProvider() throws Exception {
         JsonNode paths = apiDocs().path("paths");

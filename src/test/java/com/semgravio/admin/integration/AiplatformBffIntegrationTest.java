@@ -212,6 +212,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentReje
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentVerificationWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentVerifyWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentVoucherWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPendingPaymentNodeWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProductionActionWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProductionHandoffWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProductionSupplementWireRequest;
@@ -910,6 +911,7 @@ class AiplatformBffIntegrationTest {
     /** 付款计划详情 wire 工厂：三节点（待支付/待核验/已到账）+ 留痕一行 + 历史一行。 */
     private static AiplatformPaymentPlanDetailWireResponse paymentPlanDetailWire() {
         return new AiplatformPaymentPlanDetailWireResponse(
+                "3829409001234567", "宠物店官网", "1001", "文野", 1, "账号",
                 new AiplatformPaymentPlanWireResponse(
                         "3829495000000001", "3829492001234567", "3829493005555555", "SG-l5eq8m2k7c",
                         3900000L, 195000L, LocalDateTime.of(2026, 10, 20, 9, 0, 0),
@@ -947,6 +949,15 @@ class AiplatformBffIntegrationTest {
 
         var detail = paymentAppService.getPlanDetail("3829492001234567");
 
+        // 顶层项目与归属人六字段（#749，issue #168）：wire 逐位映射，ownerDisplayName 在
+        // ownerKind 之前（平台 swagger 声明序）
+        assertThat(detail.projectId()).isEqualTo("3829409001234567");
+        assertThat(detail.projectName()).isEqualTo("宠物店官网");
+        assertThat(detail.ownerAccountId()).isEqualTo("1001");
+        assertThat(detail.ownerDisplayName()).isEqualTo("文野");
+        assertThat(detail.ownerKind()).isEqualTo(1);
+        assertThat(detail.ownerKindName()).isEqualTo("账号");
+
         // wire 三段 → 北向三段逐字段：plan（五态/附言码/开工门/渠道流水号/凭证清单）＋
         // trails（留痕行）＋history（历史行）——逐字镜像无增删无换型
         assertThat(detail.plan().id()).isEqualTo("3829495000000001");
@@ -967,6 +978,74 @@ class AiplatformBffIntegrationTest {
         assertThat(detail.history()).hasSize(1);
         assertThat(detail.history().get(0).contractNo()).isEqualTo("SG-l590hd3t5y");
         assertThat(detail.history().get(0).nodeCount()).isEqualTo(3);
+    }
+
+    @Test
+    void given_pendingNodesWire_when_listPendingNodes_then_pageEnvelopeAndRowsMapped() {
+        when(aiplatformClient.listPendingPaymentNodes(2, 5)).thenReturn(new PageResponse<>(List.of(
+                new AiplatformPendingPaymentNodeWireResponse(
+                        "3829492001234567", "3829409001234567", "宠物店官网",
+                        "1001", "文野", 1, "账号",
+                        "SG-l5eq8m2k7c", "3829496001000004", "尾款结算一",
+                        585000L, 0L, 585000L, 2,
+                        LocalDateTime.of(2026, 10, 16, 15, 10, 0)),
+                new AiplatformPendingPaymentNodeWireResponse(
+                        "3829492001234999", "3829409001234999", null,
+                        null, null, 2, "访客",
+                        "SG-l590hd3t5y", "3829496001000009", "首期开工款",
+                        1920000L, 0L, 1920000L, 1,
+                        LocalDateTime.of(2026, 10, 17, 9, 0, 0))), 2L, 2, 5));
+
+        var page = paymentAppService.listPendingNodes(2, 5);
+
+        // 分页信封四件逐位映射（page 1-based 直传零换算、回显 provider 回报值）
+        assertThat(page.total()).isEqualTo(2L);
+        assertThat(page.page()).isEqualTo(2);
+        assertThat(page.size()).isEqualTo(5);
+        assertThat(page.items()).hasSize(2);
+        // 账号单行：全字段逐位映射（金额分、凭证数、归属码与名、提交时间）
+        var accountRow = page.items().get(0);
+        assertThat(accountRow.orderId()).isEqualTo("3829492001234567");
+        assertThat(accountRow.projectId()).isEqualTo("3829409001234567");
+        assertThat(accountRow.projectName()).isEqualTo("宠物店官网");
+        assertThat(accountRow.ownerAccountId()).isEqualTo("1001");
+        assertThat(accountRow.ownerDisplayName()).isEqualTo("文野");
+        assertThat(accountRow.ownerKind()).isEqualTo(1);
+        assertThat(accountRow.ownerKindName()).isEqualTo("账号");
+        assertThat(accountRow.contractNo()).isEqualTo("SG-l5eq8m2k7c");
+        assertThat(accountRow.nodeId()).isEqualTo("3829496001000004");
+        assertThat(accountRow.nodeName()).isEqualTo("尾款结算一");
+        assertThat(accountRow.amount()).isEqualTo(585000L);
+        assertThat(accountRow.settledAmount()).isEqualTo(0L);
+        assertThat(accountRow.remainingAmount()).isEqualTo(585000L);
+        assertThat(accountRow.voucherCount()).isEqualTo(2);
+        assertThat(accountRow.submittedAt()).isEqualTo(LocalDateTime.of(2026, 10, 16, 15, 10, 0));
+        // 访客单行：项目缺档 null、归属账号/显示名 null、ownerKind=2 访客（中文名随行）
+        var visitorRow = page.items().get(1);
+        assertThat(visitorRow.projectName()).isNull();
+        assertThat(visitorRow.ownerAccountId()).isNull();
+        assertThat(visitorRow.ownerDisplayName()).isNull();
+        assertThat(visitorRow.ownerKind()).isEqualTo(2);
+        assertThat(visitorRow.ownerKindName()).isEqualTo("访客");
+        assertThat(visitorRow.voucherCount()).isEqualTo(1);
+        assertThat(visitorRow.submittedAt()).isEqualTo(LocalDateTime.of(2026, 10, 17, 9, 0, 0));
+    }
+
+    @Test
+    void given_badRequestFromDownstream_when_listPendingNodes_then_errorEnvelopePassedThrough() {
+        when(aiplatformClient.listPendingPaymentNodes(1, 20))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(
+                        400, "{\"code\":400,\"message\":\"Invalid request\",\"data\":null}")));
+
+        assertThatThrownBy(() -> paymentAppService.listPendingNodes(1, 20))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    // 分页参数非法 400 原样透传（不映射不顶替）
+                    assertThat(upstream.httpStatus()).isEqualTo(400);
+                    assertThat(upstream.envelopeCode()).isEqualTo(400);
+                    assertThat(upstream.getMessage()).isEqualTo("Invalid request");
+                });
     }
 
     @Test

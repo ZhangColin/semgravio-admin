@@ -69,7 +69,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * （3 端点），端点 129→134、controller 24→25，user:read 注册（已挂端点码 44→45）。
  * issue #163 余额与流水落地：BillingController 增余额池/流水/操作记录/计费参数/项目资金
  * 五读口与项目扣减源新路径写口、删除旧扣减源混合路径（净 +5 端点），端点 134→139，
- * billing:read 注册（已挂端点码 45→46）。</p>
+ * billing:read 注册（已挂端点码 45→46）。issue #164 项目与沙箱读面增强：新增项目「保持
+ * 运行」操作记录读口（+1 端点），端点 139→140；issue #165 读面字段与筛选增强不增端点。
+ * issue #168 付款面读口：新增待核验付款节点清单（+1 端点）与付款计划详情顶层项目/归属人
+ * 六字段，端点 140→141。</p>
  *
  * <p>纯反射部分不依赖种子/登录；swagger 部分走 {@code RANDOM_PORT} 真实 MVC（api-docs 不在
  * 认证拦截范围）。运行期 RBAC 三态（无码 403、未登录 401、超管 bypass）由
@@ -81,8 +84,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class AiplatformNorthboundSmokeIntegrationTest {
 
-    /** 25 controller × 路径×方法去重后 = 140 端点（139 ＋ 保持运行操作记录读口，issue #164）。 */
-    private static final int EXPECTED_ENDPOINT_COUNT = 140;
+    /** 25 controller × 路径×方法去重后 = 141 端点（140 ＋ 待核验付款节点清单读口，issue #168）。 */
+    private static final int EXPECTED_ENDPOINT_COUNT = 141;
 
     private static final String ROUTE_PREFIX = "/api/admin/aiplatform";
 
@@ -180,8 +183,8 @@ class AiplatformNorthboundSmokeIntegrationTest {
     }
 
     @Test
-    @DisplayName("swagger 冒烟：/v3/api-docs 中 aiplatform 140 端点全量可见（与 controller 映射精确相等），旧路径不在场")
-    void given_openApiDocs_when_fetch_then_all140AiplatformEndpointsVisible() throws Exception {
+    @DisplayName("swagger 冒烟：/v3/api-docs 中 aiplatform 141 端点全量可见（与 controller 映射精确相等），旧路径不在场")
+    void given_openApiDocs_when_fetch_then_all141AiplatformEndpointsVisible() throws Exception {
         ResponseEntity<String> response = restTemplate.getForEntity(
                 "http://localhost:" + port + "/v3/api-docs", String.class);
         assertThat(response.getStatusCode()).as("api-docs 应可匿名拉取：%s", response.getBody())
@@ -190,7 +193,7 @@ class AiplatformNorthboundSmokeIntegrationTest {
         Map<String, Set<String>> expected = deriveFromControllers();
         int endpointPairCount = expected.values().stream().mapToInt(Set::size).sum();
         assertThat(endpointPairCount)
-                .as("二十五 controller 映射（路径×方法）对应为 140 端点（139 ＋ 项目保持运行操作记录读口）")
+                .as("二十五 controller 映射（路径×方法）对应为 141 端点（140 ＋ 待核验付款节点清单读口）")
                 .isEqualTo(EXPECTED_ENDPOINT_COUNT);
 
         JsonNode paths = objectMapper.readTree(response.getBody()).path("paths");
@@ -243,6 +246,8 @@ class AiplatformNorthboundSmokeIntegrationTest {
         // 项目保持运行操作记录读口在场（#164）
         assertThat(actualAiplatformPaths).contains(
                 ROUTE_PREFIX + "/projects/{id}/keep-running-actions");
+        // 待核验付款节点清单读口在场（#168）
+        assertThat(actualAiplatformPaths).contains(ROUTE_PREFIX + "/payment-nodes/pending");
 
         // 逐路径断言 HTTP 方法一致（get/post/put/delete 逐一路径对齐）
         for (Map.Entry<String, Set<String>> entry : expected.entrySet()) {
@@ -276,7 +281,7 @@ class AiplatformNorthboundSmokeIntegrationTest {
         }
 
         assertThat(annotatedEndpointCount)
-                .as("带权限注解的端点计数应为 139（与 swagger 冒烟的映射计数同一事实源）")
+                .as("带权限注解的端点计数应为 141（与 swagger 冒烟的映射计数同一事实源）")
                 .isEqualTo(EXPECTED_ENDPOINT_COUNT);
         assertThat(codes)
                 .as("distinct 权限码集合应与 46 个已挂端点新码清单精确一致（46 码体系全量）")
