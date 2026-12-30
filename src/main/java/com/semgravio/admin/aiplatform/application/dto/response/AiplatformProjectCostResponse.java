@@ -21,6 +21,11 @@ public record AiplatformProjectCostResponse(
         /** 项目标识（计量 subject 原值回显，TSID 十进制串） */
         String projectId,
 
+        /** 项目名（按 subject 回查项目档案；项目缺档或非数值 subject 为 null，不报错） */
+        @Schema(description = "项目名（按 subject 回查项目档案；项目缺档或非数值 subject 为 null，不报错）",
+                example = "宠物诊所系统")
+        String projectName,
+
         /** 总量（五档分列） */
         AiplatformTokenUsageResponse total,
 

@@ -10,10 +10,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.semgravio.admin.aiplatform.application.AiplatformTimeBandRuleAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformUpstreamException;
-import com.semgravio.admin.aiplatform.application.dto.response.AiplatformTimeBandRuleResponse;
-import com.semgravio.admin.aiplatform.application.dto.response.AiplatformTimeBandRuleRewindowResponse;
-import com.semgravio.admin.aiplatform.application.AiplatformTimeBandRuleAppService;
-import com.semgravio.admin.aiplatform.application.AiplatformUpstreamException;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformTimeBandRuleOpenCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformTimeBandRuleRewindowCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformTimeWindowCommand;
@@ -38,13 +34,15 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformTimeBandWin
  *   <li>行形十二字段：id/provider/band(Integer code 1=峰 2=谷)/bandName/dayMask(星期口径
  *       bitmask Mon=1…Sun=64)/dayMaskName(连续段压缩如「周一至周五」)/startMinute/
  *       endMinute(UTC 分钟，end 不含)/effectiveFrom/effectiveTo(null＝当前行)/
- *       operatorId/operatorName（X-User-Id/X-User-Name 透传头落痕，缺头落空 NULL）。</li>
+ *       operatorId/operatorName（X-User-Id/X-User-Name 透传头落痕；存量行/早期种子行可为 null，
+ *       平台 #755 起写口两头必填缺任一 400 METER_023）。</li>
  *   <li>写口 URL：{@code POST /api/backoffice/time-band-rules}（开行，有请求体）、
  *       {@code POST /{id}/rewindow}（改窗，有请求体）、{@code POST /{id}/deactivate}
  *       （停用，<strong>无请求体</strong>——同沙箱动作/手动清扫先例）。</li>
  *   <li>窗不跨午夜（v1 不支持，start&lt;end 服务端拦 METER_013）；错误码 METER_013（窗口项
  *       非法）400／METER_014（关行时点）400／METER_015（行不存在）404／METER_016（非当前行）
- *       409／METER_008（同通道区间重叠）409——数字业务码＝域码 3×1000＋序号，原样透传。</li>
+ *       409／METER_008（同通道区间重叠）409／METER_023（操作者必填，平台 #755 起三写口共用）
+ *       400——数字业务码＝域码 3×1000＋序号，原样透传。</li>
  * </ul>
  *
  * <p>本测试 <strong>不</strong> mock {@code AiplatformClient}（方法边界 mock 会绕过 wire
@@ -284,7 +282,7 @@ class AiplatformTimeBandRuleClientContractTest {
         assertThat(peak.operatorId()).isEqualTo("700101");
         assertThat(peak.operatorName()).isEqualTo("运维·老张");
 
-        // 历史谷段行：区间两端在场＋种子/无头操作者落空 NULL
+        // 历史谷段行：区间两端在场＋存量/早期种子行操作者 NULL（#755 起新落行必带操作者）
         AiplatformTimeBandRuleResponse valley = page.items().get(2);
         assertThat(valley.band()).isEqualTo(2);
         assertThat(valley.bandName()).isEqualTo("谷");
@@ -430,5 +428,47 @@ class AiplatformTimeBandRuleClientContractTest {
                 });
         assertThat(urlSink[0]).isEqualTo(
                 "http://stub-aiplatform/api/backoffice/time-band-rules/not-a-tsid/deactivate");
+    }
+
+    @Test
+    void given_meter023FromDownstream_when_threeWrites_then_errorEnvelopePassedThrough() {
+        String[] urlSink = new String[1];
+        AiplatformTimeBandRuleAppService appService =
+                AiplatformWireTestSupport.timeBandRuleAppServiceWithErrorTransport(
+                        400,
+                        "{\"code\":3023,\"message\":\"操作者必填（单价表与时段规则写动作须携带操作者身份）\","
+                                + "\"data\":null}",
+                        urlSink);
+
+        // 平台 #755 统一操作者必填：开行/改窗/停用三写口缺任一透传头 400 METER_023→3023 原样透传
+        List<String> expectedUrls = List.of(
+                "http://stub-aiplatform/api/backoffice/time-band-rules",
+                "http://stub-aiplatform/api/backoffice/time-band-rules/3829492007655011/rewindow",
+                "http://stub-aiplatform/api/backoffice/time-band-rules/3829492007655011/deactivate");
+        List<Runnable> calls = List.of(
+                () -> appService.open(new AiplatformTimeBandRuleOpenCommand(
+                        "deepseek",
+                        List.of(new AiplatformTimeWindowCommand(1, 31, 60, 240)),
+                        null)),
+                () -> appService.rewindow("3829492007655011",
+                        new AiplatformTimeBandRuleRewindowCommand(
+                                List.of(new AiplatformTimeWindowCommand(1, 31, 90, 270)),
+                                null)),
+                () -> appService.deactivate("3829492007655011"));
+        for (int i = 0; i < calls.size(); i++) {
+            Runnable call = calls.get(i);
+            int index = i;
+            assertThatThrownBy(call::run)
+                    .as("METER_023 应经第 %d 个时段规则写口透传", index)
+                    .isInstanceOf(AiplatformUpstreamException.class)
+                    .satisfies(e -> {
+                        var upstream = (AiplatformUpstreamException) e;
+                        assertThat(upstream.httpStatus()).isEqualTo(400);
+                        assertThat(upstream.envelopeCode()).isEqualTo(3023);
+                        assertThat(upstream.getMessage())
+                                .isEqualTo("操作者必填（单价表与时段规则写动作须携带操作者身份）");
+                    });
+            assertThat(urlSink[0]).isEqualTo(expectedUrls.get(index));
+        }
     }
 }

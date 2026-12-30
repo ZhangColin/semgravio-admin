@@ -31,11 +31,10 @@ import org.springframework.validation.annotation.Validated;
  * （非块）；内容面零写，治理手段＝停用/删除。错误经 {@code AiplatformUpstreamErrorAdvice}
  * 原样透传（如 404 KNW_005→2005、400 KNW_006→2006、400 KNW_007→2007）。</p>
  *
- * <p>权限码（spec #62）：读 {@code material:read} 一码；写操作各自独立成码
- * （{@code material:disable|enable|delete}）——最小授权（如只给内容审核员配停用/启用而不给
- * 不可逆删除）。操作者身份由框架 OpenApiClient 自动透传 {@code X-User-Id/X-User-Name}
+ * <p>权限码：读 {@code material:read} 一码；写操作共用 {@code material:write} 一码
+ * （停用/启用/删除）——读写分权。操作者身份由框架 OpenApiClient 自动透传 {@code X-User-Id/X-User-Name}
  * 出站头（identity 同款），provider 落痕素材级（最近管理动作操作者）——知识治理动作必留痕，
- * 缺头会被 provider 以 400 KNW_006 拦截（与单价表缺头落空有意不同）；北向无操作者字段，
+ * 缺头会被 provider 以 400 KNW_006 拦截（与单价表/时段规则 #755 起 METER_023 必填同口径）；北向无操作者字段，
  * 前端无法伪造留痕。删除经框架 {@code OpenApiClient.delete}（cartisan-boot#33）出站。</p>
  *
  * @since 0.1.0
@@ -61,13 +60,14 @@ public class AiplatformMaterialController {
             name = "AI 平台 / 知识素材查看",
             scope = AdminScopes.ADMIN
     )
-    @Operation(summary = "知识素材清单（三维过滤，分页 1-based）——透传 aiplatform",
+    @Operation(summary = "知识素材清单（四维过滤，分页 1-based）——透传 aiplatform",
             description = "治理工作清单：新沉淀在前（沉淀时间倒序，provider 定死，id 倒序稳定）。"
-                    + "三维度可组合、均可缺省（缺省＝全量）：① status 状态<strong>单选</strong>，"
+                    + "四维度可组合、均可缺省（缺省＝全量）：① status 状态<strong>单选</strong>，"
                     + "Integer code（1=启用 2=停用；缺省＝全部——与订单清单状态多选有意不同）；"
                     + "② sunkFrom/sunkTo 沉淀时间区间（<strong>首沉淀时间</strong>，闭区间含两端，"
                     + "ISO-8601 Instant UTC 带 Z，如 2026-09-01T00:00:00Z）；③ projectId 来源项目"
-                    + " id 精确（登记面字符串，查无＝空清单 200）。不做内容模糊与账号维度。行带"
+                    + " id 精确（登记面字符串，查无＝空清单 200）；④ keyword 标题包含匹配（可缺省，"
+                    + "缺省＝不限——#755 平台最终契约）。不做正文内容模糊与账号维度。行带"
                     + "最近管理动作操作者（未治理过为 null）。page 1 基（缺省 1）、size 缺省 20"
                     + "（provider 上界 100），clamp 由 provider 执行、回显 provider 回报值。绑定"
                     + "裁决两段：非整数 status/非 Instant 时间/非整数分页值在本服务绑定层 404"
@@ -78,10 +78,11 @@ public class AiplatformMaterialController {
             @RequestParam(required = false) Instant sunkFrom,
             @RequestParam(required = false) Instant sunkTo,
             @RequestParam(required = false) String projectId,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.ok(materialAppService.list(
-                new AiplatformMaterialQuery(status, sunkFrom, sunkTo, projectId), page, size));
+                new AiplatformMaterialQuery(status, sunkFrom, sunkTo, projectId, keyword), page, size));
     }
 
     @GetMapping("/{id}")
@@ -104,8 +105,8 @@ public class AiplatformMaterialController {
     @PostMapping("/{id}/disable")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:material:disable",
-            name = "AI 平台 / 知识素材停用",
+            value = "admin:aiplatform:material:write",
+            name = "AI 平台 / 知识素材维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "停用素材（可逆开关）——透传 aiplatform",
@@ -114,7 +115,7 @@ public class AiplatformMaterialController {
                     + "回执＝summary（provider 重读登记行的最新状态与操作者）。重复停用幂等"
                     + "（操作者留最近一次）。X-User-Id/X-User-Name 透传头自动落痕素材级——"
                     + "<strong>缺头 400 KNW_006</strong>（数字业务码 2006，知识治理动作必留痕，"
-                    + "与单价表缺头落空有意不同）；素材不存在（含畸形 id）404 KNW_005（2005）。")
+                    + "与单价表/时段规则 #755 起 METER_023 必填同口径）；素材不存在（含畸形 id）404 KNW_005（2005）。")
     public ApiResponse<AiplatformMaterialSummaryResponse> disable(@PathVariable String id) {
         return ApiResponse.ok(materialAppService.disable(id));
     }
@@ -122,8 +123,8 @@ public class AiplatformMaterialController {
     @PostMapping("/{id}/enable")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:material:enable",
-            name = "AI 平台 / 知识素材启用",
+            value = "admin:aiplatform:material:write",
+            name = "AI 平台 / 知识素材维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "启用素材（恢复命中）——透传 aiplatform",
@@ -138,8 +139,8 @@ public class AiplatformMaterialController {
     @DeleteMapping("/{id}")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:material:delete",
-            name = "AI 平台 / 知识素材删除",
+            value = "admin:aiplatform:material:write",
+            name = "AI 平台 / 知识素材维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "删除素材（治理移除，不可逆）——透传 aiplatform",

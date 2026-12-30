@@ -36,10 +36,8 @@ import org.springframework.web.bind.annotation.RestController;
  * {@code AiplatformUpstreamErrorAdvice} 原样透传（如 404 PRJ_066→4066、409 PRJ_068/073→
  * 4068/4073、400 PRJ_070/071/034→4070/4071/4034）。</p>
  *
- * <p>权限码（#138 V27 把存量 {@code model-tier:*} 绑定码值 UPDATE 为新名——改名不改数）：
- * 读 {@code model-config:read} 一码挂读面三端点（清单/单行/留痕读面——traces 复用 read）；
- * 写 {@code model-config:create/update/delete} 三码——读写分权、每写操作一码惯例
- * （最小授权；与通道四码互不串——通道/配置分权）。写口操作者身份由框架
+ * <p>权限码：读 {@code model-config:read} 一码挂读面三端点（清单/单行/留痕读面——traces 复用 read）；
+ * 写 {@code model-config:write} 一码挂三写口（含候选队列写口）——读写分权。写口操作者身份由框架
  * {@code OpenApiClient} 自动透传 {@code X-User-Id/X-User-Name} 出站头（写操作必留痕，
  * 缺头由 provider 域面守卫 PRJ_034 拦，admin 不拦）。</p>
  *
@@ -100,8 +98,8 @@ public class AiplatformModelConfigController {
     @PostMapping
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:model-config:create",
-            name = "AI 平台 / 模型配置创建",
+            value = "admin:aiplatform:model-config:write",
+            name = "AI 平台 / 模型配置维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "配置创建（建行即可被绑定）——透传 aiplatform",
@@ -126,7 +124,7 @@ public class AiplatformModelConfigController {
     @PutMapping("/{configKey}")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:model-config:update",
+            value = "admin:aiplatform:model-config:write",
             name = "AI 平台 / 模型配置维护",
             scope = AdminScopes.ADMIN
     )
@@ -158,8 +156,8 @@ public class AiplatformModelConfigController {
     @DeleteMapping("/{configKey}")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:model-config:delete",
-            name = "AI 平台 / 模型配置删除",
+            value = "admin:aiplatform:model-config:write",
+            name = "AI 平台 / 模型配置维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "配置删除（被绑定引用即拒）——透传 aiplatform",

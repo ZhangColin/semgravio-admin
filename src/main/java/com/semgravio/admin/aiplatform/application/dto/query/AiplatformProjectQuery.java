@@ -3,12 +3,15 @@ package com.semgravio.admin.aiplatform.application.dto.query;
 import java.time.LocalDateTime;
 
 /**
- * AI 平台项目列表查询参数（BFF 透传 aiplatform）——北向四维过滤，字段名与 aiplatform
- * {@code GET /api/backoffice/projects} 查询参数逐字镜像（spec #62 定稿、issue #65）。
+ * AI 平台项目列表查询参数（BFF 透传 aiplatform）——北向多维过滤，字段名与 aiplatform
+ * {@code GET /api/backoffice/projects} 查询参数逐字镜像（spec #160 第 6 节「项目」，issue #164）。
  *
  * <p>与订单清单的关键差异：{@code status} 是<strong>三档单选</strong>（1=进行中 3=已归档；
  * 缺省＝全部、归档项目缺省含——照用户面状态过滤先例），非订单式逗号分隔多选；
- * 精确维度是 {@code projectId}（非订单 {@code orderId}）。</p>
+ * 精确维度是 {@code projectId}（非订单 {@code orderId}）。#164 起删除 {@code externalId}，
+ * 归属筛选改 {@code ownerAccountId}（精确，查无/非数值空清单 200）；新增 {@code keyword}
+ * （项目名或所属用户显示名包含匹配，不匹配登录标识）、{@code containerStatus}（1–6 六档，
+ * 非法码 400 原样透传）。</p>
  *
  * <p>枚举筛选项以 aiplatform {@code ProjectStatusFilter}（BaseEnum）的 <strong>Integer code</strong>
  * 透传。绑定裁决分两段（同订单口径）：非整数取值（{@code status=abc}、非法时间串）在
@@ -30,13 +33,19 @@ public record AiplatformProjectQuery(
         /** 创建时间上界（含，ISO-8601） */
         LocalDateTime createdTo,
 
-        /** 归属账号 externalId（对外正身，provider 换算；换算不到＝空清单 200） */
-        String externalId,
+        /** 归属账号 id 精确（查无/非数值＝空清单 200；访客项目不匹配） */
+        String ownerAccountId,
 
         /** 项目 id 精确（TSID 十进制；查无/非数值＝空清单 200） */
         String projectId,
 
         /** 保持运行开关筛选（true=只看开着 / false=只看关闭；null = 全部，不携带） */
-        Boolean keepRunning
+        Boolean keepRunning,
+
+        /** 关键字（项目名或所属用户显示名包含匹配，不匹配登录标识；空白视同不筛） */
+        String keyword,
+
+        /** 容器状态（1=未生成 2=启动中 3=已封存 4=休眠 5=运行中 6=异常；非法码 400 原样透传） */
+        Integer containerStatus
 ) {
 }

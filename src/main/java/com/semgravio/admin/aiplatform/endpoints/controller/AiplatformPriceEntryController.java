@@ -30,11 +30,11 @@ import org.springframework.web.bind.annotation.RestController;
  * 「开行」端点（POST /price-entries，种子脚本通道）不建北向</strong>（spec #62）——web 改价只走
  * 原子 reprice（#498 起 provider 开行命令体新增可选 band 时段带〔1=峰 2=谷，缺省＝不区分时段〕
  * 与响应 band/bandName 两列，本面逐字镜像响应两列；开行仍归种子脚本签名通道，北向不加端点）。错误经 {@code AiplatformUpstreamErrorAdvice} 原样透传（如 400 METER_009→3009、
- * 404 METER_006→3006、409 METER_007→3007、409 METER_008→3008）。</p>
+ * 404 METER_006→3006、409 METER_007→3007、409 METER_008→3008、400 METER_023→3023 操作者必填）。</p>
  *
- * <p>权限码（spec #62）：读 {@code price-entry:read} 一码；写操作各自独立成码
- * （{@code price-entry:reprice|deactivate}）——最小授权（如只给调价审核员配 reprice 而不给停用）。
- * 操作者身份由框架 OpenApiClient 自动透传 {@code X-User-Id/X-User-Name} 出站头（identity 同款），
+ * <p>权限码：读 {@code price-entry:read} 一码；写操作共用 {@code price-entry:write} 一码
+ * （改价/停用＋时段规则开行/改窗/停用）——读写分权。操作者身份由框架 OpenApiClient 自动透传 {@code X-User-Id/X-User-Name} 出站头（identity 同款），
+ * 平台 #755 起两头必填、缺任一 400 METER_023＝数字业务码 3023 原样透传；
  * provider 落痕改价新行/停用被关行——北向命令体不含操作者字段，前端无法伪造留痕。</p>
  *
  * @since 0.1.0
@@ -89,8 +89,8 @@ public class AiplatformPriceEntryController {
     @PostMapping("/{id}/reprice")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:price-entry:reprice",
-            name = "AI 平台 / 单价表改价",
+            value = "admin:aiplatform:price-entry:write",
+            name = "AI 平台 / 单价表维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "原子改价（单调用关当前行＋开新行，可预发布）——透传 aiplatform",
@@ -105,7 +105,8 @@ public class AiplatformPriceEntryController {
                     + "时点＝预发布（对齐供应商凌晨调价，窗口前旧价仍生效）——预发布与同键同带"
                     + "区间重叠校验语义由 provider 承担，BFF 不代填时点不预判。回执 {closed, opened}"
                     + " 双行（库内事实，两行 band 如实回显且相等——新行沿用被关行）。X-User-Id/"
-                    + "X-User-Name 透传头自动落痕新行（缺头落空）。行不存在（含畸形 id）404 METER_006"
+                    + "X-User-Name 透传头自动落痕新行（平台 #755 起两头必填，缺任一 400 "
+                    + "<strong>METER_023</strong>＝数字业务码 3023）。行不存在（含畸形 id）404 METER_006"
                     + "（3006）；字段不完整/单价负数 400 METER_004（3004）；币种非 ISO 4217 400"
                     + " METER_010（3010）；起点早于被关行起点 400 METER_005（3005）；目标非当前行"
                     + " 409 METER_007（3007）；区间重叠 409 METER_008（3008）；unitSize 非正整数"
@@ -119,8 +120,8 @@ public class AiplatformPriceEntryController {
     @PostMapping("/{id}/deactivate")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:price-entry:deactivate",
-            name = "AI 平台 / 单价表停用",
+            value = "admin:aiplatform:price-entry:write",
+            name = "AI 平台 / 单价表维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "停用（即时生效，关行不接新行）——透传 aiplatform",
@@ -129,7 +130,8 @@ public class AiplatformPriceEntryController {
                     + "钳到自身起点成空区间（从未生效）。无请求体。回执被关行单行——billingItem/"
                     + "meteringUnit/unitSize 与 band 时段带如实回显（停用语义不变，#498）。"
                     + "X-User-Id/X-User-Name 透传头自动落痕被关行（停用不接新行，被关行是唯一落点；"
-                    + "缺头落空）。行不存在（含畸形 id）404 METER_006（3006）；目标非当前行 409"
+                    + "平台 #755 起两头必填，缺任一 400 <strong>METER_023</strong>＝3023）。行不存在"
+                    + "（含畸形 id）404 METER_006（3006）；目标非当前行 409"
                     + " METER_007（3007）。")
     public ApiResponse<AiplatformUnitPriceEntryResponse> deactivate(@PathVariable String id) {
         return ApiResponse.ok(priceEntryAppService.deactivate(id));

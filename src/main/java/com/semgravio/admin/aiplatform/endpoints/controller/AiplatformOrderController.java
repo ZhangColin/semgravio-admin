@@ -56,9 +56,8 @@ import org.springframework.web.bind.annotation.RestController;
  * 北向请求 page 1-based、回显 provider 1-based 原值，全链零换算；provider clamp
  * （page≥1、size∈[1,100]）行为透传，BFF 不重复夹取。</p>
  *
- * <p>权限码（spec #62）：读 {@code order:read} 一码（#64）；四写操作各自独立成码
- * （{@code order:quote|scope|cancel|retry-archive}——scope #108）——最小授权（如只给
- * 定价员配报价、给商务配范围录入，而不给取消/归档）。操作者身份由框架 OpenApiClient
+ * <p>权限码两枚：读 {@code order:read} 一码；四写操作（报价/范围录入/取消/重试归档）共用
+ * {@code order:write} 一码——读写分权。操作者身份由框架 OpenApiClient
  * 自动透传 {@code X-User-Id/X-User-Name} 出站头（identity 同款），provider 落痕价目行
  * （报价）/订单行（取消/归档）；scope 工作副本现值语义无 append-only 留痕——操作者不落痕。
  * 认知口径：操作者＝admin 侧管理员，非 aiplatform 平台用户；北向无操作者字段，
@@ -87,20 +86,23 @@ public class AiplatformOrderController {
             name = "AI 平台 / 订单查看",
             scope = AdminScopes.ADMIN
     )
-    @Operation(summary = "订单清单（四维检索，分页 1-based）——透传 aiplatform",
-            description = "运营工作清单：新单在前（TSID 倒序，provider 定死）。四维可组合、均可缺省"
+    @Operation(summary = "订单清单（五维检索，分页 1-based）——透传 aiplatform",
+            description = "运营工作清单：新单在前（TSID 倒序，provider 定死）。五维可组合、均可缺省"
                     + "（缺省＝全量）：① status 状态多选，Integer code 逗号分隔单值（如 status=1,5；"
                     + "1=待报价 2=已报价 3=已支付 4=已归档 5=已取消——四态语义重对位〔#108，provider "
                     + "#335/#338〕：<strong>3=已支付即开工条件满足</strong>〔合同签署完成＋开工门节点"
                     + "全部到账双门禁判定落定〕、<strong>4=已归档即后台人工终局</strong>〔交付完成、"
                     + "尾款核验后不再自动——归档触发只剩 retry-archive 后台口〕，词表与操作位照此对位）；"
                     + "② createdFrom/createdTo 创建时间区间"
-                    + "（ISO-8601，含两端，如 2026-09-01T00:00:00）；③ externalId 下单账号（provider 换算，"
-                    + "换算不到＝空清单 200）；④ orderId 订单号精确（TSID 十进制，查无/非数值→空清单 200）。"
+                    + "（ISO-8601，含两端，如 2026-09-01T00:00:00）；③ ownerAccountId 归属账号 id 精确"
+                    + "（稳定账号标识，查无/非数值＝空清单 200——externalId 参数已随平台最终契约删除）；"
+                    + "④ orderId 订单号精确（TSID 十进制，查无/非数值→空清单 200）；⑤ keyword 项目名或"
+                    + "所属用户显示名包含匹配（不匹配登录标识）。"
                     + "page 1 基（缺省 1）、size 缺省 20（provider 上界 100），clamp 由 provider 执行、"
                     + "回显 provider 回报值。绑定裁决两段：非整数 code/非法时间在本服务绑定层 400（框架信封）；"
                     + "数值但未知的 code 由 provider 裁决 400 ORD_010（数字业务码 5010）透传。"
-                    + "行带 ownerDisplayName（下单账号缺档为 null）＋交付物类型字段对"
+                    + "行带归属人四字段（ownerAccountId＋ownerKind 1=账号 2=访客＋ownerKindName＋"
+                    + "ownerDisplayName，访客单 ownerAccountId/ownerDisplayName 为 null、ownerKind=2）＋交付物类型字段对"
                     + " deliverableType/deliverableTypeName（#297 下单冻结；#611 收窄为<strong>系统单值</strong>"
                     + " 2=系统——设计线退役后交付物只剩系统一种、存量 1/3 行已收敛为 2，交付物取件走"
                     + " /{id}/source-package；清单加类型列、无类型筛选维度〔裁决已备案〕）。"
@@ -112,12 +114,14 @@ public class AiplatformOrderController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime createdFrom,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime createdTo,
-            @RequestParam(required = false) String externalId,
+            @RequestParam(required = false) String ownerAccountId,
             @RequestParam(required = false) String orderId,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.ok(orderAppService.list(
-                new AiplatformOrderQuery(status, createdFrom, createdTo, externalId, orderId), page, size));
+                new AiplatformOrderQuery(status, createdFrom, createdTo, ownerAccountId, orderId, keyword),
+                page, size));
     }
 
     @GetMapping("/{id}")
@@ -140,7 +144,9 @@ public class AiplatformOrderController {
                     + "不从 PRD 读面推导）、金额+最新备注、范围文本三段（scopeDeliverables/"
                     + "scopeAcceptance/scopeTimeline——#108：scope 工作副本现值，范围录入端点的"
                     + "读面、合同冻结集底稿，未录入 null）、价目历史（append-only 全量，新→旧，"
-                    + "每条带操作者——存量行操作者为空）、PRD 快照正文（下单冻结）、项目名、下单用户昵称、"
+                    + "每条带操作者——存量行操作者为空）、PRD 快照正文（下单冻结）、项目名、"
+                    + "归属人四字段（ownerAccountId＋ownerKind 1=账号 2=访客＋ownerKindName＋"
+                    + "ownerDisplayName，访客单 ownerAccountId/ownerDisplayName 为 null、ownerKind=2）、"
                     + "状态时点组（含取消/归档操作者留痕两肢）。金额 Long（分）。订单不存在 404 ORD_001"
                     + "（数字业务码 5001）。")
     public ApiResponse<AiplatformOrderDetailResponse> detail(@PathVariable String id) {
@@ -169,8 +175,8 @@ public class AiplatformOrderController {
     @PostMapping("/{id}/quote")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:order:quote",
-            name = "AI 平台 / 订单报价改价",
+            value = "admin:aiplatform:order:write",
+            name = "AI 平台 / 订单维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "提交报价（已报价态重复提交＝改价）——透传 aiplatform",
@@ -184,7 +190,8 @@ public class AiplatformOrderController {
                     + "新→旧，价目行五字段无操作者——查全量留痕转后台详情读口；版本引用三肢"
                     + " confirmedVersionNo／prdVersionNo／demoVersionNo 与 scope 三段随单在场〔与详情"
                     + "同形——四写口回执共用同一响应记录〕）。X-User-Id/"
-                    + "X-User-Name 透传头自动落痕价目行（缺头落空）。订单不存在（含畸形 id）"
+                    + "X-User-Name 透传头自动落痕价目行（平台 #754 起两头必填，缺任一 400 "
+                    + "<strong>ORD_048</strong>＝数字业务码 5048）。订单不存在（含畸形 id）"
                     + " 404 ORD_001（数字业务码 5001）；限未支付态：已支付/已终结 409 ORD_007（5007）；"
                     + "金额非正 400 ORD_008（5008）；备注超长 400 ORD_009（5009）。")
     public ApiResponse<AiplatformOrderResponse> quote(
@@ -196,8 +203,8 @@ public class AiplatformOrderController {
     @PostMapping("/{id}/scope")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:order:scope",
-            name = "AI 平台 / 订单范围录入",
+            value = "admin:aiplatform:order:write",
+            name = "AI 平台 / 订单维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "录入范围文本（三段整组替换）——透传 aiplatform",
@@ -206,7 +213,9 @@ public class AiplatformOrderController {
                     + "准备合同」确认面的数据源、<strong>合同冻结集的工作底稿</strong>（合同创建时"
                     + "取本副本定格为范围快照）。确认后本副本仍可改：变动触发草稿合同「需更新」"
                     + "派生标志，后台重录重新冻结（快照不漂移——工作副本永远领先快照）。现值回读＝"
-                    + "订单详情 scope 三段（未录入 null）。工作副本现值语义、provider 无 append-only"
+                    + "订单详情 scope 三段（未录入 null）。X-User-Id/X-User-Name 透传头必携"
+                    + "（平台 #754 起两头必填，缺任一 400 <strong>ORD_048</strong>＝数字业务码 5048）；"
+                    + "工作副本现值语义、provider 无 append-only"
                     + "留痕——操作者不落痕（区别于报价/取消/归档三写操作）。命令体逐字镜像"
                     + " {scopeDeliverables, scopeAcceptance, scopeTimeline}。回执＝OrderResponse"
                     + "（scope 三段＝刚录入的工作副本现值；版本引用三肢 confirmedVersionNo／"
@@ -214,8 +223,7 @@ public class AiplatformOrderController {
                     + "订单不存在（含畸形 id）404 ORD_001（数字业务码 5001）；"
                     + "三段缺失 400 ORD_029（5029）；超长（每段至多 2000 字）400 ORD_030（5030）；"
                     + "限未支付态：已支付/已终结 409 ORD_033（5033——已支付蕴含合同签署完成、"
-                    + "约定已定，不再受理）。独立写码 order:scope（读写分权、与其余三写码互不串"
-                    + "——合同底稿录入与定价/处置/归档分权授受）。")
+                    + "约定已定，不再受理）。写码 order:write（读写分权）。")
     public ApiResponse<AiplatformOrderResponse> scope(
             @PathVariable String id, @RequestBody AiplatformOrderScopeCommand command) {
         return ApiResponse.ok(orderAppService.enterScope(id, command));
@@ -224,8 +232,8 @@ public class AiplatformOrderController {
     @PostMapping("/{id}/cancel")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:order:cancel",
-            name = "AI 平台 / 订单取消",
+            value = "admin:aiplatform:order:write",
+            name = "AI 平台 / 订单维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "运营取消订单（限未支付态，签署完成后关门）——透传 aiplatform",
@@ -237,7 +245,7 @@ public class AiplatformOrderController {
                     + "（运营内部口径留档，不呈现任何用户面读面、后台订单详情可见）。命令体逐字镜像 "
                     + "{reason}（必填，至多 1000 字）。回执＝OrderResponse（已取消终态，cancelledAt "
                     + "落定；版本引用三肢 confirmedVersionNo／prdVersionNo／demoVersionNo 随单在场"
-                    + "——取消不动下单冻结的版本号）。X-User-Id/X-User-Name 透传头自动落痕订单行（缺头落空；联动作废留痕"
+                    + "——取消不动下单冻结的版本号）。X-User-Id/X-User-Name 透传头自动落痕订单行（平台 #754 起两头必填，缺任一 400 ORD_048＝5048；联动作废留痕"
                     + "溯操作者本人）。订单不存在（含畸形 id）404 ORD_001（数字业务码 5001）；"
                     + "限未支付态：已支付/已归档/已取消 409 ORD_005（5005，退款/售后另议——已支付"
                     + "蕴含签署完成，「已支付不可取消」语义更准、先到先得）；原因缺失 400 ORD_013"
@@ -250,8 +258,8 @@ public class AiplatformOrderController {
     @PostMapping("/{id}/retry-archive")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:order:retry-archive",
-            name = "AI 平台 / 订单重试归档",
+            value = "admin:aiplatform:order:write",
+            name = "AI 平台 / 订单维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "重试归档（已支付未归档的卡单补归档——唯一归档触发口）——透传 aiplatform",
@@ -262,7 +270,7 @@ public class AiplatformOrderController {
                     + "守卫保证。<strong>无请求体</strong>。回执＝OrderResponse（已归档终态，"
                     + "paidAt/archivedAt 双时点；版本引用三肢 confirmedVersionNo／prdVersionNo／"
                     + "demoVersionNo 随单在场——归档不动下单冻结的版本号）。X-User-Id/X-User-Name 透传头自动落痕订单行"
-                    + "（缺头落空；支付链自动归档操作者为空）。订单不存在（含畸形 id）404 ORD_001"
+                    + "（平台 #754 起两头必填，缺任一 400 ORD_048＝5048；支付链自动归档操作者为空）。订单不存在（含畸形 id）404 ORD_001"
                     + "（数字业务码 5001）；重复触发/非已支付态 409 ORD_012（5012）；项目已归档"
                     + " 409 <strong>PRJ_013</strong>（数字业务码 4013，跨域码原样透传——不产生"
                     + "重复素材）。")

@@ -21,10 +21,11 @@ import org.springframework.stereotype.Service;
  *
  * <p>admin 作为 BFF：调接口 + DTO 转换，不持业务逻辑、不持单价数据（单价表与重叠校验归
  * aiplatform 计量上下文）。预发布（未来 effectiveFrom）与同键区间重叠校验语义由 provider 承担，
- * 本层不代填时点、不预判区间——METER_004/005/006/007/008/009/010 错误信封已由
+ * 本层不代填时点、不预判区间——METER_004/005/006/007/008/009/010/023 错误信封已由
  * {@link AiplatformClient} 统一翻译为 {@link AiplatformUpstreamException} 原样透传（spec #62 定稿），
  * 本层不再 try/catch。操作者身份经框架 {@code RequestContext}→{@code X-User-Id/X-User-Name}
- * 自动透传（AppService 不经手），provider 落痕改价新行/停用被关行。</p>
+ * 自动透传（AppService 不经手），provider 落痕改价新行/停用被关行；平台 #755 起两头必填，
+ * 缺任一 400 METER_023＝数字业务码 3023 由 provider 裁决原样透传。</p>
  *
  * <p>分页（spec #62 平台分页统一决议目标态）：北向请求 page <strong>1-based</strong>，出站直传
  * 零换算；回显取 provider 回报的 page/size 原值（含 provider clamp 后的值），BFF 不重复夹取。</p>

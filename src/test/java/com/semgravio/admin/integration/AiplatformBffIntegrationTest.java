@@ -3,11 +3,13 @@ package com.semgravio.admin.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -19,6 +21,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -27,7 +30,6 @@ import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabas
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 
-import com.semgravio.admin.aiplatform.application.AiplatformAccountAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformAgentConfigAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformAgentToolAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformBillingAppService;
@@ -36,6 +38,7 @@ import com.semgravio.admin.aiplatform.application.AiplatformCostAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformFlywheelAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformKnowledgeAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformRunRecordAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformSedimentDraftAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformSafetyRecordAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformMaterialAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformProviderAccountAppService;
@@ -47,7 +50,13 @@ import com.semgravio.admin.aiplatform.application.AiplatformPaymentAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformProductionAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformPriceEntryAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformProjectAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformResourceAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformUpstreamException;
+import com.semgravio.admin.aiplatform.application.AiplatformWorkbenchAppService;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProviderAccountBalanceAlertsResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformWorkbenchOverviewResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformResourceOverviewWireResponse;
+import com.semgravio.admin.aiplatform.application.AiplatformUserAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformWorkspaceAppService;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformAgentConfigUpdateCommand;
 import com.semgravio.admin.aiplatform.application.dto.command.AiplatformAgentToolToggleCommand;
@@ -86,11 +95,19 @@ import com.semgravio.admin.aiplatform.application.dto.query.AiplatformContractQu
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformKnowledgeRetrievalQuery;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformMaterialQuery;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformOrderQuery;
+import com.semgravio.admin.aiplatform.application.dto.query.AiplatformSedimentDraftQuery;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformPriceEntryQuery;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformProjectQuery;
 import com.semgravio.admin.aiplatform.application.dto.query.AiplatformWorkspaceQuery;
-import com.semgravio.admin.aiplatform.application.dto.response.AiplatformAccountProfileResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformBillingActionRecordResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformBillingActionResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformBillingEntryResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformBillingParamResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformBillingPoolResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProjectBillingResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformLoginIdentifierResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformUserDetailResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformUserSummaryResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformContractDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformContractResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformContractSummaryResponse;
@@ -101,6 +118,8 @@ import com.semgravio.admin.aiplatform.application.dto.response.AiplatformDistrib
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformErrorSummaryResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformRunDailySummaryResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformRunRecordResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformSedimentDraftSummaryResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformSedimentDraftDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformSafetyRecordWeeklyCountResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformSignalsResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformTimeBreakdownResponse;
@@ -116,32 +135,44 @@ import com.semgravio.admin.aiplatform.application.dto.response.AiplatformUnprice
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformVectorHealthResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProjectDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformProjectSummaryResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformKeepRunningActionResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformWorkspaceDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformWorkspaceSummaryResponse;
-import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAccountProfileWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigTraceWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigUpdateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentConfigWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentToolSlotWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentToolToggleWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformAgentToolWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingActionRecordWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingActionWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingEntryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingAdjustParamWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingBalanceAdjustWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingGrantWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingManualTopupWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingParamWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingPoolWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformBillingReselectSourceWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProjectBillingWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformLoginIdentifierWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUserDetailWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformUserSummaryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCostOverviewWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformCostWindowWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformConversationEntryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformEdgeModelConfigWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformEdgeModelUpdateWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformFlywheelStatsWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKeepRunningActionWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKeepRunningToggleWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalListWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformKnowledgeRetrievalWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformRunDailySummaryWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformRunRecordWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSedimentDraftSummaryWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSedimentDraftListWireRequest;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSedimentDraftDetailWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformSafetyRecordWeeklyCountWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformDistributionWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformErrorSummaryWireResponse;
@@ -189,6 +220,7 @@ import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentReje
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentVerificationWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentVerifyWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPaymentVoucherWireResponse;
+import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformPendingPaymentNodeWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProductionActionWireRequest;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProductionHandoffWireResponse;
 import com.semgravio.admin.aiplatform.application.dto.wire.AiplatformProductionSupplementWireRequest;
@@ -259,9 +291,6 @@ import com.cartisan.web.response.PageResponse;
 class AiplatformBffIntegrationTest {
 
     @Autowired
-    private AiplatformAccountAppService accountAppService;
-
-    @Autowired
     private AiplatformOrderAppService orderAppService;
 
     @Autowired
@@ -304,6 +333,9 @@ class AiplatformBffIntegrationTest {
     private AiplatformBillingAppService billingAppService;
 
     @Autowired
+    private AiplatformUserAppService userAppService;
+
+    @Autowired
     private AiplatformAgentConfigAppService agentConfigAppService;
 
     @Autowired
@@ -319,46 +351,16 @@ class AiplatformBffIntegrationTest {
     private AiplatformRunRecordAppService runRecordAppService;
 
     @Autowired
+    private AiplatformSedimentDraftAppService sedimentDraftAppService;
+
+    @Autowired
     private AiplatformSafetyRecordAppService safetyRecordAppService;
+
+    @Autowired
+    private AiplatformWorkbenchAppService workbenchAppService;
 
     @MockBean
     private AiplatformClient aiplatformClient;
-
-    // ========== 账号档案 · DTO 映射 ==========
-
-    @Test
-    void given_accountProfile_when_get_then_returnMappedProfile() {
-        when(aiplatformClient.getAccountProfile("auth0|65f2c8a1")).thenReturn(
-                new AiplatformAccountProfileWireResponse(
-                        "3829492001234567", "auth0|65f2c8a1", "文野",
-                        LocalDateTime.of(2026, 1, 15, 10, 30, 0)));
-
-        AiplatformAccountProfileResponse profile = accountAppService.getAccountProfile("auth0|65f2c8a1");
-
-        // DTO 映射：wire → response 逐字段（逐字镜像——无增删字段、无换型）
-        assertThat(profile.id()).isEqualTo("3829492001234567");           // String（TSID 十进制串）
-        assertThat(profile.externalId()).isEqualTo("auth0|65f2c8a1");
-        assertThat(profile.displayName()).isEqualTo("文野");
-        assertThat(profile.createdAt()).isEqualTo(LocalDateTime.of(2026, 1, 15, 10, 30, 0));
-    }
-
-    @Test
-    void given_wireTranslationThrowsUpstream_when_get_then_propagateWithoutMapping() {
-        // 错误信封已由 AiplatformClient 翻译为透传异常（IDN_004→HTTP 404 + 数字业务码 6004），
-        // AppService 不再二次翻译——原样上抛，由北向 advice 还原 provider 信封
-        when(aiplatformClient.getAccountProfile("auth0|unknown")).thenThrow(
-                AiplatformUpstreamException.from(
-                        new OpenApiClientException(404, "{\"code\":6004,\"message\":\"账号不存在\",\"data\":null}")));
-
-        assertThatThrownBy(() -> accountAppService.getAccountProfile("auth0|unknown"))
-                .isInstanceOf(AiplatformUpstreamException.class)
-                .satisfies(e -> {
-                    var upstream = (AiplatformUpstreamException) e;
-                    assertThat(upstream.httpStatus()).isEqualTo(404);
-                    assertThat(upstream.envelopeCode()).isEqualTo(6004);
-                    assertThat(upstream.getMessage()).isEqualTo("账号不存在");
-                });
-    }
 
     // ========== 订单清单 · query→wire 映射 + 分页 1-based 透传 ==========
 
@@ -367,7 +369,8 @@ class AiplatformBffIntegrationTest {
         when(aiplatformClient.listOrders(any(), eq(3), eq(20))).thenReturn(
                 new PageResponse<>(List.of(
                         new AiplatformOrderSummaryWireResponse(
-                                "3829492001234567", "3829492007654321", "英语学习助手", "auth0|65f2c8a1", "文野",
+                                "3829492001234567", "3829492007654321", "英语学习助手",
+                                "1001", 1, "账号", "文野",
                                 3, "已支付", 2, "系统", 1999000L, "CNY",
                                 LocalDateTime.of(2026, 9, 10, 14, 20, 0),
                                 LocalDateTime.of(2026, 9, 11, 9, 0, 0))), 42, 3, 20));
@@ -376,7 +379,7 @@ class AiplatformBffIntegrationTest {
                 new AiplatformOrderQuery(List.of(1, 5),
                         LocalDateTime.of(2026, 9, 1, 0, 0, 0),
                         LocalDateTime.of(2026, 9, 15, 23, 59, 59),
-                        "auth0|65f2c8a1", "3829492001234567"), 3, 20);
+                        "1001", "3829492001234567", "learn"), 3, 20);
 
         // 出站参数：北向 query → wire 过滤记录逐字段映射；page 1-based 直传（3→3，无 ±1）
         ArgumentCaptor<AiplatformOrderListWireRequest> wireCaptor =
@@ -386,7 +389,7 @@ class AiplatformBffIntegrationTest {
                 List.of(1, 5),
                 LocalDateTime.of(2026, 9, 1, 0, 0, 0),
                 LocalDateTime.of(2026, 9, 15, 23, 59, 59),
-                "auth0|65f2c8a1", "3829492001234567"));
+                "1001", "3829492001234567", "learn"));
 
         // 回显取 provider 回报值（含 clamp 后值）——不是北向入参回声；wire → response 逐字段
         assertThat(page.total()).isEqualTo(42L);
@@ -402,6 +405,11 @@ class AiplatformBffIntegrationTest {
         assertThat(row.amount()).isEqualTo(1999000L);
         assertThat(row.currency()).isEqualTo("CNY");
         assertThat(row.createdAt()).isEqualTo(LocalDateTime.of(2026, 9, 10, 14, 20, 0));
+        // 归属人四字段（#755 平台最终契约，issue #165）：wire → response 逐字段
+        assertThat(row.ownerAccountId()).isEqualTo("1001");
+        assertThat(row.ownerKind()).isEqualTo(1);
+        assertThat(row.ownerKindName()).isEqualTo("账号");
+        assertThat(row.ownerDisplayName()).isEqualTo("文野");
     }
 
     // ========== 订单详情错误 · 透传不映射 ==========
@@ -622,6 +630,7 @@ class AiplatformBffIntegrationTest {
                 new PageResponse<>(List.of(
                         new AiplatformContractSummaryWireResponse(
                                 "3829493004444444", "SG-l5d3vt0h4b", "3829492007777777",
+                                "3829492007654323", "对公官网",
                                 3, "签署进行中", 1, 128000L, "CNY",
                                 LocalDateTime.of(2026, 10, 18, 9, 30, 0))), 6, 3, 20));
 
@@ -629,7 +638,7 @@ class AiplatformBffIntegrationTest {
                 new AiplatformContractQuery(List.of(3, 6),
                         LocalDateTime.of(2026, 10, 1, 0, 0, 0),
                         LocalDateTime.of(2026, 10, 31, 23, 59, 59),
-                        "3829492007777777", "SG-l5d3vt0h4b"), 3, 20);
+                        "3829492007777777", "SG-l5d3vt0h4b", "portal"), 3, 20);
 
         // 出站参数：北向 query → wire 过滤记录逐字段映射（第四维＝contractNo，区别于订单的 externalId）；
         // page 1-based 直传（3→3，无 ±1）
@@ -640,7 +649,7 @@ class AiplatformBffIntegrationTest {
                 List.of(3, 6),
                 LocalDateTime.of(2026, 10, 1, 0, 0, 0),
                 LocalDateTime.of(2026, 10, 31, 23, 59, 59),
-                "3829492007777777", "SG-l5d3vt0h4b"));
+                "3829492007777777", "SG-l5d3vt0h4b", "portal"));
 
         // 回显取 provider 回报值；wire → response 逐字段（六态 code+中文名/version/金额直通）
         assertThat(page.total()).isEqualTo(6L);
@@ -650,6 +659,9 @@ class AiplatformBffIntegrationTest {
         assertThat(row.id()).isEqualTo("3829493004444444");
         assertThat(row.contractNo()).isEqualTo("SG-l5d3vt0h4b");
         assertThat(row.orderId()).isEqualTo("3829492007777777");
+        // #755 平台最终契约：清单行补所属项目两件（projectId/projectName）
+        assertThat(row.projectId()).isEqualTo("3829492007654323");
+        assertThat(row.projectName()).isEqualTo("对公官网");
         assertThat(row.status()).isEqualTo(3);
         assertThat(row.statusName()).isEqualTo("签署进行中");
         assertThat(row.version()).isEqualTo(1);
@@ -662,6 +674,7 @@ class AiplatformBffIntegrationTest {
     void given_contractDetailWire_when_getDetail_then_threeSegmentsMapped() {
         when(aiplatformClient.getContract("3829493004444444")).thenReturn(
                 new AiplatformContractDetailWireResponse(
+                        "3829492007654323", "对公官网",
                         new AiplatformContractWireResponse(
                                 "3829493004444444", "SG-l5d3vt0h4b", "3829492007777777",
                                 3, "签署进行中", 1, false,
@@ -679,6 +692,10 @@ class AiplatformBffIntegrationTest {
                                 LocalDateTime.of(2026, 10, 20, 10, 0, 0)))));
 
         AiplatformContractDetailResponse detail = contractAppService.getDetail("3829493004444444");
+
+        // 顶层所属项目两件映射（#755 平台最终契约，issue #165）
+        assertThat(detail.projectId()).isEqualTo("3829492007654323");
+        assertThat(detail.projectName()).isEqualTo("对公官网");
 
         // 三段逐字段映射：contract 全字段（含 needsUpdate/范围快照冻结面/版本引用三肢/双方签署位）
         var contract = detail.contract();
@@ -905,6 +922,7 @@ class AiplatformBffIntegrationTest {
     /** 付款计划详情 wire 工厂：三节点（待支付/待核验/已到账）+ 留痕一行 + 历史一行。 */
     private static AiplatformPaymentPlanDetailWireResponse paymentPlanDetailWire() {
         return new AiplatformPaymentPlanDetailWireResponse(
+                "3829409001234567", "宠物店官网", "1001", "文野", 1, "账号",
                 new AiplatformPaymentPlanWireResponse(
                         "3829495000000001", "3829492001234567", "3829493005555555", "SG-l5eq8m2k7c",
                         3900000L, 195000L, LocalDateTime.of(2026, 10, 20, 9, 0, 0),
@@ -942,6 +960,15 @@ class AiplatformBffIntegrationTest {
 
         var detail = paymentAppService.getPlanDetail("3829492001234567");
 
+        // 顶层项目与归属人六字段（#749，issue #168）：wire 逐位映射，ownerDisplayName 在
+        // ownerKind 之前（平台 swagger 声明序）
+        assertThat(detail.projectId()).isEqualTo("3829409001234567");
+        assertThat(detail.projectName()).isEqualTo("宠物店官网");
+        assertThat(detail.ownerAccountId()).isEqualTo("1001");
+        assertThat(detail.ownerDisplayName()).isEqualTo("文野");
+        assertThat(detail.ownerKind()).isEqualTo(1);
+        assertThat(detail.ownerKindName()).isEqualTo("账号");
+
         // wire 三段 → 北向三段逐字段：plan（五态/附言码/开工门/渠道流水号/凭证清单）＋
         // trails（留痕行）＋history（历史行）——逐字镜像无增删无换型
         assertThat(detail.plan().id()).isEqualTo("3829495000000001");
@@ -962,6 +989,74 @@ class AiplatformBffIntegrationTest {
         assertThat(detail.history()).hasSize(1);
         assertThat(detail.history().get(0).contractNo()).isEqualTo("SG-l590hd3t5y");
         assertThat(detail.history().get(0).nodeCount()).isEqualTo(3);
+    }
+
+    @Test
+    void given_pendingNodesWire_when_listPendingNodes_then_pageEnvelopeAndRowsMapped() {
+        when(aiplatformClient.listPendingPaymentNodes(2, 5)).thenReturn(new PageResponse<>(List.of(
+                new AiplatformPendingPaymentNodeWireResponse(
+                        "3829492001234567", "3829409001234567", "宠物店官网",
+                        "1001", "文野", 1, "账号",
+                        "SG-l5eq8m2k7c", "3829496001000004", "尾款结算一",
+                        585000L, 0L, 585000L, 2,
+                        LocalDateTime.of(2026, 10, 16, 15, 10, 0)),
+                new AiplatformPendingPaymentNodeWireResponse(
+                        "3829492001234999", "3829409001234999", null,
+                        null, null, 2, "访客",
+                        "SG-l590hd3t5y", "3829496001000009", "首期开工款",
+                        1920000L, 0L, 1920000L, 1,
+                        LocalDateTime.of(2026, 10, 17, 9, 0, 0))), 2L, 2, 5));
+
+        var page = paymentAppService.listPendingNodes(2, 5);
+
+        // 分页信封四件逐位映射（page 1-based 直传零换算、回显 provider 回报值）
+        assertThat(page.total()).isEqualTo(2L);
+        assertThat(page.page()).isEqualTo(2);
+        assertThat(page.size()).isEqualTo(5);
+        assertThat(page.items()).hasSize(2);
+        // 账号单行：全字段逐位映射（金额分、凭证数、归属码与名、提交时间）
+        var accountRow = page.items().get(0);
+        assertThat(accountRow.orderId()).isEqualTo("3829492001234567");
+        assertThat(accountRow.projectId()).isEqualTo("3829409001234567");
+        assertThat(accountRow.projectName()).isEqualTo("宠物店官网");
+        assertThat(accountRow.ownerAccountId()).isEqualTo("1001");
+        assertThat(accountRow.ownerDisplayName()).isEqualTo("文野");
+        assertThat(accountRow.ownerKind()).isEqualTo(1);
+        assertThat(accountRow.ownerKindName()).isEqualTo("账号");
+        assertThat(accountRow.contractNo()).isEqualTo("SG-l5eq8m2k7c");
+        assertThat(accountRow.nodeId()).isEqualTo("3829496001000004");
+        assertThat(accountRow.nodeName()).isEqualTo("尾款结算一");
+        assertThat(accountRow.amount()).isEqualTo(585000L);
+        assertThat(accountRow.settledAmount()).isEqualTo(0L);
+        assertThat(accountRow.remainingAmount()).isEqualTo(585000L);
+        assertThat(accountRow.voucherCount()).isEqualTo(2);
+        assertThat(accountRow.submittedAt()).isEqualTo(LocalDateTime.of(2026, 10, 16, 15, 10, 0));
+        // 访客单行：项目缺档 null、归属账号/显示名 null、ownerKind=2 访客（中文名随行）
+        var visitorRow = page.items().get(1);
+        assertThat(visitorRow.projectName()).isNull();
+        assertThat(visitorRow.ownerAccountId()).isNull();
+        assertThat(visitorRow.ownerDisplayName()).isNull();
+        assertThat(visitorRow.ownerKind()).isEqualTo(2);
+        assertThat(visitorRow.ownerKindName()).isEqualTo("访客");
+        assertThat(visitorRow.voucherCount()).isEqualTo(1);
+        assertThat(visitorRow.submittedAt()).isEqualTo(LocalDateTime.of(2026, 10, 17, 9, 0, 0));
+    }
+
+    @Test
+    void given_badRequestFromDownstream_when_listPendingNodes_then_errorEnvelopePassedThrough() {
+        when(aiplatformClient.listPendingPaymentNodes(1, 20))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(
+                        400, "{\"code\":400,\"message\":\"Invalid request\",\"data\":null}")));
+
+        assertThatThrownBy(() -> paymentAppService.listPendingNodes(1, 20))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    // 分页参数非法 400 原样透传（不映射不顶替）
+                    assertThat(upstream.httpStatus()).isEqualTo(400);
+                    assertThat(upstream.envelopeCode()).isEqualTo(400);
+                    assertThat(upstream.getMessage()).isEqualTo("Invalid request");
+                });
     }
 
     @Test
@@ -1082,7 +1177,7 @@ class AiplatformBffIntegrationTest {
     /** 生产承接 wire 工厂：两态第一实值（1=待安排生产）＋留痕两行（信息更新最新/创建系统操作者最旧）。 */
     private static AiplatformProductionHandoffWireResponse productionHandoffWire() {
         return new AiplatformProductionHandoffWireResponse(
-                "3829410000000001", "3829409001234567", "3829492001234567",
+                "3829410000000001", "3829409001234567", "3829492001234567", "英语学习助手",
                 1, "待安排生产",
                 "李经理（微信 ligoods）", "准备服务器环境与域名备案", "已完成技术方案拆解",
                 LocalDateTime.of(2026, 10, 20, 9, 0, 0), LocalDateTime.of(2026, 10, 17, 10, 0, 0),
@@ -1104,7 +1199,8 @@ class AiplatformBffIntegrationTest {
 
         var handoff = productionAppService.getHandoff("3829409001234567");
 
-        // wire → 北向逐字段：两态 Integer code 直通＋承接可空段＋留痕时间线（新→旧）
+        // wire → 北向逐字段：项目名（#755 补 projectName）＋两态 Integer code 直通＋承接可空段＋留痕时间线（新→旧）
+        assertThat(handoff.projectName()).isEqualTo("英语学习助手");
         assertThat(handoff.status()).isEqualTo(1);
         assertThat(handoff.statusName()).isEqualTo("待安排生产");
         assertThat(handoff.contact()).isEqualTo("李经理（微信 ligoods）");
@@ -1150,7 +1246,7 @@ class AiplatformBffIntegrationTest {
         when(aiplatformClient.advanceProductionHandoff(eq("3829409001234567"),
                 any(AiplatformProductionActionWireRequest.class)))
                 .thenReturn(new AiplatformProductionHandoffWireResponse(
-                        "3829410000000001", "3829409001234567", "3829492001234567",
+                        "3829410000000001", "3829409001234567", "3829492001234567", null,
                         2, "生产中", null, null, null, null,
                         LocalDateTime.of(2026, 10, 17, 10, 0, 0), List.of()));
 
@@ -1164,7 +1260,8 @@ class AiplatformBffIntegrationTest {
         assertThat(advanceCaptor.getValue()).isEqualTo(
                 new AiplatformProductionActionWireRequest("排期落定，今日开工"));
 
-        // 推进回执映射（两态第二实值 2=生产中——唯一边走完，可空段 null 如实透传）
+        // 推进回执映射（两态第二实值 2=生产中——唯一边走完，可空段与缺档 projectName=null 如实透传）
+        assertThat(receipt.projectName()).isNull();
         assertThat(receipt.status()).isEqualTo(2);
         assertThat(receipt.statusName()).isEqualTo("生产中");
         assertThat(receipt.contact()).isNull();
@@ -2263,13 +2360,13 @@ class AiplatformBffIntegrationTest {
                 .thenReturn(new AiplatformBillingActionWireResponse(
                         3869300001111111L, 1, "赠送", 3869300002222222L, 3869300003333333L, 10000L));
 
-        // 项目池赠送（动作即选定项目扣减源——provider 语义）：目标恰选其一的另一肢 null 原样出站
-        AiplatformBillingActionResponse receipt = billingAppService.grant(new AiplatformBillingGrantCommand(
-                null, 3869300001000202L, 10000L, "客户项目预充"));
+        // 用户路径单目标：入账账户由路径 accountId 携带，出站 accountId 单目标、projectId 恒 null
+        AiplatformBillingActionResponse receipt = billingAppService.grant(
+                3869300001000101L, new AiplatformBillingGrantCommand(10000L, "演示赠送"));
 
-        // 北向四字段 → wire 四字段逐字段映射（null 肢保真直通——合法性归 provider 写用例）
+        // 北向路径 accountId + 命令体两字段 → wire 四字段逐字段映射（projectId 恒 null，null 肢保真直通）
         verify(aiplatformClient).grant(new AiplatformBillingGrantWireRequest(
-                null, 3869300001000202L, 10000L, "客户项目预充"));
+                3869300001000101L, null, 10000L, "演示赠送"));
         // wire → 北向回执六件逐字段（留痕/流水/池三个行标识＋动作种类码/名＋动作后余额）
         assertThat(receipt.actionId()).isEqualTo(3869300001111111L);
         assertThat(receipt.actionType()).isEqualTo(1);
@@ -2286,7 +2383,7 @@ class AiplatformBffIntegrationTest {
                         3869300004444444L, 2, "手动充值", 3869300005555555L, 3869300003333333L, 500000L));
 
         AiplatformBillingActionResponse receipt = billingAppService.recordManualTopup(
-                new AiplatformBillingManualTopupCommand(3869300001000101L, null, 500000L,
+                3869300001000101L, new AiplatformBillingManualTopupCommand(500000L,
                         Instant.parse("2026-11-15T09:30:00Z"), "银行回单 HX20261115001", null));
 
         // 凭证三字段（实到金额/到账时间/依据）逐字段出站、备注缺省 null 在场（provider 落缺省备注
@@ -2305,12 +2402,12 @@ class AiplatformBffIntegrationTest {
                 .thenReturn(new AiplatformBillingActionWireResponse(
                         3869300006666666L, 3, "余额调整", 3869300007777777L, 3869300003333333L, -500L));
 
-        // 追回（负号带符号——正＝补入/返还、负＝追回，符号语义归 provider，BFF 原样出站）
+        // 追回（负号带符号——正＝补入/返还、负＝追回，符号语义归 provider，BFF 原样出站）；用户路径单目标
         AiplatformBillingActionResponse receipt = billingAppService.adjustBalance(
-                new AiplatformBillingBalanceAdjustCommand(null, 3869300001000202L, -3000L, "平台故障退款返还：多扣部分追回"));
+                3869300001000101L, new AiplatformBillingBalanceAdjustCommand(-3000L, "平台故障退款返还：多扣部分追回"));
 
         verify(aiplatformClient).adjustBalance(new AiplatformBillingBalanceAdjustWireRequest(
-                null, 3869300001000202L, -3000L, "平台故障退款返还：多扣部分追回"));
+                3869300001000101L, null, -3000L, "平台故障退款返还：多扣部分追回"));
         // 追回后负余额如实回读（余额可为负，不截断不取绝对值）
         assertThat(receipt.actionType()).isEqualTo(3);
         assertThat(receipt.actionTypeName()).isEqualTo("余额调整");
@@ -2351,9 +2448,9 @@ class AiplatformBffIntegrationTest {
 
     @Test
     void given_requestContextWithoutOperator_when_fiveWriteActions_then_forwardedWithoutAdminGuard() {
-        // 「缺头落空 NULL」的 admin 侧口径：入站上下文不带操作者（无 X-User-Id/X-User-Name）时五写口
-        // 照常出站——admin 不设操作者守卫（provider 账户运营面亦无守卫、留痕两列落 NULL；区别于
-        // PRJ 域写口缺头 400 PRJ_034、素材域缺头 400 KNW_006）
+        // admin 侧口径：入站上下文不带操作者（无 X-User-Id/X-User-Name）时五写口照常出站——admin
+        // 不设操作者守卫，操作者留痕由框架 RequestContext 透传（null → 出站不带 X-User-* 头）；
+        // 平台 #754 起缺任一 400 BILL_028 由 provider 裁决并原样透传（区别于 admin 前置拦截）
         List<Long> operatorIdsAtCallSite = new ArrayList<>();
         List<String> operatorNamesAtCallSite = new ArrayList<>();
         Runnable captureOperator = () -> {
@@ -2390,12 +2487,12 @@ class AiplatformBffIntegrationTest {
         // 入站上下文在场但操作者两肢为空（＝缺透传头的请求态）
         RequestContext.run(new RequestContext("req-bl-nobody", "127.0.0.1", null, null, null, null, null, null),
                 () -> {
-                    billingAppService.grant(new AiplatformBillingGrantCommand(
-                            3869300001000101L, null, 10000L, null));
-                    billingAppService.recordManualTopup(new AiplatformBillingManualTopupCommand(
-                            3869300001000101L, null, 500000L, Instant.parse("2026-11-15T09:30:00Z"), "回单", null));
-                    billingAppService.adjustBalance(new AiplatformBillingBalanceAdjustCommand(
-                            null, 3869300001000202L, -3000L, "纠错"));
+                    billingAppService.grant(3869300001000100L,
+                            new AiplatformBillingGrantCommand(10000L, null));
+                    billingAppService.recordManualTopup(3869300001000100L, new AiplatformBillingManualTopupCommand(
+                            500000L, Instant.parse("2026-11-15T09:30:00Z"), "回单", null));
+                    billingAppService.adjustBalance(3869300001000100L,
+                            new AiplatformBillingBalanceAdjustCommand(-3000L, "纠错"));
                     billingAppService.reselectDeductionSource(3869300001000202L,
                             new AiplatformBillingReselectSourceCommand(2, null));
                     billingAppService.adjustParam("conversion_rate",
@@ -2407,7 +2504,7 @@ class AiplatformBffIntegrationTest {
         assertThat(operatorNamesAtCallSite).hasSize(5).containsOnlyNulls();
         // 行为：五口全部抵达出站调用点、无一被 admin 拦截（留痕落空归 provider）
         verify(aiplatformClient).grant(new AiplatformBillingGrantWireRequest(
-                3869300001000101L, null, 10000L, null));
+                3869300001000100L, null, 10000L, null));
         verify(aiplatformClient).adjustParam("conversion_rate",
                 new AiplatformBillingAdjustParamWireRequest(new BigDecimal("1.25")));
     }
@@ -2421,7 +2518,7 @@ class AiplatformBffIntegrationTest {
 
         // 凭证三字段全缺——BFF 不前置拦截，缺失即拒归 provider
         assertThatThrownBy(() -> billingAppService.recordManualTopup(
-                new AiplatformBillingManualTopupCommand(3869300001000101L, null, null, null, null, null)))
+                3869300001000101L, new AiplatformBillingManualTopupCommand(null, null, null, null)))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
                     var upstream = (AiplatformUpstreamException) e;
@@ -2449,6 +2546,385 @@ class AiplatformBffIntegrationTest {
                     assertThat(upstream.httpStatus()).isEqualTo(404);
                     assertThat(upstream.envelopeCode()).isEqualTo(8015);
                     assertThat(upstream.getMessage()).isEqualTo("计费参数不存在");
+                });
+    }
+
+    // ========== 平台用户域（#162，父 spec #160 第 6 节）· 五读口 wire→北向逐字段映射 + 错误信封透传 ==========
+
+    @Test
+    void given_userListWire_when_list_then_keywordAndPageForwardedAndRowsMapped() {
+        when(aiplatformClient.listAccounts("文野", 2, 20)).thenReturn(new PageResponse<>(List.of(
+                new AiplatformUserSummaryWireResponse(
+                        "1001", "文野",
+                        List.of(new AiplatformLoginIdentifierWireResponse(2, "邮箱", "user@example.com"),
+                                new AiplatformLoginIdentifierWireResponse(3, "手机号", "13800000000")),
+                        "zh", LocalDateTime.of(2026, 12, 1, 10, 0, 0), 20000L, 2L)), 7, 2, 20));
+
+        PageResponse<AiplatformUserSummaryResponse> page = userAppService.list("文野", 2, 20);
+
+        // 分页 1-based 直传、回显取 provider 回报值；行逐字段映射（loginIdentifiers 三件、balance/projectCount）
+        assertThat(page.total()).isEqualTo(7L);
+        assertThat(page.page()).isEqualTo(2);
+        assertThat(page.size()).isEqualTo(20);
+        AiplatformUserSummaryResponse row = page.items().get(0);
+        assertThat(row.accountId()).isEqualTo("1001");
+        assertThat(row.displayName()).isEqualTo("文野");
+        assertThat(row.loginIdentifiers()).containsExactly(
+                new AiplatformLoginIdentifierResponse(2, "邮箱", "user@example.com"),
+                new AiplatformLoginIdentifierResponse(3, "手机号", "13800000000"));
+        assertThat(row.language()).isEqualTo("zh");
+        assertThat(row.createdAt()).isEqualTo(LocalDateTime.of(2026, 12, 1, 10, 0, 0));
+        assertThat(row.balance()).isEqualTo(20000L);
+        assertThat(row.projectCount()).isEqualTo(2L);
+    }
+
+    @Test
+    void given_userDetailWire_when_detail_then_allFieldsMapped() {
+        when(aiplatformClient.getAccount("1001")).thenReturn(new AiplatformUserDetailWireResponse(
+                "1001", "文野",
+                List.of(new AiplatformLoginIdentifierWireResponse(1, "OIDC", "auth0|65f2c8a1")),
+                "en", LocalDateTime.of(2026, 12, 1, 10, 0, 0), -500L, 3L, 2L, 1L));
+
+        AiplatformUserDetailResponse detail = userAppService.detail("1001");
+
+        assertThat(detail.accountId()).isEqualTo("1001");
+        assertThat(detail.displayName()).isEqualTo("文野");
+        assertThat(detail.loginIdentifiers()).containsExactly(
+                new AiplatformLoginIdentifierResponse(1, "OIDC", "auth0|65f2c8a1"));
+        assertThat(detail.language()).isEqualTo("en");
+        assertThat(detail.createdAt()).isEqualTo(LocalDateTime.of(2026, 12, 1, 10, 0, 0));
+        assertThat(detail.balance()).isEqualTo(-500L);
+        assertThat(detail.projectCount()).isEqualTo(3L);
+        assertThat(detail.activeProjectCount()).isEqualTo(2L);
+        assertThat(detail.archivedProjectCount()).isEqualTo(1L);
+    }
+
+    @Test
+    void given_idn004FromDownstream_when_detail_then_errorEnvelopePropagatedWithoutMapping() {
+        when(aiplatformClient.getAccount("not-a-number")).thenThrow(AiplatformUpstreamException.from(
+                new OpenApiClientException(404,
+                        "{\"code\":6004,\"message\":\"账号不存在\",\"data\":null}")));
+
+        assertThatThrownBy(() -> userAppService.detail("not-a-number"))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    // IDN_004 → HTTP 404 + 数字业务码 6004（域码 6×1000＋4）原样透传
+                    assertThat(upstream.httpStatus()).isEqualTo(404);
+                    assertThat(upstream.envelopeCode()).isEqualTo(6004);
+                    assertThat(upstream.getMessage()).isEqualTo("账号不存在");
+                });
+    }
+
+    @Test
+    void given_userProjects_when_listProjects_then_delegatesToOwnerFilteredProjectList() {
+        when(aiplatformClient.listProjectsByOwner("1001", 3, 10)).thenReturn(new PageResponse<>(List.of(
+                new AiplatformProjectSummaryWireResponse(
+                        "3829492007654321", "英语学习助手",
+                        "1001", 1, "账号", "文野",
+                        1, "官网", 1, "进行中", false,
+                        LocalDateTime.of(2026, 9, 10, 14, 20, 0),
+                        LocalDateTime.of(2026, 9, 14, 18, 30, 0), true,
+                        "http://10001.localhost/", 5, "运行中")), 5, 3, 10));
+
+        PageResponse<AiplatformProjectSummaryResponse> page = userAppService.listProjects("1001", 3, 10);
+
+        verify(aiplatformClient).listProjectsByOwner("1001", 3, 10);
+        assertThat(page.total()).isEqualTo(5L);
+        assertThat(page.page()).isEqualTo(3);
+        assertThat(page.size()).isEqualTo(10);
+        AiplatformProjectSummaryResponse row = page.items().get(0);
+        assertThat(row.id()).isEqualTo("3829492007654321");
+        assertThat(row.name()).isEqualTo("英语学习助手");
+        assertThat(row.ownerAccountId()).isEqualTo("1001");
+        assertThat(row.ownerKind()).isEqualTo(1);
+        assertThat(row.ownerKindName()).isEqualTo("账号");
+        assertThat(row.ownerDisplayName()).isEqualTo("文野");
+        assertThat(row.keepRunning()).isTrue();
+        assertThat(row.previewUrl()).isEqualTo("http://10001.localhost/");
+        assertThat(row.containerStatus()).isEqualTo(5);
+        assertThat(row.containerStatusName()).isEqualTo("运行中");
+    }
+
+    @Test
+    void given_userBillingEntries_when_listBillingEntries_then_rowsMappedIncludingSourceAndSignedAmount() {
+        when(aiplatformClient.listBillingEntriesByAccount("1001", 1, 20)).thenReturn(new PageResponse<>(List.of(
+                new AiplatformBillingEntryWireResponse(
+                        "7201", "7101", 1, "入账", 3, "手动充值", 500000L, 500000L, "CNY",
+                        "1001", "文野", null, null, "对公转账手动充值", "7001", "运营·账务",
+                        LocalDateTime.of(2026, 12, 5, 10, 0, 0)),
+                new AiplatformBillingEntryWireResponse(
+                        "7202", "7101", 2, "扣减", null, null, -3000L, 497000L, "CNY",
+                        "1001", "文野", "100", "宠物店官网", null, null, null,
+                        LocalDateTime.of(2026, 12, 6, 10, 0, 0))), 2, 1, 20));
+
+        PageResponse<AiplatformBillingEntryResponse> page =
+                userAppService.listBillingEntries("1001", 1, 20);
+
+        verify(aiplatformClient).listBillingEntriesByAccount("1001", 1, 20);
+        assertThat(page.total()).isEqualTo(2L);
+        AiplatformBillingEntryResponse credit = page.items().get(0);
+        assertThat(credit.entryId()).isEqualTo("7201");
+        assertThat(credit.poolId()).isEqualTo("7101");
+        assertThat(credit.kind()).isEqualTo(1);
+        assertThat(credit.kindName()).isEqualTo("入账");
+        assertThat(credit.source()).isEqualTo(3);
+        assertThat(credit.sourceName()).isEqualTo("手动充值");
+        assertThat(credit.amount()).isEqualTo(500000L);
+        assertThat(credit.balanceAfter()).isEqualTo(500000L);
+        assertThat(credit.currency()).isEqualTo("CNY");
+        assertThat(credit.accountId()).isEqualTo("1001");
+        assertThat(credit.accountName()).isEqualTo("文野");
+        assertThat(credit.projectId()).isNull();
+        assertThat(credit.note()).isEqualTo("对公转账手动充值");
+        assertThat(credit.operatorId()).isEqualTo("7001");
+        assertThat(credit.operatorName()).isEqualTo("运营·账务");
+        assertThat(credit.createdAt()).isEqualTo(LocalDateTime.of(2026, 12, 5, 10, 0, 0));
+        AiplatformBillingEntryResponse debit = page.items().get(1);
+        assertThat(debit.kind()).isEqualTo(2);
+        assertThat(debit.source()).isNull();
+        assertThat(debit.sourceName()).isNull();
+        assertThat(debit.amount()).isEqualTo(-3000L);
+        assertThat(debit.projectId()).isEqualTo("100");
+        assertThat(debit.projectName()).isEqualTo("宠物店官网");
+        assertThat(debit.operatorId()).isNull();
+    }
+
+    @Test
+    void given_userBillingActions_when_listBillingActions_then_rowsMappedAndDetailPassedThrough() {
+        when(aiplatformClient.listBillingActionsByAccount("1001", 1, 20)).thenReturn(new PageResponse<>(List.of(
+                new AiplatformBillingActionRecordWireResponse(
+                        "751101", 3, "余额调整", "1001", "文野", null, null, "7101",
+                        -3000L, 20000L, 17000L, Map.of("reason", "平台故障退款返还"), "7001", "运营·账务",
+                        LocalDateTime.of(2026, 12, 5, 10, 0, 0)),
+                new AiplatformBillingActionRecordWireResponse(
+                        "751102", 1, "赠送", "1001", "文野", null, null, "7101",
+                        2000L, 1000L, 3000L, null, "7001", "运营·账务",
+                        LocalDateTime.of(2026, 12, 6, 10, 0, 0))), 2, 1, 20));
+
+        PageResponse<AiplatformBillingActionRecordResponse> page =
+                userAppService.listBillingActions("1001", 1, 20);
+
+        verify(aiplatformClient).listBillingActionsByAccount("1001", 1, 20);
+        assertThat(page.total()).isEqualTo(2L);
+        AiplatformBillingActionRecordResponse first = page.items().get(0);
+        assertThat(first.id()).isEqualTo("751101");
+        assertThat(first.actionType()).isEqualTo(3);
+        assertThat(first.actionTypeName()).isEqualTo("余额调整");
+        assertThat(first.accountId()).isEqualTo("1001");
+        assertThat(first.accountName()).isEqualTo("文野");
+        assertThat(first.projectId()).isNull();
+        assertThat(first.projectName()).isNull();
+        assertThat(first.poolId()).isEqualTo("7101");
+        assertThat(first.amount()).isEqualTo(-3000L);
+        assertThat(first.balanceBefore()).isEqualTo(20000L);
+        assertThat(first.balanceAfter()).isEqualTo(17000L);
+        assertThat(first.detail()).isEqualTo(Map.of("reason", "平台故障退款返还"));
+        assertThat(first.operatorId()).isEqualTo("7001");
+        assertThat(first.operatorName()).isEqualTo("运营·账务");
+        assertThat(first.createdAt()).isEqualTo(LocalDateTime.of(2026, 12, 5, 10, 0, 0));
+        AiplatformBillingActionRecordResponse second = page.items().get(1);
+        assertThat(second.actionType()).isEqualTo(1);
+        assertThat(second.detail()).isNull();
+        assertThat(second.amount()).isEqualTo(2000L);
+    }
+
+    @Test
+    void given_bill028FromDownstream_when_grant_then_operatorRequiredEnvelopePropagatedWithoutMapping() {
+        when(aiplatformClient.grant(any(AiplatformBillingGrantWireRequest.class)))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(400,
+                        "{\"code\":8028,\"message\":\"操作者必填（计费后台写动作须携带操作者身份）\","
+                                + "\"data\":null}")));
+
+        assertThatThrownBy(() -> billingAppService.grant(1001L,
+                new AiplatformBillingGrantCommand(10000L, "演示赠送")))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(400);
+                    assertThat(upstream.envelopeCode()).isEqualTo(8028);
+                    assertThat(upstream.getMessage())
+                            .isEqualTo("操作者必填（计费后台写动作须携带操作者身份）");
+                });
+    }
+
+    // ========== 余额与流水域（#163，父 spec #160 第 6 节）· 五读口 wire→北向逐字段映射 + PRJ_001 透传 ==========
+
+    @Test
+    void given_poolsWire_when_listPools_then_filtersForwardedAndRowsMappedIncludingNegativeBalance() {
+        when(aiplatformClient.listBillingPools(1, "文野", 2, 10)).thenReturn(new PageResponse<>(List.of(
+                new AiplatformBillingPoolWireResponse(
+                        "7101", 1, "账户池", "1001", "文野", null, null, -1200L, "CNY"),
+                new AiplatformBillingPoolWireResponse(
+                        "7103", 2, "项目池", null, null, "100", "宠物店官网", 4000L, "CNY")), 2, 2, 10));
+
+        PageResponse<AiplatformBillingPoolResponse> page =
+                billingAppService.listPools(1, "文野", 2, 10);
+
+        verify(aiplatformClient).listBillingPools(1, "文野", 2, 10);
+        assertThat(page.total()).isEqualTo(2L);
+        assertThat(page.page()).isEqualTo(2);
+        assertThat(page.size()).isEqualTo(10);
+        AiplatformBillingPoolResponse accountPool = page.items().get(0);
+        assertThat(accountPool.poolId()).isEqualTo("7101");
+        assertThat(accountPool.kind()).isEqualTo(1);
+        assertThat(accountPool.kindName()).isEqualTo("账户池");
+        assertThat(accountPool.accountId()).isEqualTo("1001");
+        assertThat(accountPool.accountName()).isEqualTo("文野");
+        assertThat(accountPool.projectId()).isNull();
+        assertThat(accountPool.balance()).isEqualTo(-1200L);
+        assertThat(accountPool.currency()).isEqualTo("CNY");
+        AiplatformBillingPoolResponse projectPool = page.items().get(1);
+        assertThat(projectPool.kind()).isEqualTo(2);
+        assertThat(projectPool.projectId()).isEqualTo("100");
+        assertThat(projectPool.projectName()).isEqualTo("宠物店官网");
+        assertThat(projectPool.balance()).isEqualTo(4000L);
+    }
+
+    @Test
+    void given_entriesWire_when_listEntries_then_filtersForwardedAndRowsMapped() {
+        when(aiplatformClient.listBillingEntries("7101", "1001", "100", 2, 1, 20))
+                .thenReturn(new PageResponse<>(List.of(
+                        new AiplatformBillingEntryWireResponse(
+                                "7201", "7101", 1, "入账", 3, "手动充值", 500000L, 500000L, "CNY",
+                                "1001", "文野", null, null, "对公转账手动充值",
+                                "7001", "运营·账务", LocalDateTime.of(2026, 12, 5, 10, 0, 0)),
+                        new AiplatformBillingEntryWireResponse(
+                                "7202", "7101", 2, "扣减", null, null, -3000L, 497000L, "CNY",
+                                "1001", "文野", "100", "宠物店官网", null, null, null,
+                                LocalDateTime.of(2026, 12, 6, 10, 0, 0))), 2, 1, 20));
+
+        PageResponse<AiplatformBillingEntryResponse> page =
+                billingAppService.listEntries("7101", "1001", "100", 2, 1, 20);
+
+        verify(aiplatformClient).listBillingEntries("7101", "1001", "100", 2, 1, 20);
+        assertThat(page.total()).isEqualTo(2L);
+        AiplatformBillingEntryResponse credit = page.items().get(0);
+        assertThat(credit.entryId()).isEqualTo("7201");
+        assertThat(credit.kind()).isEqualTo(1);
+        assertThat(credit.kindName()).isEqualTo("入账");
+        assertThat(credit.source()).isEqualTo(3);
+        assertThat(credit.sourceName()).isEqualTo("手动充值");
+        assertThat(credit.amount()).isEqualTo(500000L);
+        assertThat(credit.balanceAfter()).isEqualTo(500000L);
+        assertThat(credit.accountName()).isEqualTo("文野");
+        assertThat(credit.note()).isEqualTo("对公转账手动充值");
+        assertThat(credit.operatorId()).isEqualTo("7001");
+        AiplatformBillingEntryResponse debit = page.items().get(1);
+        assertThat(debit.kind()).isEqualTo(2);
+        assertThat(debit.source()).isNull();
+        assertThat(debit.sourceName()).isNull();
+        assertThat(debit.amount()).isEqualTo(-3000L);
+        assertThat(debit.projectId()).isEqualTo("100");
+        assertThat(debit.projectName()).isEqualTo("宠物店官网");
+    }
+
+    @Test
+    void given_actionsWire_when_listActions_then_filtersForwardedAndDetailPassedThrough() {
+        when(aiplatformClient.listBillingActions(3, "1001", "100", 1, 20))
+                .thenReturn(new PageResponse<>(List.of(
+                        new AiplatformBillingActionRecordWireResponse(
+                                "751101", 3, "余额调整", "1001", "文野", null, null, "7101",
+                                -3000L, 20000L, 17000L, Map.of("reason", "平台故障退款返还"),
+                                "7001", "运营·账务", LocalDateTime.of(2026, 12, 5, 10, 0, 0))), 1, 1, 20));
+
+        PageResponse<AiplatformBillingActionRecordResponse> page =
+                billingAppService.listActions(3, "1001", "100", 1, 20);
+
+        verify(aiplatformClient).listBillingActions(3, "1001", "100", 1, 20);
+        assertThat(page.total()).isEqualTo(1L);
+        AiplatformBillingActionRecordResponse row = page.items().get(0);
+        assertThat(row.id()).isEqualTo("751101");
+        assertThat(row.actionType()).isEqualTo(3);
+        assertThat(row.actionTypeName()).isEqualTo("余额调整");
+        assertThat(row.accountName()).isEqualTo("文野");
+        assertThat(row.poolId()).isEqualTo("7101");
+        assertThat(row.amount()).isEqualTo(-3000L);
+        assertThat(row.balanceBefore()).isEqualTo(20000L);
+        assertThat(row.balanceAfter()).isEqualTo(17000L);
+        assertThat(row.detail()).isEqualTo(Map.of("reason", "平台故障退款返还"));
+        assertThat(row.operatorId()).isEqualTo("7001");
+        assertThat(row.operatorName()).isEqualTo("运营·账务");
+        assertThat(row.createdAt()).isEqualTo(LocalDateTime.of(2026, 12, 5, 10, 0, 0));
+    }
+
+    @Test
+    void given_paramsWire_when_listParams_then_allRowsMappedInOrder() {
+        when(aiplatformClient.listBillingParams()).thenReturn(List.of(
+                new AiplatformBillingParamWireResponse(
+                        "conversion_rate", new BigDecimal("1.2500000000"), "7001", "运营·账务",
+                        LocalDateTime.of(2026, 12, 5, 10, 0, 0)),
+                new AiplatformBillingParamWireResponse(
+                        "min_topup_fen", new BigDecimal("100"), null, null,
+                        LocalDateTime.of(2026, 12, 1, 9, 0, 0))));
+
+        List<AiplatformBillingParamResponse> params = billingAppService.listParams();
+
+        verify(aiplatformClient).listBillingParams();
+        assertThat(params).hasSize(2);
+        assertThat(params.get(0).paramKey()).isEqualTo("conversion_rate");
+        assertThat(params.get(0).paramValue()).isEqualByComparingTo(new BigDecimal("1.25"));
+        assertThat(params.get(0).operatorId()).isEqualTo("7001");
+        assertThat(params.get(0).operatorName()).isEqualTo("运营·账务");
+        assertThat(params.get(0).updatedAt()).isEqualTo(LocalDateTime.of(2026, 12, 5, 10, 0, 0));
+        assertThat(params.get(1).paramKey()).isEqualTo("min_topup_fen");
+        assertThat(params.get(1).paramValue()).isEqualByComparingTo(new BigDecimal("100"));
+        assertThat(params.get(1).operatorId()).isNull();
+    }
+
+    @Test
+    void given_projectBillingWire_when_projectBilling_then_poolAndSourceFieldsMapped() {
+        when(aiplatformClient.getProjectBilling("100")).thenReturn(new AiplatformProjectBillingWireResponse(
+                "100", new AiplatformProjectBillingWireResponse.Pool("7103", 4000L, "CNY"),
+                1, "账户余额", "1001", "文野",
+                Instant.parse("2026-12-02T10:00:00Z"), Instant.parse("2026-12-03T09:00:00Z"), true));
+
+        AiplatformProjectBillingResponse billing = billingAppService.projectBilling("100");
+
+        verify(aiplatformClient).getProjectBilling("100");
+        assertThat(billing.projectId()).isEqualTo("100");
+        assertThat(billing.pool()).isEqualTo(
+                new AiplatformProjectBillingResponse.Pool("7103", 4000L, "CNY"));
+        assertThat(billing.deductionSource()).isEqualTo(1);
+        assertThat(billing.deductionSourceName()).isEqualTo("账户余额");
+        assertThat(billing.sourceAccountId()).isEqualTo("1001");
+        assertThat(billing.sourceAccountName()).isEqualTo("文野");
+        assertThat(billing.sourceSelectedAt()).isEqualTo(Instant.parse("2026-12-02T10:00:00Z"));
+        assertThat(billing.flippedAt()).isEqualTo(Instant.parse("2026-12-03T09:00:00Z"));
+        assertThat(billing.paid()).isTrue();
+    }
+
+    @Test
+    void given_projectNeverPooledWire_when_projectBilling_then_nullPoolAndSourceKeepNull() {
+        when(aiplatformClient.getProjectBilling("101")).thenReturn(new AiplatformProjectBillingWireResponse(
+                "101", null, null, null, null, null, null, null, false));
+
+        AiplatformProjectBillingResponse billing = billingAppService.projectBilling("101");
+
+        assertThat(billing.pool()).isNull();
+        assertThat(billing.deductionSource()).isNull();
+        assertThat(billing.deductionSourceName()).isNull();
+        assertThat(billing.sourceAccountId()).isNull();
+        assertThat(billing.sourceAccountName()).isNull();
+        assertThat(billing.sourceSelectedAt()).isNull();
+        assertThat(billing.flippedAt()).isNull();
+        assertThat(billing.paid()).isFalse();
+    }
+
+    @Test
+    void given_prj001FromDownstream_when_projectBilling_then_errorEnvelopePropagatedWithoutMapping() {
+        when(aiplatformClient.getProjectBilling("not-a-number")).thenThrow(AiplatformUpstreamException.from(
+                new OpenApiClientException(404,
+                        "{\"code\":4001,\"message\":\"项目不存在\",\"data\":null}")));
+
+        assertThatThrownBy(() -> billingAppService.projectBilling("not-a-number"))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    // PRJ_001 → HTTP 404 + 数字业务码 4001（域码 4×1000＋1）原样透传
+                    assertThat(upstream.httpStatus()).isEqualTo(404);
+                    assertThat(upstream.envelopeCode()).isEqualTo(4001);
+                    assertThat(upstream.getMessage()).isEqualTo("项目不存在");
                 });
     }
 
@@ -2713,18 +3189,21 @@ class AiplatformBffIntegrationTest {
     void given_projectQueryAndPage_when_list_then_wireRequestMappedAndPageEchoedFromProvider() {
         when(aiplatformClient.listProjects(any(), eq(3), eq(20))).thenReturn(new PageResponse<>(List.of(
                 new AiplatformProjectSummaryWireResponse(
-                        "3829492007654321", "英语学习助手", "auth0|65f2c8a1", "文野",
+                        "3829492007654321", "英语学习助手",
+                        "1001", 1, "账号", "文野",
                         1, "官网", 3, "已归档", true,
                         LocalDateTime.of(2026, 8, 1, 9, 0, 0),
-                        LocalDateTime.of(2026, 9, 1, 12, 0, 0), true)), 7, 3, 20));
+                        LocalDateTime.of(2026, 9, 1, 12, 0, 0), true,
+                        "http://10001.localhost/", 5, "运行中")), 7, 3, 20));
 
         PageResponse<AiplatformProjectSummaryResponse> page = projectAppService.list(
                 new AiplatformProjectQuery(3,
                         LocalDateTime.of(2026, 9, 1, 0, 0, 0),
                         LocalDateTime.of(2026, 9, 15, 23, 59, 59),
-                        "auth0|65f2c8a1", "3829492007654321", true), 3, 20);
+                        "1001", "3829492007654321", true, "学习", 5), 3, 20);
 
-        // 出站参数：北向 query → wire 过滤记录逐字段映射（status 三档单选单值）；page 1-based 直传（3→3，无 ±1）
+        // 出站参数：北向 query → wire 过滤记录逐字段映射（status 三档单选单值；#164 删 externalId，增
+        // ownerAccountId/keyword/containerStatus）；page 1-based 直传（3→3，无 ±1）
         ArgumentCaptor<AiplatformProjectListWireRequest> wireCaptor =
                 ArgumentCaptor.forClass(AiplatformProjectListWireRequest.class);
         verify(aiplatformClient).listProjects(wireCaptor.capture(), eq(3), eq(20));
@@ -2732,13 +3211,18 @@ class AiplatformBffIntegrationTest {
                 3,
                 LocalDateTime.of(2026, 9, 1, 0, 0, 0),
                 LocalDateTime.of(2026, 9, 15, 23, 59, 59),
-                "auth0|65f2c8a1", "3829492007654321", true));
+                "1001", "3829492007654321", true, "学习", 5));
 
-        // 回显取 provider 回报值；wire → response 逐字段（type/status Integer + *Name、archived Boolean）
+        // 回显取 provider 回报值；wire → response 逐字段（归属人四字段＋type/status Integer + *Name＋
+        // previewUrl/containerStatus 三件＋archived Boolean）
         assertThat(page.total()).isEqualTo(7L);
         assertThat(page.page()).isEqualTo(3);
         var row = page.items().get(0);
         assertThat(row.id()).isEqualTo("3829492007654321");
+        assertThat(row.ownerAccountId()).isEqualTo("1001");
+        assertThat(row.ownerKind()).isEqualTo(1);
+        assertThat(row.ownerKindName()).isEqualTo("账号");
+        assertThat(row.ownerDisplayName()).isEqualTo("文野");
         assertThat(row.type()).isEqualTo(1);
         assertThat(row.typeName()).isEqualTo("官网");
         assertThat(row.status()).isEqualTo(3);
@@ -2746,6 +3230,9 @@ class AiplatformBffIntegrationTest {
         assertThat(row.archived()).isTrue();
         // 保持运行开关（#740，issue #159）：清单行带 keepRunning
         assertThat(row.keepRunning()).isTrue();
+        assertThat(row.previewUrl()).isEqualTo("http://10001.localhost/");
+        assertThat(row.containerStatus()).isEqualTo(5);
+        assertThat(row.containerStatusName()).isEqualTo("运行中");
     }
 
     // ========== 项目详情 · 订单引用 + 成本指针映射 ==========
@@ -2754,7 +3241,8 @@ class AiplatformBffIntegrationTest {
     void given_projectDetailWire_when_getDetail_then_orderRefsAndCostSummaryMapped() {
         when(aiplatformClient.getProject("3829492007654321")).thenReturn(
                 new AiplatformProjectDetailWireResponse(
-                        "3829492007654321", "英语学习助手", "auth0|65f2c8a1", "文野", "3829492009999999",
+                        "3829492007654321", "英语学习助手",
+                        "1001", 1, "账号", "文野", "3829492009999999",
                         1, "官网", 1, "进行中", false,
                         LocalDateTime.of(2026, 9, 10, 14, 20, 0),
                         LocalDateTime.of(2026, 9, 14, 18, 30, 0),
@@ -2765,11 +3253,16 @@ class AiplatformBffIntegrationTest {
                         new AiplatformProjectDetailWireResponse.CostSummary(
                                 Map.of("CNY", new BigDecimal("12.3456")), true),
                         true,  // needsUserSupplement（#119）
-                        true, "给客户A演示", LocalDateTime.of(2026, 12, 29, 10, 0, 0), true));
+                        true, "给客户A演示", LocalDateTime.of(2026, 12, 29, 10, 0, 0), true,
+                        "http://10001.localhost/", 5, "运行中"));
 
         AiplatformProjectDetailResponse detail = projectAppService.getDetail("3829492007654321");
 
         // wire → response 逐字段：订单引用（activeOrder 未终结/latestOrder 最近）+ 成本指针（Map 原样 + unpriced）
+        assertThat(detail.ownerAccountId()).isEqualTo("1001");
+        assertThat(detail.ownerKind()).isEqualTo(1);
+        assertThat(detail.ownerKindName()).isEqualTo("账号");
+        assertThat(detail.ownerDisplayName()).isEqualTo("文野");
         assertThat(detail.workspaceId()).isEqualTo("3829492009999999");
         assertThat(detail.activeOrder().id()).isEqualTo("3829492001234567");
         assertThat(detail.activeOrder().status()).isEqualTo(2);
@@ -2784,6 +3277,61 @@ class AiplatformBffIntegrationTest {
         assertThat(detail.keepRunningNote()).isEqualTo("给客户A演示");
         assertThat(detail.keepRunningEnabledAt()).isEqualTo(LocalDateTime.of(2026, 12, 29, 10, 0, 0));
         assertThat(detail.keepRunningStarting()).isTrue();
+        // 预览链接与容器状态三件（#747，issue #164）
+        assertThat(detail.previewUrl()).isEqualTo("http://10001.localhost/");
+        assertThat(detail.containerStatus()).isEqualTo(5);
+        assertThat(detail.containerStatusName()).isEqualTo("运行中");
+    }
+
+    // ========== 「保持运行」开关操作记录 · 委托 + 映射 + 错误透传 ==========
+
+    @Test
+    void given_keepRunningActionPage_when_listKeepRunningActions_then_rowsMappedAndPageEchoed() {
+        when(aiplatformClient.listProjectKeepRunningActions("3829492007654321", 2, 10)).thenReturn(
+                new PageResponse<>(List.of(
+                        new AiplatformKeepRunningActionWireResponse(
+                                "700202", 2, "关闭", null,
+                                "700100", "运营·小刘", LocalDateTime.of(2026, 12, 29, 11, 0, 0)),
+                        new AiplatformKeepRunningActionWireResponse(
+                                "700201", 1, "打开", "给客户A演示",
+                                "700100", "运营·小刘", LocalDateTime.of(2026, 12, 29, 10, 0, 0))),
+                        2, 2, 10));
+
+        PageResponse<AiplatformKeepRunningActionResponse> page =
+                projectAppService.listKeepRunningActions("3829492007654321", 2, 10);
+
+        verify(aiplatformClient).listProjectKeepRunningActions("3829492007654321", 2, 10);
+        assertThat(page.total()).isEqualTo(2L);
+        assertThat(page.page()).isEqualTo(2);
+        assertThat(page.size()).isEqualTo(10);
+        var closed = page.items().get(0);
+        assertThat(closed.id()).isEqualTo("700202");
+        assertThat(closed.action()).isEqualTo(2);
+        assertThat(closed.actionName()).isEqualTo("关闭");
+        assertThat(closed.note()).isNull();
+        assertThat(closed.operatorId()).isEqualTo("700100");
+        assertThat(closed.operatorName()).isEqualTo("运营·小刘");
+        assertThat(closed.actedAt()).isEqualTo(LocalDateTime.of(2026, 12, 29, 11, 0, 0));
+        var opened = page.items().get(1);
+        assertThat(opened.action()).isEqualTo(1);
+        assertThat(opened.actionName()).isEqualTo("打开");
+        assertThat(opened.note()).isEqualTo("给客户A演示");
+    }
+
+    @Test
+    void given_prj001FromDownstream_when_listKeepRunningActions_then_errorPassedThrough() {
+        when(aiplatformClient.listProjectKeepRunningActions("not-a-number", 1, 20)).thenThrow(
+                AiplatformUpstreamException.from(new OpenApiClientException(404,
+                        "{\"code\":4001,\"message\":\"项目不存在\",\"data\":null}")));
+
+        assertThatThrownBy(() -> projectAppService.listKeepRunningActions("not-a-number", 1, 20))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(404);
+                    assertThat(upstream.envelopeCode()).isEqualTo(4001);
+                    assertThat(upstream.getMessage()).isEqualTo("项目不存在");
+                });
     }
 
     // ========== 保持运行开关写口 · 委托 + 回执映射 + 错误透传 ==========
@@ -2792,14 +3340,16 @@ class AiplatformBffIntegrationTest {
     void given_toggleCommand_when_setKeepRunning_then_delegatedAndDetailMapped() {
         when(aiplatformClient.setProjectKeepRunning(eq("3829492007654321"), any())).thenReturn(
                 new AiplatformProjectDetailWireResponse(
-                        "3829492007654321", "英语学习助手", "auth0|65f2c8a1", "文野", "3829492009999999",
+                        "3829492007654321", "英语学习助手",
+                        "1001", 1, "账号", "文野", "3829492009999999",
                         1, "官网", 1, "进行中", false,
                         LocalDateTime.of(2026, 9, 10, 14, 20, 0),
                         LocalDateTime.of(2026, 9, 14, 18, 30, 0),
                         LocalDateTime.of(2026, 9, 10, 20, 0, 0),
                         LocalDateTime.of(2026, 9, 11, 8, 0, 0),
                         null, null, null, null,
-                        true, "给客户A演示", LocalDateTime.of(2026, 12, 29, 10, 0, 0), true));
+                        true, "给客户A演示", LocalDateTime.of(2026, 12, 29, 10, 0, 0), true,
+                        "http://10001.localhost/", 5, "运行中"));
 
         AiplatformProjectDetailResponse detail = projectAppService.setKeepRunning("3829492007654321",
                 new AiplatformKeepRunningToggleCommand(true, "给客户A演示"));
@@ -2814,20 +3364,25 @@ class AiplatformBffIntegrationTest {
         assertThat(detail.keepRunningNote()).isEqualTo("给客户A演示");
         assertThat(detail.keepRunningEnabledAt()).isEqualTo(LocalDateTime.of(2026, 12, 29, 10, 0, 0));
         assertThat(detail.keepRunningStarting()).isTrue();
+        // 写口回执＝更新后的项目详情（新契约字段同步映射）
+        assertThat(detail.previewUrl()).isEqualTo("http://10001.localhost/");
+        assertThat(detail.containerStatus()).isEqualTo(5);
+        assertThat(detail.containerStatusName()).isEqualTo("运行中");
     }
 
     @Test
     void given_nullToggleCommand_when_setKeepRunning_then_wireCarriesNullInPlace() {
         when(aiplatformClient.setProjectKeepRunning(eq("3829492007654321"), any())).thenReturn(
                 new AiplatformProjectDetailWireResponse(
-                        "3829492007654321", "英语学习助手", "auth0|65f2c8a1", "文野", "3829492009999999",
+                        "3829492007654321", "英语学习助手",
+                        "1001", 1, "账号", "文野", "3829492009999999",
                         1, "官网", 1, "进行中", false,
                         LocalDateTime.of(2026, 9, 10, 14, 20, 0),
                         LocalDateTime.of(2026, 9, 14, 18, 30, 0),
                         LocalDateTime.of(2026, 9, 10, 20, 0, 0),
                         LocalDateTime.of(2026, 9, 11, 8, 0, 0),
                         null, null, null, null,
-                        false, null, null, false));
+                        false, null, null, false, null, null, null));
 
         AiplatformProjectDetailResponse detail = projectAppService.setKeepRunning("3829492007654321", null);
 
@@ -3068,14 +3623,15 @@ class AiplatformBffIntegrationTest {
                         LocalDateTime.of(2026, 9, 2, 10, 5, 0), null, null, null)), 17, 2, 20));
 
         PageResponse<AiplatformWorkspaceSummaryResponse> page = workspaceAppService.list(
-                new AiplatformWorkspaceQuery(1, 3), 2, 20);
+                new AiplatformWorkspaceQuery(1, 3, "3829492007654321"), 2, 20);
 
-        // 出站参数：北向 query → wire 过滤记录逐字段映射（漂移清单口径：desired=1 期望运行 + actual=3 实态无容器）；
-        // page 1-based 直传（2→2，无 ±1）
+        // 出站参数：北向 query → wire 过滤记录逐字段映射（漂移清单口径：desired=1 期望运行 + actual=3 实态无容器
+        // + projectId 所属项目精确——#164）；page 1-based 直传（2→2，无 ±1）
         ArgumentCaptor<AiplatformWorkspaceListWireRequest> wireCaptor =
                 ArgumentCaptor.forClass(AiplatformWorkspaceListWireRequest.class);
         verify(aiplatformClient).listWorkspaces(wireCaptor.capture(), eq(2), eq(20));
-        assertThat(wireCaptor.getValue()).isEqualTo(new AiplatformWorkspaceListWireRequest(1, 3));
+        assertThat(wireCaptor.getValue()).isEqualTo(
+                new AiplatformWorkspaceListWireRequest(1, 3, "3829492007654321"));
 
         // 回显取 provider 回报值；wire → response 逐字段（四枚举 code+*Name、卷大小 Long、项目引用嵌套）
         assertThat(page.total()).isEqualTo(17L);
@@ -3216,7 +3772,7 @@ class AiplatformBffIntegrationTest {
                                         new AiplatformTokenUsageWireResponse(1500, 200, 0, 0, 0),
                                         Map.of("CNY", new BigDecimal("3.3456"))))));
 
-        AiplatformCostOverviewResponse overview = costAppService.overview(new AiplatformCostQuery(from, to));
+        AiplatformCostOverviewResponse overview = costAppService.overview(new AiplatformCostQuery(from, to, null));
 
         // 出站参数：北向 query → wire 时间窗逐字段映射（from/to Instant 原值）
         verify(aiplatformClient).getCostOverview(new AiplatformCostWindowWireRequest(from, to));
@@ -3294,7 +3850,7 @@ class AiplatformBffIntegrationTest {
                                         "searchprov", "web-search", 7, "网页搜索", "次",
                                         null, null, BigInteger.valueOf(1000)))));
 
-        AiplatformUnpricedUsageResponse unpriced = costAppService.unpriced(new AiplatformCostQuery(from, to));
+        AiplatformUnpricedUsageResponse unpriced = costAppService.unpriced(new AiplatformCostQuery(from, to, null));
 
         // #710 新形八件逐字段映射：billingItem/billingItemName/meteringUnit + quantity 只计无价分量；
         // 按张（存量 6）、网页搜索（7）单位各随 meteringUnit（张/次），BFF 零推导零换算
@@ -3324,9 +3880,10 @@ class AiplatformBffIntegrationTest {
     void given_costWindowAndPage_when_listProjectCosts_then_pageEchoedFromProvider() {
         Instant from = Instant.parse("2026-09-01T00:00:00Z");
         Instant to = Instant.parse("2026-09-16T00:00:00Z");
-        when(aiplatformClient.listProjectCosts(any(), eq(1), eq(20))).thenReturn(new PageResponse<>(List.of(
+        when(aiplatformClient.listProjectCosts(any(), eq("pets"), eq(1), eq(20)))
+                .thenReturn(new PageResponse<>(List.of(
                 new AiplatformProjectCostWireResponse(
-                        "3829492007654321",
+                        "3829492007654321", "宠物诊所系统",
                         new AiplatformTokenUsageWireResponse(3000, 1000, 300, 0, 800),
                         Map.of("CNY", new BigDecimal("12.3456")), false,
                         List.of(new AiplatformCostOverviewWireResponse.BucketCost(
@@ -3334,7 +3891,7 @@ class AiplatformBffIntegrationTest {
                                 new AiplatformTokenUsageWireResponse(3000, 1000, 300, 0, 800),
                                 Map.of("CNY", new BigDecimal("12.3456"))))),
                 new AiplatformProjectCostWireResponse(
-                        "3829492005555444",
+                        "3829492005555444", null,
                         new AiplatformTokenUsageWireResponse(1000, 200, 0, 0, 0),
                         Map.of(), true,
                         List.of(new AiplatformCostOverviewWireResponse.BucketCost(
@@ -3343,17 +3900,19 @@ class AiplatformBffIntegrationTest {
                                 Map.of())))), 2, 1, 20));
 
         PageResponse<AiplatformProjectCostResponse> page =
-                costAppService.listProjectCosts(new AiplatformCostQuery(from, to), 1, 20);
+                costAppService.listProjectCosts(new AiplatformCostQuery(from, to, "pets"), 1, 20);
 
-        // 出站参数：北向 query → wire 时间窗映射；page 1-based 直传（1→1，无 ±1）
+        // 出站参数：北向 query → wire 时间窗＋keyword 映射；page 1-based 直传（1→1，无 ±1）
         verify(aiplatformClient).listProjectCosts(
-                eq(new AiplatformCostWindowWireRequest(from, to)), eq(1), eq(20));
+                eq(new AiplatformCostWindowWireRequest(from, to)), eq("pets"), eq(1), eq(20));
 
         // 回显取 provider 回报值；wire → response 逐字段（全未配价行 cost 空 + allUnpriced=true）
         assertThat(page.total()).isEqualTo(2L);
         assertThat(page.page()).isEqualTo(1);
         var costly = page.items().get(0);
         assertThat(costly.projectId()).isEqualTo("3829492007654321");
+        // #755 平台最终契约：行补 projectName（项目缺档为 null 如实映射）
+        assertThat(costly.projectName()).isEqualTo("宠物诊所系统");
         assertThat(costly.total().input()).isEqualTo(3000L);
         assertThat(costly.allUnpriced()).isFalse();
         // 行内 byBucket（#536）逐字段映射：未翻转项目只有获客成本桶——该桶用量/成本与行同源相等；
@@ -3365,6 +3924,7 @@ class AiplatformBffIntegrationTest {
         assertThat(costlyBucket.tokens().input()).isEqualTo(3000L);
         assertThat(costlyBucket.cost()).containsEntry("CNY", new BigDecimal("12.3456"));
         var allUnpriced = page.items().get(1);
+        assertThat(allUnpriced.projectName()).isNull();
         assertThat(allUnpriced.cost()).isEmpty();
         assertThat(allUnpriced.allUnpriced()).isTrue();
         // 全未配价行：获客成本桶有用量无价分量——桶 cost 空对象在场
@@ -3400,7 +3960,7 @@ class AiplatformBffIntegrationTest {
                                 Map.of("CNY", new BigDecimal("12.3456"))))));
 
         AiplatformProjectCostDetailResponse detail =
-                costAppService.getProjectCostDetail("3829492007654321", new AiplatformCostQuery(from, to));
+                costAppService.getProjectCostDetail("3829492007654321", new AiplatformCostQuery(from, to, null));
 
         // wire → response 逐字段：subject/窗口回显 + unpriced 计费项（#710 新形八件含 quantity）+
         // 双分解 + byBillingItem
@@ -3434,7 +3994,7 @@ class AiplatformBffIntegrationTest {
 
         assertThatThrownBy(() -> costAppService.overview(
                 new AiplatformCostQuery(Instant.parse("2026-09-01T00:00:00Z"),
-                        Instant.parse("2026-09-16T00:00:00Z"))))
+                        Instant.parse("2026-09-16T00:00:00Z"), null)))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
                     var upstream = (AiplatformUpstreamException) e;
@@ -3644,7 +4204,7 @@ class AiplatformBffIntegrationTest {
                         null, null)), 9, 2, 20));
 
         PageResponse<AiplatformMaterialSummaryResponse> page = materialAppService.list(
-                new AiplatformMaterialQuery(2, sunkFrom, sunkTo, "3829492007654321"), 2, 20);
+                new AiplatformMaterialQuery(2, sunkFrom, sunkTo, "3829492007654321", "prd"), 2, 20);
 
         // 出站参数：北向 query → wire 过滤记录逐字段映射（status 单选 + 沉淀时间闭区间 + projectId 精确）；
         // page 1-based 直传（2→2，无 ±1）
@@ -3652,7 +4212,7 @@ class AiplatformBffIntegrationTest {
                 ArgumentCaptor.forClass(AiplatformMaterialListWireRequest.class);
         verify(aiplatformClient).listMaterials(wireCaptor.capture(), eq(2), eq(20));
         assertThat(wireCaptor.getValue()).isEqualTo(new AiplatformMaterialListWireRequest(
-                2, sunkFrom, sunkTo, "3829492007654321"));
+                2, sunkFrom, sunkTo, "3829492007654321", "prd"));
 
         // 回显取 provider 回报值；wire → response 逐字段——首行已治理（status Integer + *Name、
         // 操作者留痕两肢），次行未治理（操作者两列 null 如实映射）
@@ -3761,11 +4321,75 @@ class AiplatformBffIntegrationTest {
                 });
     }
 
+    // ========== 数据标注 · query→wire＋projectName 映射（#165）==========
+
+    @Test
+    void given_sedimentQueryAndPage_when_list_then_wireRequestMappedAndProjectNameMapped() {
+        when(aiplatformClient.listSedimentDrafts(any(), eq(2), eq(20))).thenReturn(new PageResponse<>(List.of(
+                new AiplatformSedimentDraftSummaryWireResponse(
+                        "3853000001111111", "CASE", "排课冲突处理案例",
+                        "两名教师同时段占用同一教室的冲突调解流程",
+                        "refinement", "3829492007654321", "校园排课系统", "run-7c31ab",
+                        "校园排课系统", 3, "a3f9c1d7e5b2",
+                        "两位老师同时段排课时要能提示冲突并给出调课建议",
+                        "SAFE", 1, "在途", LocalDateTime.of(2026, 11, 10, 9, 15, 30)),
+                new AiplatformSedimentDraftSummaryWireResponse(
+                        "3853000002222222", "RULE", "退款审批业务规则",
+                        "超过 7 天的退款须二级审批",
+                        "main", "3829492005555444", null, "run-9f22e1",
+                        null, null, null, null,
+                        "SAFE", 2, "已激活", LocalDateTime.of(2026, 11, 8, 14, 0, 0))),
+                2L, 2, 20));
+
+        PageResponse<AiplatformSedimentDraftSummaryResponse> page = sedimentDraftAppService.list(
+                new AiplatformSedimentDraftQuery("3829492007654321", "CASE", 1, "conflict"), 2, 20);
+
+        // 出站：四过滤维度（含 #755 keyword——标题包含匹配）逐字段映射 + 分页 1-based 直传
+        ArgumentCaptor<AiplatformSedimentDraftListWireRequest> wireCaptor =
+                ArgumentCaptor.forClass(AiplatformSedimentDraftListWireRequest.class);
+        verify(aiplatformClient).listSedimentDrafts(wireCaptor.capture(), eq(2), eq(20));
+        assertThat(wireCaptor.getValue()).isEqualTo(new AiplatformSedimentDraftListWireRequest(
+                "3829492007654321", "CASE", 1, "conflict"));
+
+        assertThat(page.total()).isEqualTo(2L);
+        assertThat(page.page()).isEqualTo(2);
+        // wire → response 逐字段：#755 平台最终契约补 projectName（与来源快照 sourceProjectName 并存）
+        var pending = page.items().get(0);
+        assertThat(pending.projectName()).isEqualTo("校园排课系统");
+        assertThat(pending.sourceProjectName()).isEqualTo("校园排课系统");
+        var activated = page.items().get(1);
+        assertThat(activated.projectName()).isNull();
+        assertThat(activated.status()).isEqualTo(2);
+    }
+
+    @Test
+    void given_sedimentDetailWire_when_getDetail_then_projectNameAndContentMapped() {
+        when(aiplatformClient.getSedimentDraft("3853000001111111")).thenReturn(
+                new AiplatformSedimentDraftDetailWireResponse(
+                        "3853000001111111", "CASE", "排课冲突处理案例",
+                        "两名教师同时段占用同一教室的冲突调解流程",
+                        "refinement", "3829492007654321", "校园排课系统", "run-7c31ab",
+                        "校园排课系统快照", 3, "a3f9c1d7e5b2",
+                        "两位老师同时段排课时要能提示冲突并给出调课建议",
+                        "SAFE", 1, "在途", LocalDateTime.of(2026, 11, 10, 9, 15, 30),
+                        "# 排课冲突处理\n\n……",
+                        Map.of(), List.of(),
+                        null, null, null, null));
+
+        AiplatformSedimentDraftDetailResponse detail =
+                sedimentDraftAppService.getDetail("3853000001111111");
+
+        // #755 平台最终契约：详情补 projectName（现名回查与来源快照并读）
+        assertThat(detail.projectName()).isEqualTo("校园排课系统");
+        assertThat(detail.sourceProjectName()).isEqualTo("校园排课系统快照");
+        assertThat(detail.content()).startsWith("# 排课冲突处理");
+    }
+
     // ========== 飞轮三个数 · 分页透传 + 行/汇总映射（#145）==========
 
     @Test
     void given_pageAndSize_when_getStats_then_rowsAndSummaryMapped() {
-        when(aiplatformClient.getFlywheelStats(1, 20)).thenReturn(
+        when(aiplatformClient.getFlywheelStats("park", 1, 20)).thenReturn(
                 new AiplatformFlywheelStatsWireResponse(
                         List.of(
                                 new AiplatformFlywheelStatsWireResponse.ProjectRow(
@@ -3776,10 +4400,10 @@ class AiplatformBffIntegrationTest {
                         2L, 1, 20,
                         new AiplatformFlywheelStatsWireResponse.Summary(1, 1, 3.0, 1.0, 0.0, 0.0)));
 
-        AiplatformFlywheelStatsResponse stats = flywheelAppService.getStats(1, 20);
+        AiplatformFlywheelStatsResponse stats = flywheelAppService.getStats("park", 1, 20);
 
-        // 出站：page/size 直传零换算（1-based）；回显 provider 回报值（非北向入参回声）
-        verify(aiplatformClient).getFlywheelStats(1, 20);
+        // 出站：keyword（项目名包含匹配）＋page/size 直传零换算（1-based）；回显 provider 回报值（非北向入参回声）
+        verify(aiplatformClient).getFlywheelStats("park", 1, 20);
         assertThat(stats.total()).isEqualTo(2L);
         assertThat(stats.page()).isEqualTo(1);
         assertThat(stats.size()).isEqualTo(20);
@@ -3814,11 +4438,11 @@ class AiplatformBffIntegrationTest {
 
     @Test
     void given_badRequestFromDownstream_when_getStats_then_propagateWithoutMapping() {
-        when(aiplatformClient.getFlywheelStats(1, 20)).thenThrow(
+        when(aiplatformClient.getFlywheelStats(null, 1, 20)).thenThrow(
                 AiplatformUpstreamException.from(new OpenApiClientException(400,
                         "{\"code\":400,\"message\":\"Parameter validation failed\",\"data\":null}")));
 
-        assertThatThrownBy(() -> flywheelAppService.getStats(1, 20))
+        assertThatThrownBy(() -> flywheelAppService.getStats(null, 1, 20))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
                     var upstream = (AiplatformUpstreamException) e;
@@ -3837,13 +4461,13 @@ class AiplatformBffIntegrationTest {
         when(aiplatformClient.listKnowledgeRetrievals(any(), eq(2), eq(20))).thenReturn(
                 new PageResponse<>(List.of(
                         new AiplatformKnowledgeRetrievalWireResponse(
-                                "3830001111222233", "3829492007654321",
+                                "3830001111222233", "3829492007654321", "英语学习助手",
                                 Instant.parse("2026-11-20T08:30:00Z"), false,
                                 List.of(new AiplatformKnowledgeRetrievalWireResponse.HitItem(
                                         "PRD", "英语学习助手", "英语学习助手 · PRD", "……单元音发音规则……"))),
                         // 降级行：degraded=true、hits 空——与「检索成功但 0 条」（false＋空）可区分
                         new AiplatformKnowledgeRetrievalWireResponse(
-                                "3830001111444555", "3829492007654321",
+                                "3830001111444555", "3829492007654321", null,
                                 Instant.parse("2026-11-19T10:00:00Z"), true, List.of())),
                         21L, 2, 20));
 
@@ -3863,6 +4487,8 @@ class AiplatformBffIntegrationTest {
         var hit = page.items().get(0);
         assertThat(hit.id()).isEqualTo("3830001111222233");
         assertThat(hit.projectId()).isEqualTo("3829492007654321");
+        // #755 平台最终契约：行补 projectName（缺档为 null 如实映射）
+        assertThat(hit.projectName()).isEqualTo("英语学习助手");
         assertThat(hit.recordedAt()).isEqualTo(Instant.parse("2026-11-20T08:30:00Z"));
         assertThat(hit.degraded()).isFalse();
         assertThat(hit.hits()).hasSize(1);
@@ -3977,7 +4603,7 @@ class AiplatformBffIntegrationTest {
                         List.of(new AiplatformErrorSummaryWireResponse.CategoryRow(
                                 "timeout", 40L, 2, 29L, 4600000L,
                                 List.of(new AiplatformErrorSummaryWireResponse.ProjectCount(
-                                        3829492007654321L, 30L)))),
+                                        3829492007654321L, "智慧园区一期", 30L)))),
                         List.of(new AiplatformErrorSummaryWireResponse.TopReason(
                                 "bash", "command not found", 3L))));
 
@@ -4006,6 +4632,7 @@ class AiplatformBffIntegrationTest {
         assertThat(row.projects()).isEqualTo(2);
         assertThat(row.recovered()).isEqualTo(29L);
         assertThat(row.wastedMsApprox()).isEqualTo(4600000L);
+        assertThat(row.byProject().get(0).projectName()).isEqualTo("智慧园区一期");
         assertThat(row.byProject().get(0).count()).isEqualTo(30L);
         assertThat(errors.unclassifiedTopReasons().get(0).reason()).isEqualTo("command not found");
     }
@@ -4115,27 +4742,6 @@ class AiplatformBffIntegrationTest {
         assertThat(kernelSearch.kind()).isEqualTo("ENHANCEMENT");
         assertThat(kernelSearch.enabled()).isFalse();
         assertThat(kernelSearch.description()).contains("生成内核联网搜索");
-    }
-
-    @Test
-    void given_legacyToggleCommand_when_toggleTool_then_wireCommandMappedAndReceiptMirrored() {
-        when(aiplatformClient.toggleAgentTool(eq("web_search"),
-                any(AiplatformAgentToolToggleWireRequest.class)))
-                .thenReturn(new AiplatformAgentToolWireResponse("web_search", "ENHANCEMENT", false,
-                        "自主搜索调研补缺口（增强可关——成本与滥用可控）"));
-
-        var receipt = agentToolAppService.toggleTool("web_search",
-                new AiplatformAgentToolToggleCommand(false));
-
-        // 旧路径映射到 toggleAgentTool（等价 main 行），命令体 {enabled} 逐字映射；回执四件绑定
-        ArgumentCaptor<AiplatformAgentToolToggleWireRequest> captor =
-                ArgumentCaptor.forClass(AiplatformAgentToolToggleWireRequest.class);
-        verify(aiplatformClient).toggleAgentTool(eq("web_search"), captor.capture());
-        assertThat(captor.getValue()).isEqualTo(new AiplatformAgentToolToggleWireRequest(false));
-        assertThat(receipt.name()).isEqualTo("web_search");
-        assertThat(receipt.kind()).isEqualTo("ENHANCEMENT");
-        assertThat(receipt.enabled()).isFalse();
-        assertThat(receipt.description()).contains("增强可关");
     }
 
     @Test
@@ -4287,5 +4893,321 @@ class AiplatformBffIntegrationTest {
                     assertThat(upstream.envelopeCode()).isEqualTo(404);
                     assertThat(upstream.getMessage()).isEqualTo("Resource not found");
                 });
+    }
+
+    // ========== 工作台待办聚合（父 spec #160 第 6 节「工作台」，issue #166） ==========
+
+    private static AiplatformPendingPaymentNodeWireResponse workbenchPendingNodeWire(String orderId, String nodeId) {
+        return new AiplatformPendingPaymentNodeWireResponse(
+                orderId, "3829409001234567", "宠物店官网",
+                "1001", "文野", 1, "账号",
+                "SG-l5eq8m2k7c", nodeId, "尾款结算一",
+                585000L, 0L, 585000L, 2,
+                LocalDateTime.of(2026, 10, 16, 15, 10, 0));
+    }
+
+    private static AiplatformSedimentDraftSummaryWireResponse workbenchSedimentWire() {
+        return new AiplatformSedimentDraftSummaryWireResponse(
+                "3853000001111111", "CASE", "排课冲突处理案例", "一名老师同时段占用两间教室",
+                "refinement", "3829409001234567", "校园排课系统", "run-7c31ab",
+                "校园排课系统", 3, "a3f9c1d7e5b2", "排课冲突时如何处理", "SAFE",
+                1, "在途", LocalDateTime.of(2026, 11, 10, 9, 15, 30));
+    }
+
+    private static AiplatformProjectSummaryWireResponse workbenchProjectWire() {
+        return new AiplatformProjectSummaryWireResponse(
+                "3829409001234567", "宠物店官网", "1001", 1, "账号", "文野",
+                1, "官网", 1, "进行中", false,
+                LocalDateTime.of(2026, 10, 1, 9, 0, 0), LocalDateTime.of(2026, 10, 2, 9, 0, 0),
+                true, null, 2, "启动中");
+    }
+
+    private static AiplatformContractSummaryWireResponse workbenchContractWire() {
+        return new AiplatformContractSummaryWireResponse(
+                "3829493001111111", "SG-l590hd3t5y", "3829492001234567", "3829409001234567",
+                "宠物店官网", 2, "待核对与签署", 1, 3900000L, "CNY",
+                LocalDateTime.of(2026, 10, 12, 11, 0, 0));
+    }
+
+    private static AiplatformOrderSummaryWireResponse workbenchOrderWire() {
+        return new AiplatformOrderSummaryWireResponse(
+                "3829492001234567", "3829409001234567", "宠物店官网",
+                "1001", 1, "账号", "文野",
+                2, "已报价", 2, "系统", 1999000L, "CNY",
+                LocalDateTime.of(2026, 9, 10, 14, 20, 0), LocalDateTime.of(2026, 9, 11, 9, 0, 0));
+    }
+
+    private void stubWorkbenchAlertsAndResource() {
+        List<AiplatformProviderAccountBalanceAlertsWireResponse.AlertEntryWire> alerts = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            alerts.add(new AiplatformProviderAccountBalanceAlertsWireResponse.AlertEntryWire(
+                    "provider-" + i, new BigDecimal("42.5"), "CNY", new BigDecimal("100.0"),
+                    true, i == 0, LocalDateTime.of(2026, 12, 30, 9, 0, 0)));
+        }
+        when(aiplatformClient.getProviderAccountBalanceAlerts())
+                .thenReturn(new AiplatformProviderAccountBalanceAlertsWireResponse("ops@example.com", alerts));
+        when(aiplatformClient.getResourceOverview()).thenReturn(new AiplatformResourceOverviewWireResponse(
+                null, null, new AiplatformResourceOverviewWireResponse.OrphanFace(1L, 2L),
+                3L, LocalDateTime.of(2026, 12, 30, 9, 55, 0), null));
+    }
+
+    @Test
+    void given_allReadPermissions_when_overview_thenSixBlocksAggregatedFromPlatformSources() {
+        when(aiplatformClient.listPendingPaymentNodes(1, 5)).thenReturn(new PageResponse<>(
+                List.of(workbenchPendingNodeWire("3829492001234567", "3829496001000004"),
+                        workbenchPendingNodeWire("3829492001234999", "3829496001000009")), 3L, 1, 5));
+        when(aiplatformClient.listSedimentDrafts(any(), eq(1), eq(5))).thenReturn(new PageResponse<>(
+                List.of(workbenchSedimentWire()), 4L, 1, 5));
+        stubWorkbenchAlertsAndResource();
+        when(aiplatformClient.listProjects(any(), eq(1), eq(5))).thenReturn(new PageResponse<>(
+                List.of(workbenchProjectWire()), 6L, 1, 5));
+        when(aiplatformClient.listContracts(any(), eq(1), eq(5))).thenReturn(new PageResponse<>(
+                List.of(workbenchContractWire()), 6L, 1, 5));
+        when(aiplatformClient.listOrders(any(), eq(1), eq(5))).thenReturn(new PageResponse<>(
+                List.of(workbenchOrderWire()), 7L, 1, 5));
+
+        AiplatformWorkbenchOverviewResponse overview =
+                workbenchAppService.overview(AiplatformWorkbenchAppService.ALL_SOURCE_READ_PERMISSIONS);
+
+        assertThat(overview.generatedAt()).isNotNull();
+
+        // ① 待核验付款凭证：平台 pending total 即计数，前若干条行形状同待核验清单行
+        var payment = overview.pendingPaymentVouchers();
+        assertThat(payment.degraded()).isFalse();
+        assertThat(payment.error()).isNull();
+        assertThat(payment.count()).isEqualTo(3L);
+        assertThat(payment.entry().routePath()).isEqualTo("/aiplatform/payment/pending");
+        assertThat(payment.entry().query()).isEmpty();
+        assertThat(payment.items()).hasSize(2);
+        assertThat(payment.items().get(0).orderId()).isEqualTo("3829492001234567");
+        assertThat(payment.items().get(0).nodeName()).isEqualTo("尾款结算一");
+        assertThat(payment.items().get(0).amount()).isEqualTo(585000L);
+        verify(aiplatformClient).listPendingPaymentNodes(1, 5);
+
+        // ② 待审核数据标注：status=1 过滤出站＋total 即计数
+        var sediment = overview.pendingSedimentDrafts();
+        assertThat(sediment.degraded()).isFalse();
+        assertThat(sediment.count()).isEqualTo(4L);
+        assertThat(sediment.entry().routePath()).isEqualTo("/aiplatform/sediment/draft");
+        assertThat(sediment.entry().query()).containsEntry("status", "1");
+        assertThat(sediment.items()).hasSize(1);
+        assertThat(sediment.items().get(0).title()).isEqualTo("排课冲突处理案例");
+        ArgumentCaptor<AiplatformSedimentDraftListWireRequest> sedimentFilter =
+                ArgumentCaptor.forClass(AiplatformSedimentDraftListWireRequest.class);
+        verify(aiplatformClient).listSedimentDrafts(sedimentFilter.capture(), eq(1), eq(5));
+        assertThat(sedimentFilter.getValue())
+                .isEqualTo(new AiplatformSedimentDraftListWireRequest(null, null, 1, null));
+
+        // ③ 供应商余额告警：告警行数即计数，前若干条截断至至多 5 条
+        var alerts = overview.providerBalanceAlerts();
+        assertThat(alerts.degraded()).isFalse();
+        assertThat(alerts.count()).isEqualTo(6L);
+        assertThat(alerts.entry().routePath()).isEqualTo("/aiplatform/provider/account");
+        assertThat(alerts.items()).hasSize(5);
+        assertThat(alerts.items().get(0).providerKey()).isEqualTo("provider-0");
+        assertThat(alerts.items().get(0).red()).isTrue();
+        assertThat(alerts.items().get(0).balanceAmount()).isEqualByComparingTo("42.5");
+
+        // ④ 资源异常：无主容器＋无主卷＋在册失联；明细仅数量>0 的类型
+        var resource = overview.resourceAnomalies();
+        assertThat(resource.degraded()).isFalse();
+        assertThat(resource.count()).isEqualTo(6L);
+        assertThat(resource.entry().routePath()).isEqualTo("/aiplatform/resource");
+        assertThat(resource.orphanContainerCount()).isEqualTo(1L);
+        assertThat(resource.orphanVolumeCount()).isEqualTo(2L);
+        assertThat(resource.lostWorkspaceCount()).isEqualTo(3L);
+        assertThat(resource.sampledAt()).isEqualTo(LocalDateTime.of(2026, 12, 30, 9, 55, 0));
+        assertThat(resource.items()).extracting("kind").containsExactly(1, 2, 3);
+        assertThat(resource.items()).extracting("kindName").containsExactly("无主容器", "无主卷", "在册失联");
+        assertThat(resource.items()).extracting("count").containsExactly(1L, 2L, 3L);
+
+        // ⑤ 保持运行启动中项目：keepRunning=true&containerStatus=2 组合筛选出站
+        var projects = overview.keepRunningStartingProjects();
+        assertThat(projects.degraded()).isFalse();
+        assertThat(projects.count()).isEqualTo(6L);
+        assertThat(projects.entry().routePath()).isEqualTo("/aiplatform/project");
+        assertThat(projects.entry().query())
+                .containsEntry("keepRunning", "true")
+                .containsEntry("containerStatus", "2");
+        assertThat(projects.items()).hasSize(1);
+        assertThat(projects.items().get(0).name()).isEqualTo("宠物店官网");
+        assertThat(projects.items().get(0).containerStatus()).isEqualTo(2);
+        ArgumentCaptor<AiplatformProjectListWireRequest> projectFilter =
+                ArgumentCaptor.forClass(AiplatformProjectListWireRequest.class);
+        verify(aiplatformClient).listProjects(projectFilter.capture(), eq(1), eq(5));
+        assertThat(projectFilter.getValue())
+                .isEqualTo(new AiplatformProjectListWireRequest(null, null, null, null, null, true, null, 2));
+
+        // ⑥ 处理中合同/订单：两来源 status=1,2,3 组合筛选；合计为两子块之和
+        var inProgress = overview.inProgressContractsOrders();
+        assertThat(inProgress.degraded()).isFalse();
+        assertThat(inProgress.error()).isNull();
+        assertThat(inProgress.count()).isEqualTo(13L);
+        assertThat(inProgress.contracts().degraded()).isFalse();
+        assertThat(inProgress.contracts().count()).isEqualTo(6L);
+        assertThat(inProgress.contracts().entry().routePath()).isEqualTo("/aiplatform/contract");
+        assertThat(inProgress.contracts().entry().query()).containsEntry("status", "1,2,3");
+        assertThat(inProgress.contracts().items()).hasSize(1);
+        assertThat(inProgress.contracts().items().get(0).contractNo()).isEqualTo("SG-l590hd3t5y");
+        assertThat(inProgress.orders().degraded()).isFalse();
+        assertThat(inProgress.orders().count()).isEqualTo(7L);
+        assertThat(inProgress.orders().entry().routePath()).isEqualTo("/aiplatform/order");
+        assertThat(inProgress.orders().entry().query()).containsEntry("status", "1,2,3");
+        assertThat(inProgress.orders().items()).hasSize(1);
+        assertThat(inProgress.orders().items().get(0).status()).isEqualTo(2);
+        ArgumentCaptor<AiplatformContractListWireRequest> contractFilter =
+                ArgumentCaptor.forClass(AiplatformContractListWireRequest.class);
+        verify(aiplatformClient).listContracts(contractFilter.capture(), eq(1), eq(5));
+        assertThat(contractFilter.getValue()).isEqualTo(
+                new AiplatformContractListWireRequest(List.of(1, 2, 3), null, null, null, null, null));
+        ArgumentCaptor<AiplatformOrderListWireRequest> orderFilter =
+                ArgumentCaptor.forClass(AiplatformOrderListWireRequest.class);
+        verify(aiplatformClient).listOrders(orderFilter.capture(), eq(1), eq(5));
+        assertThat(orderFilter.getValue()).isEqualTo(
+                new AiplatformOrderListWireRequest(List.of(1, 2, 3), null, null, null, null, null));
+    }
+
+    @Test
+    void given_partialReadPermissions_when_overview_thenUnauthorizedBlocksAbsentAndSourcesUntouched() {
+        when(aiplatformClient.listPendingPaymentNodes(1, 5)).thenReturn(new PageResponse<>(
+                List.of(workbenchPendingNodeWire("3829492001234567", "3829496001000004")), 1L, 1, 5));
+        when(aiplatformClient.listOrders(any(), eq(1), eq(5))).thenReturn(new PageResponse<>(
+                List.of(workbenchOrderWire()), 7L, 1, 5));
+
+        var overview = workbenchAppService.overview(Set.of(
+                AiplatformWorkbenchAppService.PERMISSION_PAYMENT_READ,
+                AiplatformWorkbenchAppService.PERMISSION_ORDER_READ));
+
+        assertThat(overview.pendingPaymentVouchers()).isNotNull();
+        assertThat(overview.pendingPaymentVouchers().count()).isEqualTo(1L);
+        assertThat(overview.pendingSedimentDrafts()).isNull();
+        assertThat(overview.providerBalanceAlerts()).isNull();
+        assertThat(overview.resourceAnomalies()).isNull();
+        assertThat(overview.keepRunningStartingProjects()).isNull();
+        // 处理中合同/订单块只含已有读码的订单子块；合同子块缺席，合计仅订单数
+        var inProgress = overview.inProgressContractsOrders();
+        assertThat(inProgress).isNotNull();
+        assertThat(inProgress.contracts()).isNull();
+        assertThat(inProgress.orders()).isNotNull();
+        assertThat(inProgress.orders().count()).isEqualTo(7L);
+        assertThat(inProgress.count()).isEqualTo(7L);
+        assertThat(inProgress.degraded()).isFalse();
+
+        // 无读码来源不被触达
+        verify(aiplatformClient, never()).listSedimentDrafts(any(), anyInt(), anyInt());
+        verify(aiplatformClient, never()).getProviderAccountBalanceAlerts();
+        verify(aiplatformClient, never()).getResourceOverview();
+        verify(aiplatformClient, never()).listProjects(any(), anyInt(), anyInt());
+        verify(aiplatformClient, never()).listContracts(any(), anyInt(), anyInt());
+    }
+
+    @Test
+    void given_noReadPermissions_when_overview_thenAllBlocksAbsentAndNoSourceCalled() {
+        var overview = workbenchAppService.overview(Set.of());
+        assertThat(overview.generatedAt()).isNotNull();
+        assertThat(overview.pendingPaymentVouchers()).isNull();
+        assertThat(overview.pendingSedimentDrafts()).isNull();
+        assertThat(overview.providerBalanceAlerts()).isNull();
+        assertThat(overview.resourceAnomalies()).isNull();
+        assertThat(overview.keepRunningStartingProjects()).isNull();
+        assertThat(overview.inProgressContractsOrders()).isNull();
+        verifyNoInteractions(aiplatformClient);
+
+        // null 权限集合同样安全降级为空块（不 NPE、不触达来源）
+        var nullOverview = workbenchAppService.overview(null);
+        assertThat(nullOverview.inProgressContractsOrders()).isNull();
+        verifyNoInteractions(aiplatformClient);
+    }
+
+    @Test
+    void given_sourceUnavailable_when_overview_thenBlockDegradedWithEnvelopeAndOthersReturned() {
+        when(aiplatformClient.listPendingPaymentNodes(1, 5))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(500,
+                        "{\"code\":1002,\"message\":\"WSP_002 平台环境异常\",\"data\":null}")));
+        when(aiplatformClient.listSedimentDrafts(any(), eq(1), eq(5))).thenReturn(new PageResponse<>(
+                List.of(workbenchSedimentWire()), 4L, 1, 5));
+        stubWorkbenchAlertsAndResource();
+        when(aiplatformClient.listProjects(any(), eq(1), eq(5))).thenReturn(new PageResponse<>(
+                List.of(workbenchProjectWire()), 6L, 1, 5));
+        when(aiplatformClient.listContracts(any(), eq(1), eq(5)))
+                .thenThrow(AiplatformUpstreamException.from(new OpenApiClientException(503,
+                        "{\"code\":503,\"message\":\"Upstream unavailable\",\"data\":null}")));
+        when(aiplatformClient.listOrders(any(), eq(1), eq(5))).thenReturn(new PageResponse<>(
+                List.of(workbenchOrderWire()), 7L, 1, 5));
+
+        var overview = workbenchAppService.overview(AiplatformWorkbenchAppService.ALL_SOURCE_READ_PERMISSIONS);
+
+        // 单块来源不可用：该块降级（count/items=null、错误信封原值、入口仍在），其余块照常
+        var payment = overview.pendingPaymentVouchers();
+        assertThat(payment.degraded()).isTrue();
+        assertThat(payment.count()).isNull();
+        assertThat(payment.items()).isNull();
+        assertThat(payment.entry().routePath()).isEqualTo("/aiplatform/payment/pending");
+        assertThat(payment.error().httpStatus()).isEqualTo(500);
+        assertThat(payment.error().code()).isEqualTo(1002);
+        assertThat(payment.error().message()).isEqualTo("WSP_002 平台环境异常");
+
+        // 其余块未被连累
+        assertThat(overview.pendingSedimentDrafts().degraded()).isFalse();
+        assertThat(overview.pendingSedimentDrafts().count()).isEqualTo(4L);
+        assertThat(overview.providerBalanceAlerts().degraded()).isFalse();
+        assertThat(overview.resourceAnomalies().degraded()).isFalse();
+        assertThat(overview.keepRunningStartingProjects().degraded()).isFalse();
+        assertThat(overview.keepRunningStartingProjects().count()).isEqualTo(6L);
+
+        // 处理中合同/订单：合同子块降级 → 块 degraded=true、count=null、error 取合同错误信封；
+        // 订单子块照常返回
+        var inProgress = overview.inProgressContractsOrders();
+        assertThat(inProgress.degraded()).isTrue();
+        assertThat(inProgress.count()).isNull();
+        assertThat(inProgress.error().httpStatus()).isEqualTo(503);
+        assertThat(inProgress.error().code()).isEqualTo(503);
+        assertThat(inProgress.error().message()).isEqualTo("Upstream unavailable");
+        assertThat(inProgress.contracts().degraded()).isTrue();
+        assertThat(inProgress.contracts().count()).isNull();
+        assertThat(inProgress.contracts().items()).isNull();
+        assertThat(inProgress.contracts().error().code()).isEqualTo(503);
+        assertThat(inProgress.orders().degraded()).isFalse();
+        assertThat(inProgress.orders().count()).isEqualTo(7L);
+        assertThat(inProgress.orders().items()).hasSize(1);
+    }
+
+    @Test
+    void given_unexpectedFailure_when_overview_thenBlockDegradedWithRawMessageAndNullCodes() {
+        when(aiplatformClient.getProviderAccountBalanceAlerts())
+                .thenThrow(new IllegalStateException("连接池耗尽"));
+
+        var overview = workbenchAppService.overview(
+                Set.of(AiplatformWorkbenchAppService.PERMISSION_PROVIDER_ACCOUNT_READ));
+
+        var alerts = overview.providerBalanceAlerts();
+        assertThat(alerts.degraded()).isTrue();
+        assertThat(alerts.count()).isNull();
+        assertThat(alerts.items()).isNull();
+        assertThat(alerts.error().httpStatus()).isNull();
+        assertThat(alerts.error().code()).isNull();
+        assertThat(alerts.error().message()).isEqualTo("连接池耗尽");
+    }
+
+    @Test
+    void given_resourceNeverSampled_when_overview_thenCountNullButLostBreakdownPreserved() {
+        when(aiplatformClient.getResourceOverview()).thenReturn(new AiplatformResourceOverviewWireResponse(
+                null, null, null, 2L, null, null));
+
+        var overview = workbenchAppService.overview(
+                Set.of(AiplatformWorkbenchAppService.PERMISSION_RESOURCE_READ));
+
+        var resource = overview.resourceAnomalies();
+        assertThat(resource.degraded()).isFalse();
+        // orphans=null 从未采样（缺测≠零）：合计不可知为 null，无主两件 null，明细保留在册失联
+        assertThat(resource.count()).isNull();
+        assertThat(resource.orphanContainerCount()).isNull();
+        assertThat(resource.orphanVolumeCount()).isNull();
+        assertThat(resource.lostWorkspaceCount()).isEqualTo(2L);
+        assertThat(resource.sampledAt()).isNull();
+        assertThat(resource.items()).hasSize(1);
+        assertThat(resource.items().get(0).kind()).isEqualTo(3);
+        assertThat(resource.items().get(0).kindName()).isEqualTo("在册失联");
+        assertThat(resource.items().get(0).count()).isEqualTo(2L);
     }
 }

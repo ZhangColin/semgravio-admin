@@ -27,7 +27,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 
 /**
- * aiplatform 订单域 BFF 应用服务——订单读路径聚合（清单四维检索 / 详情含价目历史 / 源码包；
+ * aiplatform 订单域 BFF 应用服务——订单读路径聚合（清单五维检索 / 详情含价目历史 / 源码包；
  * 设计资产包取件已随设计线退役拆除——#140 对接 aiplatform #611）＋写路径四操作（报价/改价、
  * 运营取消、重试归档，issue #70；范围录入 scope，issue #108）＋V37 双版本引用/范围文本三段
  * 字段镜像（issue #108，provider #335/#336）。
@@ -37,7 +37,8 @@ import org.springframework.stereotype.Service;
  * （provider 信封原样透传，spec #62 定稿：aiplatform 不做映射），本层不再 try/catch。「已报价态
  * 重复提交＝改价」等状态机语义由 provider 承担，本层不解释不预判。操作者身份经框架
  * {@code RequestContext}→{@code X-User-Id/X-User-Name} 自动透传（AppService 不经手），
- * provider 落痕价目行/订单行。</p>
+ * provider 落痕价目行/订单行；平台 #754 起四写口两头必填，缺任一 400 ORD_048＝5048
+ * 由 provider 裁决原样透传。</p>
  *
  * <p>分页（spec #62，平台分页统一决议目标态——首个按目标态实现的北向面）：北向请求 page
  * <strong>1-based</strong>，出站直传零换算；回显取 provider 回报的 page/size 原值（含 provider
@@ -55,13 +56,13 @@ public class AiplatformOrderAppService {
     }
 
     /**
-     * 订单清单（四维检索，透传 aiplatform）——状态多选/创建时间区间/externalId/订单号精确，
-     * 新单在前（provider 定死 TSID 倒序）。
+     * 订单清单（五维检索，透传 aiplatform）——状态多选/创建时间区间/ownerAccountId 精确/
+     * 订单号精确/keyword（项目名或所属用户显示名包含匹配），新单在前（provider 定死 TSID 倒序）。
      */
     public PageResponse<AiplatformOrderSummaryResponse> list(AiplatformOrderQuery query, int page, int size) {
         PageResponse<AiplatformOrderSummaryWireResponse> wirePage = aiplatformClient.listOrders(
                 new AiplatformOrderListWireRequest(query.status(), query.createdFrom(), query.createdTo(),
-                        query.externalId(), query.orderId()),
+                        query.ownerAccountId(), query.orderId(), query.keyword()),
                 page, size);
         List<AiplatformOrderSummaryResponse> items = wirePage.items().stream()
                 .map(AiplatformOrderAppService::toSummary)
@@ -135,7 +136,7 @@ public class AiplatformOrderAppService {
     private static AiplatformOrderSummaryResponse toSummary(AiplatformOrderSummaryWireResponse wire) {
         return new AiplatformOrderSummaryResponse(
                 wire.id(), wire.projectId(), wire.projectName(),
-                wire.ownerExternalId(), wire.ownerDisplayName(),
+                wire.ownerAccountId(), wire.ownerKind(), wire.ownerKindName(), wire.ownerDisplayName(),
                 wire.status(), wire.statusName(),
                 wire.deliverableType(), wire.deliverableTypeName(),
                 wire.amount(), wire.currency(),
@@ -145,7 +146,7 @@ public class AiplatformOrderAppService {
     private static AiplatformOrderDetailResponse toDetail(AiplatformOrderDetailWireResponse wire) {
         return new AiplatformOrderDetailResponse(
                 wire.id(), wire.projectId(), wire.projectName(),
-                wire.ownerExternalId(), wire.ownerDisplayName(),
+                wire.ownerAccountId(), wire.ownerKind(), wire.ownerKindName(), wire.ownerDisplayName(),
                 wire.status(), wire.statusName(),
                 wire.deliverableType(), wire.deliverableTypeName(),
                 wire.prdVersionNo(), wire.demoVersionNo(), wire.confirmedVersionNo(),

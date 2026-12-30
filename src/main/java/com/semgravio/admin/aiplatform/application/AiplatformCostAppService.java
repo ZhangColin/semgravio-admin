@@ -75,7 +75,7 @@ public class AiplatformCostAppService {
     public PageResponse<AiplatformProjectCostResponse> listProjectCosts(AiplatformCostQuery query,
                                                                         int page, int size) {
         PageResponse<AiplatformProjectCostWireResponse> wirePage = aiplatformClient.listProjectCosts(
-                toWindow(query), page, size);
+                toWindow(query), query.keyword(), page, size);
         List<AiplatformProjectCostResponse> items = wirePage.items().stream()
                 .map(AiplatformCostAppService::toProjectCost)
                 .toList();
@@ -121,7 +121,7 @@ public class AiplatformCostAppService {
 
     private static AiplatformProjectCostResponse toProjectCost(AiplatformProjectCostWireResponse wire) {
         return new AiplatformProjectCostResponse(
-                wire.projectId(), toTokens(wire.total()), wire.cost(), wire.allUnpriced(),
+                wire.projectId(), wire.projectName(), toTokens(wire.total()), wire.cost(), wire.allUnpriced(),
                 wire.byBucket() == null ? null : wire.byBucket().stream()
                         .map(AiplatformCostAppService::toBucketCost).toList());
     }

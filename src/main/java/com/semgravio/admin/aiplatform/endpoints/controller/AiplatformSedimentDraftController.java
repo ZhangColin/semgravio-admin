@@ -35,10 +35,8 @@ import org.springframework.web.bind.annotation.RestController;
  * 原样透传（KNW 域码 2×1000＋序号：KNW_006→2006、KNW_008→2008、KNW_009→2009、
  * KNW_010→2010、KNW_011→2011）。</p>
  *
- * <p>权限码四枚（照 skill-draft 三码先例——连字符子域、每写操作一码）：读
- * {@code sediment-draft:read} 一码挂队列/详情两读端点（读写不串）；写码
- * {@code sediment-draft:activate|reject|relabel} 各自独立成码逐端点挂载（最小授权——
- * 激活权/拒绝权/分诊权独立授受，如只给分诊员配改标签而不给终态两键）。写口操作者经
+ * <p>权限码两枚：读 {@code sediment-draft:read} 一码挂队列/详情两读端点；写码
+ * {@code sediment-draft:write} 一码挂激活/拒绝/改标签三键——读写分权。写口操作者经
  * 框架 {@code OpenApiClient} 自动透传 {@code X-User-Id/X-User-Name} 出站头，provider
  * 落痕——标注动作必留痕，缺头由 provider 域面守卫 400 KNW_006（数字业务码 2006）拦截，
  * admin 不拦。三键一律要求草稿<strong>在途</strong>（已审结重按一律 409 KNW_009）——
@@ -67,17 +65,19 @@ public class AiplatformSedimentDraftController {
             name = "AI 平台 / 数据标注查看",
             scope = AdminScopes.ADMIN
     )
-    @Operation(summary = "标注队列（按项目/类别/状态过滤，分页）——透传 aiplatform",
+    @Operation(summary = "标注队列（按项目/类别/状态/标题关键字过滤，分页）——透传 aiplatform",
             description = "「数据标注」人审队列（#464）：事后提炼产出的候选沉淀草稿，"
-                    + "三过滤维度可组合、均可缺省（缺省＝全量<strong>含终态行</strong>——终态"
+                    + "四过滤维度可组合、均可缺省（缺省＝全量<strong>含终态行</strong>——终态"
                     + "留档可查；待办视角须显式 status=1）：① projectId 来源项目 id 精确"
                     + "（<strong>宽松口径</strong>：畸形值＝provider 缺省不过滤返回全量，"
                     + "与 kind 非法即 400 有意不同）；② kind 类别单选（CASE/MODULE/RULE，"
                     + "大小写不敏感——非法 400 KNW_011＝数字业务码 2011 带合法取值表）；"
                     + "③ status 状态单选 Integer code（1=在途 2=已激活 3=已拒绝；非整数"
                     + "在本服务绑定层 404 框架类型不匹配口径；合法整数但未知 code 由 "
-                    + "provider 绑定层骑框架 400 带合法取值表）。排序服务端定死＝创建时间"
-                    + "倒序（id 倒序稳定）。行字段：类别/标题/摘要＋来源回溯四件（来源项目名"
+                    + "provider 绑定层骑框架 400 带合法取值表）；④ keyword 标题包含匹配（可缺省，"
+                    + "缺省＝不限——#755 平台最终契约）。排序服务端定死＝创建时间"
+                    + "倒序（id 倒序稳定）。行字段：类别/标题/摘要＋项目名 projectName（按 projectId 回查"
+                    + "项目档案现名，缺档为 null 不报错；与来源快照并存的来源回溯四件（来源项目名"
                     + "快照/版本号/提交哈希/原句——存量行 null 如实）＋血统三件（来源项目/run/"
                     + "槽位）＋扫描判定（SAFE/CAUTION——DANGEROUS 写入口已拒收不落库）＋状态"
                     + "＋创建时刻；正文与扫描 findings 在详情。"
@@ -87,10 +87,11 @@ public class AiplatformSedimentDraftController {
             @RequestParam(required = false) String projectId,
             @RequestParam(required = false) String kind,
             @RequestParam(required = false) Integer status,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.ok(sedimentDraftAppService.list(
-                new AiplatformSedimentDraftQuery(projectId, kind, status), page, size));
+                new AiplatformSedimentDraftQuery(projectId, kind, status, keyword), page, size));
     }
 
     // 不挂 @ErrorCodes（同上）：KNW_008 以 description 文档化。
@@ -103,6 +104,7 @@ public class AiplatformSedimentDraftController {
     )
     @Operation(summary = "标注详情（正文＋载荷＋扫描回执＋终态留痕，审核面）——透传 aiplatform",
             description = "草稿全文按数据标注口径判读（#464）：队列行同形字段（含来源回溯四件）"
+                    + "＋项目名 projectName（按 projectId 回查项目档案现名，缺档为 null 不报错）"
                     + "＋正文全文"
                     + "（激活<strong>原样升格不改稿</strong>——审核面所见即入库内容）＋"
                     + "载荷 payload（一期恒空面；kind 开放生长面，untyped 逐字透传不做"
@@ -122,8 +124,8 @@ public class AiplatformSedimentDraftController {
     @PostMapping("/{id}/activate")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:sediment-draft:activate",
-            name = "AI 平台 / 数据标注激活",
+            value = "admin:aiplatform:sediment-draft:write",
+            name = "AI 平台 / 数据标注维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "激活草稿（人审采纳，原样升格不改稿）——透传 aiplatform",
@@ -146,8 +148,8 @@ public class AiplatformSedimentDraftController {
     @PostMapping("/{id}/reject")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:sediment-draft:reject",
-            name = "AI 平台 / 数据标注拒绝",
+            value = "admin:aiplatform:sediment-draft:write",
+            name = "AI 平台 / 数据标注维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "拒绝草稿（终态留档，理由必填）——透传 aiplatform",
@@ -169,8 +171,8 @@ public class AiplatformSedimentDraftController {
     @PostMapping("/{id}/relabel")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:sediment-draft:relabel",
-            name = "AI 平台 / 数据标注改标签",
+            value = "admin:aiplatform:sediment-draft:write",
+            name = "AI 平台 / 数据标注维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "改标签（在途内调整类别，不占名额）——透传 aiplatform",

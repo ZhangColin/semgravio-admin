@@ -43,11 +43,13 @@ public record AiplatformErrorSummaryWireResponse(
     /**
      * 单项目计数。
      *
-     * @param projectId 项目 id
-     * @param count     该项目该类别次数
+     * @param projectId   项目 id
+     * @param projectName 项目名（按项目 id 回查项目档案；项目缺档为 null，不报错——#755 加，issue #165）
+     * @param count       该项目该类别次数
      */
     public record ProjectCount(
             Long projectId,
+            String projectName,
             long count) {
     }
 

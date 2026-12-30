@@ -37,10 +37,8 @@ import org.springframework.web.bind.annotation.RestController;
  * 错误经 {@code AiplatformUpstreamErrorAdvice} 原样透传（如 404 PRJ_066→4066、404 PRJ_089→
  * 4089、400 PRJ_088/090/071/034→4088/4090/4071/4034、409 PRJ_091/092→4091/4092）。</p>
  *
- * <p>权限码：读 {@code model-config:read} 一码挂两读端点（清单/留痕——复用配置读码零新读码，
- * 候选队列随模型配置详情/抽屉呈现，与 traces 先例一致）；写 {@code candidate:create/update/
- * delete} 三码——<strong>候选误操作面与配置本体不同，分权有意义</strong>（持配置三写码不自动
- * 可动候选队列，反之亦然）；读写分权、每写操作一码惯例。写口操作者身份由框架
+ * <p>权限码：读 {@code model-config:read} 一码挂两读端点（清单/留痕——复用配置读码）；写
+ * {@code model-config:write} 一码挂三写口（候选队列读写随模型配置域两档）。写口操作者身份由框架
  * {@code OpenApiClient} 自动透传 {@code X-User-Id/X-User-Name} 出站头（写操作必留痕，缺头由
  * provider 域面守卫 PRJ_034 拦，admin 不拦）。不立菜单叶（随模型配置详情/抽屉）。</p>
  *
@@ -83,8 +81,8 @@ public class AiplatformModelConfigCandidateController {
     @PostMapping
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:candidate:create",
-            name = "AI 平台 / 候选创建",
+            value = "admin:aiplatform:model-config:write",
+            name = "AI 平台 / 模型配置维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "候选增（追加/插位；编排留痕）——透传 aiplatform",
@@ -107,8 +105,8 @@ public class AiplatformModelConfigCandidateController {
     @PutMapping("/{priority}")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:candidate:update",
-            name = "AI 平台 / 候选维护",
+            value = "admin:aiplatform:model-config:write",
+            name = "AI 平台 / 模型配置维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "候选改（换指向/启停/移动排序；寻址＝队列序；留痕）——透传 aiplatform",
@@ -133,8 +131,8 @@ public class AiplatformModelConfigCandidateController {
     @DeleteMapping("/{priority}")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:candidate:delete",
-            name = "AI 平台 / 候选删除",
+            value = "admin:aiplatform:model-config:write",
+            name = "AI 平台 / 模型配置维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "候选删（队列压实；编排留痕）——透传 aiplatform",

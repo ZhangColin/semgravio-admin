@@ -5,7 +5,9 @@ import java.time.Instant;
 /**
  * aiplatform 手动充值录入命令体的 wire 镜像——与 aiplatform {@code ManualTopupCommand}（#535）
  * 字段同构：{@code {accountId, projectId, receivedAmountFen, receivedAt, evidence, note}}（字段序同
- * swagger）。凭证三字段必填（缺失即拒 BILL_021）归 provider 裁决。
+ * swagger）。凭证三字段必填（缺失即拒 BILL_021）归 provider 裁决。issue #162 起由用户路径
+ * {@code /users/{accountId}/billing/manual-topups} 映射而来：{@code accountId} 取路径单目标、
+ * {@code projectId} 恒 null。
  *
  * <p>出站序列化口径：三个 Long → JSON string（同赠送命令体）；{@code receivedAt} Instant → ISO-8601
  * （UTC 带 Z，生产 mapper WRITE_DATES_AS_TIMESTAMPS 关——同单价改价 effectiveFrom）；null 肢照常

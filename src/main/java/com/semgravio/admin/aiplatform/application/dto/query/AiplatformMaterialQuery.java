@@ -10,7 +10,8 @@ import java.time.Instant;
  * <strong>单选</strong>（1=启用 2=停用；与订单清单状态多选有意不同，照项目面状态单选先例）；
  * ② {@code sunkFrom}/{@code sunkTo} 沉淀时间区间（<strong>首沉淀时间</strong>，闭区间含两端，
  * ISO-8601 Instant UTC 带 Z）；③ {@code projectId} 来源项目 id 精确（登记面字符串，查无＝空清单
- * 200）。不做内容模糊与账号维度（provider 面即无）。</p>
+ * 200）；④ {@code keyword} 标题包含匹配（#755 平台最终契约加，issue #165）。不做正文
+ * 内容模糊与账号维度（provider 面即无）。</p>
  *
  * <p>枚举筛选项以 aiplatform {@code MaterialStatus}（BaseEnum）的 <strong>Integer code</strong>
  * 透传。绑定裁决分两段（同订单/项目/沙箱/成本口径）：非整数 code / 非 Instant 时间串在
@@ -33,6 +34,9 @@ public record AiplatformMaterialQuery(
         Instant sunkTo,
 
         /** 来源项目 id 精确（TSID 十进制串；查无＝空清单 200） */
-        String projectId
+        String projectId,
+
+        /** 标题关键字（包含匹配）；null = 不限（#755 平台最终契约加，issue #165） */
+        String keyword
 ) {
 }

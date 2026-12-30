@@ -42,15 +42,16 @@ public class AiplatformWorkspaceAppService {
     }
 
     /**
-     * 沙箱清单（两维过滤，透传 aiplatform）——期望态/实态分示发现漂移：desired（1=运行 2=休眠
-     * 3=封存）/actual（1=运行中 2=已停止 3=无容器 4=未知）均单选、可组合、可缺省；新沙箱在前
-     * （provider 定死 TSID 倒序）。实态列与卷大小为采样快照（aiplatform #487，issue #126）：
-     * 扫描轮采样落库约 5 分钟新鲜度，sampledAt 标注采样时刻——未采样三字段全 null。另带在册失联
-     * 标记 lostAt（aiplatform #488，issue #127，纯透传不改语义）：非 null＝项目行已删而物理资源仍在。
+     * 沙箱清单（三维过滤，透传 aiplatform，issue #164 增 projectId）——期望态/实态分示发现漂移：
+     * desired（1=运行 2=休眠 3=封存）/actual（1=运行中 2=已停止 3=无容器 4=未知）均单选、可组合、
+     * 可缺省；projectId 按所属项目精确筛选（查无/非数值＝空清单 200）；新沙箱在前（provider 定死
+     * TSID 倒序）。实态列与卷大小为采样快照（aiplatform #487，issue #126）：扫描轮采样落库约 5 分钟
+     * 新鲜度，sampledAt 标注采样时刻——未采样三字段全 null。另带在册失联标记 lostAt（aiplatform
+     * #488，issue #127，纯透传不改语义）：非 null＝项目行已删而物理资源仍在。
      */
     public PageResponse<AiplatformWorkspaceSummaryResponse> list(AiplatformWorkspaceQuery query, int page, int size) {
         PageResponse<AiplatformWorkspaceSummaryWireResponse> wirePage = aiplatformClient.listWorkspaces(
-                new AiplatformWorkspaceListWireRequest(query.desired(), query.actual()),
+                new AiplatformWorkspaceListWireRequest(query.desired(), query.actual(), query.projectId()),
                 page, size);
         List<AiplatformWorkspaceSummaryResponse> items = wirePage.items().stream()
                 .map(AiplatformWorkspaceAppService::toSummary)
@@ -106,7 +107,8 @@ public class AiplatformWorkspaceAppService {
      * 人工裁决出口。回执＝同形回收报告：三面逐面 CLEAN/RESIDUE/UNKNOWN＋residueFree 零残留
      * 判据（UNKNOWN 不算清——回执如实红不报错重试，残留归收编通道）＋runsStopped。操作者经
      * 框架 {@code RequestContext}→{@code X-User-Id/X-User-Name} 自动透传落痕（AppService 不
-     * 经手，缺头落空 NULL——照沙箱动作面口径）；错误（404 WSP_001〔含畸形 id〕、销毁自身失败
+     * 经手；平台 #755 起两头必填，缺任一 400 WSP_020＝数字业务码 1020 由 provider 裁决原样
+     * 透传——被拒不落行）；错误（404 WSP_001〔含畸形 id〕、销毁自身失败
      * 500〔未成不留痕可重试〕）经 {@link AiplatformClient} 原样透传，本层不 try/catch。
      */
     public AiplatformReclaimResponse reclaim(String id) {

@@ -140,11 +140,25 @@ class AiplatformFlywheelClientContractTest {
         var appService = AiplatformWireTestSupport.flywheelAppServiceWithStubTransport(
                 FLYWHEEL_STATS_ENVELOPE, wireUrl);
 
-        appService.getStats(1, 20);
+        appService.getStats(null, 1, 20);
 
-        // page 1-based 直传零换算（同成本/单价表）；sort 参数不镜像（排序服务端定死不开放）
+        // page 1-based 直传零换算（同成本/单价表）；sort 参数不镜像（排序服务端定死不开放）；
+        // keyword 缺省不出站
         assertThat(wireUrl[0]).isEqualTo(
                 "http://stub-aiplatform/api/backoffice/flywheel-stats?page=1&size=20");
+    }
+
+    @Test
+    void given_keyword_when_getStats_then_keywordAppendedForProjectNameMatch() {
+        String[] wireUrl = new String[1];
+        var appService = AiplatformWireTestSupport.flywheelAppServiceWithStubTransport(
+                FLYWHEEL_STATS_ENVELOPE, wireUrl);
+
+        appService.getStats("park", 2, 50);
+
+        // #755 平台最终契约：keyword 项目名包含匹配（total/summary 按筛选后项目口径——provider 裁决）
+        assertThat(wireUrl[0]).isEqualTo(
+                "http://stub-aiplatform/api/backoffice/flywheel-stats?page=2&size=50&keyword=park");
     }
 
     @Test
@@ -153,7 +167,7 @@ class AiplatformFlywheelClientContractTest {
         var appService = AiplatformWireTestSupport.flywheelAppServiceWithStubTransport(
                 FLYWHEEL_STATS_ENVELOPE, wireUrl);
 
-        AiplatformFlywheelStatsResponse stats = appService.getStats(1, 20);
+        AiplatformFlywheelStatsResponse stats = appService.getStats(null, 1, 20);
 
         // 分页三件回显 provider 回报值（total JSON string——ToStringSerializer 口径反序列化回 long）
         assertThat(stats.total()).isEqualTo(2L);
@@ -196,7 +210,7 @@ class AiplatformFlywheelClientContractTest {
         var appService = AiplatformWireTestSupport.flywheelAppServiceWithStubTransport(
                 EMPTY_STATS_ENVELOPE, wireUrl);
 
-        AiplatformFlywheelStatsResponse stats = appService.getStats(1, 20);
+        AiplatformFlywheelStatsResponse stats = appService.getStats(null, 1, 20);
 
         // 空数据返回零值（不报错）：空 items、total 0、summary 六件全零（组内零项目平均值为 0）
         assertThat(stats.items()).isEmpty();
@@ -216,7 +230,7 @@ class AiplatformFlywheelClientContractTest {
                 400, BAD_REQUEST_ENVELOPE, wireUrl);
 
         // 忠实透传（spec #62）：HTTP 400 + code=400 + provider message 原样（不映射）
-        assertThatThrownBy(() -> appService.getStats(1, 20))
+        assertThatThrownBy(() -> appService.getStats(null, 1, 20))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
                     var upstream = (AiplatformUpstreamException) e;

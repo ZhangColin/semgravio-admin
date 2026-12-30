@@ -1,14 +1,16 @@
 package com.semgravio.admin.aiplatform.application.dto.query;
 
 /**
- * AI 平台沙箱列表查询参数（BFF 透传 aiplatform）——北向期望态/实态两维过滤，字段名与 aiplatform
- * {@code GET /api/backoffice/workspaces} 查询参数逐字镜像（spec #62 定稿、issue #66）。
+ * AI 平台沙箱列表查询参数（BFF 透传 aiplatform）——北向期望态/实态/项目三维过滤，字段名与 aiplatform
+ * {@code GET /api/backoffice/workspaces} 查询参数逐字镜像（spec #62 定稿、issue #66；#164 增
+ * {@code projectId} 筛选）。
  *
- * <p>漂移发现口径：两维独立单选、可组合、可缺省（缺省＝全量）——{@code desired} 期望态
+ * <p>漂移发现口径：期望态/实态两维独立单选、可组合、可缺省（缺省＝全量）——{@code desired} 期望态
  * （1=运行 2=休眠 3=封存，DB 意图侧）、{@code actual} 容器实态（1=运行中 2=已停止 3=无容器
  * 4=未知——实态列为扫描轮采样快照（#487），按最近采样帧过滤）。「期望运行而实态无容器」即漂移行
  * ——{@code desired=1 & actual=3}
- * 即捞漂移清单；期望休眠/封存而 actual=3 是正常收敛态。</p>
+ * 即捞漂移清单；期望休眠/封存而 actual=3 是正常收敛态。{@code projectId} 按所属项目精确筛选
+ * （查无/非数值＝空清单 200）。</p>
  *
  * <p>枚举筛选项以 aiplatform {@code DesiredState} / {@code ContainerState}（BaseEnum）的
  * <strong>Integer code</strong> 透传。绑定裁决分两段（同订单/项目口径）：非整数取值
@@ -25,6 +27,9 @@ public record AiplatformWorkspaceQuery(
         Integer desired,
 
         /** 容器实态单选（1=运行中 2=已停止 3=无容器 4=未知）；null = 全量 */
-        Integer actual
+        Integer actual,
+
+        /** 所属项目 id 精确（查无/非数值＝空清单 200）；null = 全部 */
+        String projectId
 ) {
 }

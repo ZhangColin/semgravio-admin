@@ -65,7 +65,7 @@ public class AiplatformSedimentDraftAppService {
         PageResponse<AiplatformSedimentDraftSummaryWireResponse> wirePage =
                 aiplatformClient.listSedimentDrafts(
                         new AiplatformSedimentDraftListWireRequest(
-                                query.projectId(), query.kind(), query.status()),
+                                query.projectId(), query.kind(), query.status(), query.keyword()),
                         page, size);
         List<AiplatformSedimentDraftSummaryResponse> items = wirePage.items().stream()
                 .map(AiplatformSedimentDraftAppService::toSummary)
@@ -127,7 +127,7 @@ public class AiplatformSedimentDraftAppService {
             AiplatformSedimentDraftSummaryWireResponse wire) {
         return new AiplatformSedimentDraftSummaryResponse(
                 wire.id(), wire.kind(), wire.title(), wire.summary(),
-                wire.slot(), wire.projectId(), wire.runId(),
+                wire.slot(), wire.projectId(), wire.projectName(), wire.runId(),
                 wire.sourceProjectName(), wire.sourceVersionNo(),
                 wire.sourceCommitHash(), wire.sourceSentence(),
                 wire.scanVerdict(), wire.status(), wire.statusName(), wire.createdAt());
@@ -137,7 +137,7 @@ public class AiplatformSedimentDraftAppService {
             AiplatformSedimentDraftDetailWireResponse wire) {
         return new AiplatformSedimentDraftDetailResponse(
                 wire.id(), wire.kind(), wire.title(), wire.summary(),
-                wire.slot(), wire.projectId(), wire.runId(),
+                wire.slot(), wire.projectId(), wire.projectName(), wire.runId(),
                 wire.sourceProjectName(), wire.sourceVersionNo(),
                 wire.sourceCommitHash(), wire.sourceSentence(),
                 wire.scanVerdict(), wire.status(), wire.statusName(), wire.createdAt(),

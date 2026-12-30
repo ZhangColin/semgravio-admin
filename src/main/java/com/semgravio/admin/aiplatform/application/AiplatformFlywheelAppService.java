@@ -33,9 +33,10 @@ public class AiplatformFlywheelAppService {
      * 飞轮三个数统计（透传 aiplatform）——每个项目一行：修改轮数／没做对轮数／命中次数／
      * 最近命中时间／是否有命中；summary 给有命中／无命中两组项目数与两组平均（全量项目
      * 口径，不随分页变化）。没有版本或没有提炼记录的项目返回 0；空数据返回零值，不报错。
+     * {@code keyword} 项目名包含匹配（#755 平台最终契约——total/summary 按筛选后项目口径，issue #165）。
      */
-    public AiplatformFlywheelStatsResponse getStats(int page, int size) {
-        return toStats(aiplatformClient.getFlywheelStats(page, size));
+    public AiplatformFlywheelStatsResponse getStats(String keyword, int page, int size) {
+        return toStats(aiplatformClient.getFlywheelStats(keyword, page, size));
     }
 
     private static AiplatformFlywheelStatsResponse toStats(AiplatformFlywheelStatsWireResponse wire) {

@@ -28,7 +28,8 @@ import org.springframework.stereotype.Service;
  * 行不存在（METER_015）、非当前行（METER_016）、同通道区间重叠（METER_008）全归 provider
  * 裁决，错误信封已由 {@link AiplatformClient} 统一翻译为 {@link AiplatformUpstreamException}
  * 原样透传（spec #62 定稿），本层不再 try/catch。操作者身份经框架 {@code RequestContext}→
- * {@code X-User-Id/X-User-Name} 自动透传（AppService 不经手），provider 落痕新行/被关行。</p>
+ * {@code X-User-Id/X-User-Name} 自动透传（AppService 不经手），provider 落痕新行/被关行；
+ * 平台 #755 起两头必填，缺任一 400 METER_023＝数字业务码 3023 由 provider 裁决原样透传。</p>
  *
  * <p>分页（spec #62 平台分页统一决议目标态）：北向请求 page <strong>1-based</strong>，出站直传
  * 零换算；回显取 provider 回报的 page/size 原值（含 provider clamp 后的值），BFF 不重复夹取。</p>

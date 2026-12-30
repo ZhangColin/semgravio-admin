@@ -7,13 +7,41 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * AI 平台后台付款计划详情——北向出口，逐字镜像 aiplatform
- * {@code BackofficePaymentPlanDetailResponse}（#337 核验承接全量面），无增删字段、
- * 无换型：活跃计划全量（节点五态/凭证清单/核验留痕时间线）＋历史计划行摘要（旧计划
- * 随旧合同留痕——撤回重建/范围重冻后旧行定格可见）。
+ * {@code BackofficePaymentPlanDetailResponse}（#337 核验承接全量面；#749 顶层补项目与归属人
+ * 六字段，issue #168），无增删字段、无换型：顶层所属项目与归属人六字段（经所属订单换算；
+ * 项目名缺档 null，访客单归属账号与显示名为 null、ownerKind=2 访客）＋活跃计划全量（节点
+ * 五态/凭证清单/核验留痕时间线）＋历史计划行摘要（旧计划随旧合同留痕——撤回重建/范围重冻
+ * 后旧行定格可见）。
  *
  * @since 0.1.0
  */
 public record AiplatformPaymentPlanDetailResponse(
+
+        /** 所属项目标识（顶层，经所属订单换算，TSID 十进制字符串） */
+        @Schema(description = "所属项目 id（顶层，经所属订单换算，TSID 十进制字符串）",
+                example = "100")
+        String projectId,
+
+        /** 项目名（顶层，软引用缺档为 null） */
+        @Schema(description = "项目名（顶层，软引用缺档为 null）", example = "宠物店官网")
+        String projectName,
+
+        /** 归属账号 id（稳定账号标识；访客单为 null） */
+        @Schema(description = "归属账号 id（稳定账号标识，后台账号读面寻址键；访客单为 null）",
+                example = "1001")
+        String ownerAccountId,
+
+        /** 归属用户显示名（访客单或账号缺档为 null） */
+        @Schema(description = "归属用户显示名（访客单或账号缺档为 null）", example = "文野")
+        String ownerDisplayName,
+
+        /** 归属类型码（1=账号 2=访客） */
+        @Schema(description = "归属类型码（1=账号 2=访客）", example = "1")
+        Integer ownerKind,
+
+        /** 归属类型名（账号／访客） */
+        @Schema(description = "归属类型名（账号／访客）", example = "账号")
+        String ownerKindName,
 
         /** 活跃计划（订单名下最新行——用户面同构响应） */
         AiplatformPaymentPlanResponse plan,

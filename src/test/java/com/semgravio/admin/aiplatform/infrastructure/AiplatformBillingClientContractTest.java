@@ -51,11 +51,10 @@ import com.semgravio.admin.aiplatform.application.dto.response.AiplatformBilling
  *       （可空肢一律装箱，不臆造默认值）。</li>
  *   <li>错误透传（BILL 域码 8×1000＋序号）：BILL_001→8001、002→8002、003→8003、005→8005、006→8006
  *       （备注/原因超长至多 500 字——上游源码实有、swagger 端点错误清单漏列，live 冒烟实查可达）、
- *       009→8009、015→8015（404）、016→8016、021→8021、022→8022（404）、024→8024——fail-fast 原样
- *       透传，admin 不映射不翻译。</li>
- *   <li>操作者不在命令体：经框架 {@code RequestContext}→{@code X-User-Id/X-User-Name} 自动透传出站落痕，
- *       <strong>缺头落空 NULL</strong>——provider 账户运营面无操作者守卫（BILL 族无「操作者不能为空」码；
- *       live 冒烟以不带操作者头的签名调用实查留痕两列为 NULL），admin 同样不拦。</li>
+ *       009→8009、015→8015（404）、016→8016、021→8021、022→8022（404）、024→8024、028→8028（400，
+ *       缺操作者头）——fail-fast 原样透传，admin 不映射不翻译。</li>
+ *   <li>操作者不在命令体：经框架 {@code RequestContext}→{@code X-User-Id/X-User-Name} 自动透传出站落痕；
+ *       平台 #754 起五写口两头必填，缺任一 400 BILL_028→8028 由 provider 裁决原样透传（admin 不前置拦截）。</li>
  * </ul>
  *
  * <p>本测试 <strong>不</strong> mock {@code AiplatformClient}（方法边界 mock 会绕过 wire 反序列化
@@ -102,7 +101,7 @@ class AiplatformBillingClientContractTest {
         var appService = AiplatformWireTestSupport.billingAppServiceWithStubTransport(
                 GRANT_RECEIPT_ENVELOPE, wireUrl, wireBody);
 
-        appService.grant(new AiplatformBillingGrantCommand(ACCOUNT_ID, null, 10000L, "演示赠送"));
+        appService.grant(ACCOUNT_ID, new AiplatformBillingGrantCommand(10000L, "演示赠送"));
 
         // 出站 wire 形状逐字镜像 provider 契约：POST /api/backoffice/billing/grant，命令体
         // {accountId, projectId, amountFen, note} 四字段——逐字镜像 GrantCommand（字段序同 swagger）；
@@ -113,16 +112,16 @@ class AiplatformBillingClientContractTest {
     }
 
     @Test
-    void given_projectGrant_when_grant_then_projectLimbCarriedAsActionSelection() {
+    void given_userPathAccount_when_grant_then_accountSingleTargetAndProjectLimbNull() {
         String[] wireBody = new String[1];
         var appService = AiplatformWireTestSupport.billingAppServiceWithStubTransport(
                 GRANT_RECEIPT_ENVELOPE, new String[1], wireBody);
 
-        // 项目池赠送（动作即选定项目扣减源——provider 语义，BFF 只管把 projectId 肢送到）
-        appService.grant(new AiplatformBillingGrantCommand(null, PROJECT_ID, 10000L, "客户项目预充"));
+        // 用户路径单目标：出站 accountId 取自路径、projectId 恒 null（原项目池混合入口已删除）
+        appService.grant(ACCOUNT_ID, new AiplatformBillingGrantCommand(10000L, "客户个人预充"));
 
         assertThat(wireBody[0]).isEqualTo(
-                "{\"accountId\":null,\"projectId\":\"3869300001000202\",\"amountFen\":\"10000\",\"note\":\"客户项目预充\"}");
+                "{\"accountId\":\"3869300001000101\",\"projectId\":null,\"amountFen\":\"10000\",\"note\":\"客户个人预充\"}");
     }
 
     @Test
@@ -133,7 +132,7 @@ class AiplatformBillingClientContractTest {
 
         // 金额与备注缺省：null 出站在场而非缺省/0/空串——amountFen 缺省由 provider 视 0 判 400
         // BILL_002（原生 long 会把缺省伪造成显式 0）、note 缺省＝无备注（不臆造空串）
-        appService.grant(new AiplatformBillingGrantCommand(ACCOUNT_ID, null, null, null));
+        appService.grant(ACCOUNT_ID, new AiplatformBillingGrantCommand(null, null));
 
         assertThat(wireBody[0]).isEqualTo(
                 "{\"accountId\":\"3869300001000101\",\"projectId\":null,\"amountFen\":null,\"note\":null}");
@@ -145,7 +144,7 @@ class AiplatformBillingClientContractTest {
                 GRANT_RECEIPT_ENVELOPE, new String[1], new String[1]);
 
         AiplatformBillingActionResponse receipt = appService.grant(
-                new AiplatformBillingGrantCommand(ACCOUNT_ID, null, 10000L, null));
+                ACCOUNT_ID, new AiplatformBillingGrantCommand(10000L, null));
 
         // 信封正确拆开——证明 BILLING_ACTION_TYPEREF 按 ApiResponse<BackofficeActionView> 反序列化；
         // 回执六件逐字段直通（四个装箱 Long 自 JSON string 回读——provider 全局 Long→String）
@@ -187,8 +186,8 @@ class AiplatformBillingClientContractTest {
         var appService = AiplatformWireTestSupport.billingAppServiceWithStubTransport(
                 MANUAL_TOPUP_RECEIPT_ENVELOPE, wireUrl, wireBody);
 
-        appService.recordManualTopup(new AiplatformBillingManualTopupCommand(
-                ACCOUNT_ID, null, 500000L, Instant.parse("2026-11-15T09:30:00Z"),
+        appService.recordManualTopup(ACCOUNT_ID, new AiplatformBillingManualTopupCommand(
+                500000L, Instant.parse("2026-11-15T09:30:00Z"),
                 "银行回单 HX20261115001", null));
 
         // 出站 wire 形状逐字镜像 provider 契约：POST /api/backoffice/billing/manual-topups，命令体
@@ -208,7 +207,7 @@ class AiplatformBillingClientContractTest {
                 MANUAL_TOPUP_RECEIPT_ENVELOPE, new String[1], new String[1]);
 
         AiplatformBillingActionResponse receipt = appService.recordManualTopup(
-                new AiplatformBillingManualTopupCommand(ACCOUNT_ID, null, 500000L,
+                ACCOUNT_ID, new AiplatformBillingManualTopupCommand(500000L,
                         Instant.parse("2026-11-15T09:30:00Z"), "银行回单 HX20261115001", null));
 
         // 回执六件逐字段直通：动作种类 2=手动充值＋中文名随行（同一 BILLING_ACTION_TYPEREF 四写口共用）
@@ -250,15 +249,15 @@ class AiplatformBillingClientContractTest {
         var appService = AiplatformWireTestSupport.billingAppServiceWithStubTransport(
                 ADJUST_RECEIPT_ENVELOPE, wireUrl, wireBody);
 
-        // 项目池追回（负号带符号——正＝补入/返还、负＝追回，符号语义归 provider，BFF 原样出站）
-        appService.adjustBalance(new AiplatformBillingBalanceAdjustCommand(
-                null, PROJECT_ID, -3000L, "平台故障退款返还：多扣部分追回"));
+        // 账户池追回（负号带符号——正＝补入/返还、负＝追回，符号语义归 provider，BFF 原样出站）
+        appService.adjustBalance(ACCOUNT_ID, new AiplatformBillingBalanceAdjustCommand(
+                -3000L, "平台故障退款返还：多扣部分追回"));
 
         // 出站 wire 形状逐字镜像 provider 契约：POST /api/backoffice/billing/adjustments，命令体
         // {accountId, projectId, delta, reason} 四字段——逐字镜像 BalanceAdjustCommand（字段序同
-        // swagger）；delta Long 带符号出站 JSON string
+        // swagger）；用户路径 accountId 单目标（projectId 恒 null）；delta Long 带符号出站 JSON string
         assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/billing/adjustments");
-        assertThat(wireBody[0]).isEqualTo("{\"accountId\":null,\"projectId\":\"3869300001000202\","
+        assertThat(wireBody[0]).isEqualTo("{\"accountId\":\"3869300001000101\",\"projectId\":null,"
                 + "\"delta\":\"-3000\",\"reason\":\"平台故障退款返还：多扣部分追回\"}");
     }
 
@@ -267,8 +266,8 @@ class AiplatformBillingClientContractTest {
         var appService = AiplatformWireTestSupport.billingAppServiceWithStubTransport(
                 ADJUST_RECEIPT_ENVELOPE, new String[1], new String[1]);
 
-        AiplatformBillingActionResponse receipt = appService.adjustBalance(new AiplatformBillingBalanceAdjustCommand(
-                null, PROJECT_ID, -3000L, "平台故障退款返还：多扣部分追回"));
+        AiplatformBillingActionResponse receipt = appService.adjustBalance(ACCOUNT_ID, new AiplatformBillingBalanceAdjustCommand(
+                -3000L, "平台故障退款返还：多扣部分追回"));
 
         // 回执六件逐字段直通：动作种类 3=余额调整；balanceAfter 负值自 JSON string 回读不截断
         assertThat(receipt.actionId()).isEqualTo(3869300006666666L);
@@ -286,7 +285,7 @@ class AiplatformBillingClientContractTest {
                 ADJUST_RECEIPT_ENVELOPE, new String[1], wireBody);
 
         // 调整额缺省：null 出站在场——provider 视 0 判 400 BILL_003（原生 long 会把缺省伪造成显式 0）
-        appService.adjustBalance(new AiplatformBillingBalanceAdjustCommand(ACCOUNT_ID, null, null, "纠错"));
+        appService.adjustBalance(ACCOUNT_ID, new AiplatformBillingBalanceAdjustCommand(null, "纠错"));
 
         assertThat(wireBody[0]).isEqualTo(
                 "{\"accountId\":\"3869300001000101\",\"projectId\":null,\"delta\":null,\"reason\":\"纠错\"}");
@@ -608,6 +607,26 @@ class AiplatformBillingClientContractTest {
             }
             """;
 
+    /** 操作者必填（#754）：HTTP 400 + 信封 code=8028（BILL_028——X-User-Id/X-User-Name 两头缺任一）。 */
+    private static final String BILL_028_ERROR_ENVELOPE = """
+            {
+              "code": 8028,
+              "message": "操作者必填（计费后台写动作须携带操作者身份）",
+              "data": null,
+              "requestId": "req-b028",
+              "errors": null
+            }
+            """;
+
+    @Test
+    void given_bill028ErrorEnvelope_when_fiveWrites_then_passThroughWithoutMapping() {
+        // 平台 #754 统一操作者必填：五写口（user 路径赠送/手动充值/余额调整＋扣减源/参数）
+        // 缺任一透传头 400 BILL_028→8028 原样透传，admin 不前置拦截不翻译
+        assertUpstream(400, BILL_028_ERROR_ENVELOPE, 8028,
+                "操作者必填（计费后台写动作须携带操作者身份）",
+                "grant", "manualTopup", "adjust", "reselectSource", "adjustParam");
+    }
+
     @Test
     void given_bill015ErrorEnvelope_when_adjustParam_then_passThroughWithoutMapping() {
         // 参数键域归 provider（admin 字符串透传不预校验）：HTTP 404 + 数字业务码 8015（BILL_015）
@@ -632,12 +651,12 @@ class AiplatformBillingClientContractTest {
                     httpStatus, errorEnvelope, new String[1]);
 
             Runnable invocation = switch (endpoint) {
-                case "grant" -> () -> appService.grant(
-                        new AiplatformBillingGrantCommand(null, null, 1000L, null));
-                case "manualTopup" -> () -> appService.recordManualTopup(new AiplatformBillingManualTopupCommand(
-                        ACCOUNT_ID, null, 1000L, Instant.parse("2026-11-15T09:30:00Z"), "回单", null));
-                case "adjust" -> () -> appService.adjustBalance(
-                        new AiplatformBillingBalanceAdjustCommand(ACCOUNT_ID, null, 1000L, "纠错"));
+                case "grant" -> () -> appService.grant(ACCOUNT_ID,
+                        new AiplatformBillingGrantCommand(1000L, null));
+                case "manualTopup" -> () -> appService.recordManualTopup(ACCOUNT_ID, new AiplatformBillingManualTopupCommand(
+                        1000L, Instant.parse("2026-11-15T09:30:00Z"), "回单", null));
+                case "adjust" -> () -> appService.adjustBalance(ACCOUNT_ID,
+                        new AiplatformBillingBalanceAdjustCommand(1000L, "纠错"));
                 case "reselectSource" -> () -> appService.reselectDeductionSource(
                         PROJECT_ID, new AiplatformBillingReselectSourceCommand(2, null));
                 case "adjustParam" -> () -> appService.adjustParam(

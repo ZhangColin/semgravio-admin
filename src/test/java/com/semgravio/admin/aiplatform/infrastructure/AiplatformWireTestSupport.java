@@ -1,6 +1,8 @@
 package com.semgravio.admin.aiplatform.infrastructure;
 
-import com.semgravio.admin.aiplatform.application.AiplatformAccountAppService;
+import java.util.List;
+import java.util.Map;
+
 import com.semgravio.admin.aiplatform.application.AiplatformCapabilityConfigAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformAgentConfigAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformAgentToolAppService;
@@ -24,6 +26,8 @@ import com.semgravio.admin.aiplatform.application.AiplatformResourceAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformSkillAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformSedimentDraftAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformTimeBandRuleAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformUserAppService;
+import com.semgravio.admin.aiplatform.application.AiplatformWorkbenchAppService;
 import com.semgravio.admin.aiplatform.application.AiplatformWorkspaceAppService;
 import com.cartisan.openapi.client.BinaryResponse;
 import com.cartisan.openapi.client.OpenApiClient;
@@ -68,46 +72,6 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 final class AiplatformWireTestSupport {
 
     private AiplatformWireTestSupport() {
-    }
-
-    /**
-     * 用给定 aiplatform 成功信封 JSON 构造一个 HTTP 传输被替换的 {@link AiplatformAccountAppService}。
-     * 其 {@link AiplatformClient} 的 {@code get} 忽略 url、把 envelopeBody 按 {@code AiplatformClient}
-     * 真实传入的 {@link TypeReference} 反序列化——真实反序列化路径完整保留；wire URL 记入 wireUrlSink
-     * （断言出站路径）。
-     */
-    static AiplatformAccountAppService accountAppServiceWithStubTransport(String envelopeBody, String[] wireUrlSink) {
-        ObjectMapper mapper = bootDefaultMapper();
-        OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, mapper) {
-            @Override
-            public <T> T get(String url, TypeReference<T> typeReference) {
-                wireUrlSink[0] = url;
-                try {
-                    return mapper.readValue(envelopeBody, typeReference);
-                } catch (Exception e) {
-                    throw new RuntimeException(e);
-                }
-            }
-        };
-        return new AiplatformAccountAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
-    }
-
-    /**
-     * 用给定的下游错误（HTTP 状态 + 错误信封 body）构造一个传输始终抛 {@link OpenApiClientException}
-     * 的 {@link AiplatformAccountAppService}——框架 {@code OpenApiClient.validateResponse} 对 ≥400 响应
-     * 抛 {@code OpenApiClientException(statusCode, body)}，本 stub 在传输层复刻该行为，
-     * 让 {@link AiplatformClient} 的错误信封解析（透传翻译）打到真实路径。
-     */
-    static AiplatformAccountAppService accountAppServiceWithErrorTransport(
-            int statusCode, String errorBody, String[] wireUrlSink) {
-        OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, bootDefaultMapper()) {
-            @Override
-            public <T> T get(String url, TypeReference<T> typeReference) {
-                wireUrlSink[0] = url;
-                throw new OpenApiClientException(statusCode, errorBody);
-            }
-        };
-        return new AiplatformAccountAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
     }
 
     /**
@@ -1752,6 +1716,81 @@ final class AiplatformWireTestSupport {
     }
 
     /**
+     * 余额与流水域读口版（issue #163——镜像 provider #750/#751）：余额池/流水/操作记录/计费参数/
+     * 项目余额只读全走 {@code get}，按真实 {@link TypeReference} 反序列化。
+     */
+    static AiplatformBillingAppService billingReadAppServiceWithStubTransport(
+            String envelopeBody, String[] wireUrlSink) {
+        ObjectMapper mapper = bootDefaultMapper();
+        OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, mapper) {
+            @Override
+            public <T> T get(String url, TypeReference<T> typeReference) {
+                wireUrlSink[0] = url;
+                try {
+                    return mapper.readValue(envelopeBody, typeReference);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        };
+        return new AiplatformBillingAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
+    }
+
+    /**
+     * 余额与流水域读口版错误传输——{@code get} 始终抛 {@link OpenApiClientException}（项目不存在
+     * 或畸形 id 404 PRJ_001 等错误信封透传）。
+     */
+    static AiplatformBillingAppService billingReadAppServiceWithErrorTransport(
+            int statusCode, String errorBody, String[] wireUrlSink) {
+        OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, bootDefaultMapper()) {
+            @Override
+            public <T> T get(String url, TypeReference<T> typeReference) {
+                wireUrlSink[0] = url;
+                throw new OpenApiClientException(statusCode, errorBody);
+            }
+        };
+        return new AiplatformBillingAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
+    }
+
+    /**
+     * 平台用户域读口版（issue #162——镜像 provider #745/#750/#751）：账号清单/详情、名下项目、
+     * 流水清单、运营操作记录清单全走 {@code get}，按真实 {@link TypeReference} 反序列化。
+     */
+    static AiplatformUserAppService userAppServiceWithStubTransport(String envelopeBody, String[] wireUrlSink) {
+        ObjectMapper mapper = bootDefaultMapper();
+        OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, mapper) {
+            @Override
+            public <T> T get(String url, TypeReference<T> typeReference) {
+                wireUrlSink[0] = url;
+                try {
+                    return mapper.readValue(envelopeBody, typeReference);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        };
+        AiplatformClient client = new AiplatformClient(stubTransport, "http://stub-aiplatform");
+        return new AiplatformUserAppService(client, new AiplatformProjectAppService(client));
+    }
+
+    /**
+     * 平台用户域读口版错误传输——{@code get} 始终抛 {@link OpenApiClientException}（IDN_004 404
+     * 等错误信封透传）。
+     */
+    static AiplatformUserAppService userAppServiceWithErrorTransport(
+            int statusCode, String errorBody, String[] wireUrlSink) {
+        OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, bootDefaultMapper()) {
+            @Override
+            public <T> T get(String url, TypeReference<T> typeReference) {
+                wireUrlSink[0] = url;
+                throw new OpenApiClientException(statusCode, errorBody);
+            }
+        };
+        AiplatformClient client = new AiplatformClient(stubTransport, "http://stub-aiplatform");
+        return new AiplatformUserAppService(client, new AiplatformProjectAppService(client));
+    }
+
+    /**
      * 飞轮域版（issue #145，#137 阶段 8——镜像 provider #643）{@link #accountAppServiceWithStubTransport}
      * ——飞轮三个数统计单读口走 {@code get}，按真实 {@link TypeReference} 反序列化。
      */
@@ -1995,6 +2034,52 @@ final class AiplatformWireTestSupport {
             }
         };
         return new AiplatformCapabilityConfigAppService(new AiplatformClient(stubTransport, "http://stub-aiplatform"));
+    }
+
+    /**
+     * 工作台聚合域版 stub 传输（issue #166）：按 URL 片段路由到对应平台成功信封（真实
+     * {@code TypeReference} 反序列化 + 真实七域 AppService 映射 + 真实工作台聚合），
+     * {@code urlSink} 记录全部出站 URL（顺序即聚合顺序）；可选 {@code failingPath} 命中时
+     * 按框架对 ≥400 的行为抛 {@link OpenApiClientException}（body 为平台错误信封原文——
+     * 工作台降级路径的错误信封原样来源）。
+     */
+    static AiplatformWorkbenchAppService workbenchAppServiceWithStubTransport(
+            Map<String, String> envelopeByPath, List<String> urlSink) {
+        return workbenchAppServiceWithStubTransport(envelopeByPath, null, 0, null, urlSink);
+    }
+
+    static AiplatformWorkbenchAppService workbenchAppServiceWithStubTransport(
+            Map<String, String> envelopeByPath, String failingPath, int errorStatus, String errorBody,
+            List<String> urlSink) {
+        ObjectMapper mapper = bootDefaultMapper();
+        OpenApiClient stubTransport = new OpenApiClient(new CartisanOpenapiProperties(), null, mapper) {
+            @Override
+            public <T> T get(String url, TypeReference<T> typeReference) {
+                urlSink.add(url);
+                if (failingPath != null && url.contains(failingPath)) {
+                    throw new OpenApiClientException(errorStatus, errorBody);
+                }
+                for (Map.Entry<String, String> entry : envelopeByPath.entrySet()) {
+                    if (url.contains(entry.getKey())) {
+                        try {
+                            return mapper.readValue(entry.getValue(), typeReference);
+                        } catch (Exception e) {
+                            throw new RuntimeException(e);
+                        }
+                    }
+                }
+                throw new IllegalStateException("工作台契约 stub 未配置该 URL：" + url);
+            }
+        };
+        AiplatformClient client = new AiplatformClient(stubTransport, "http://stub-aiplatform");
+        return new AiplatformWorkbenchAppService(
+                new AiplatformPaymentAppService(client),
+                new AiplatformSedimentDraftAppService(client),
+                new AiplatformProviderAccountAppService(client),
+                new AiplatformResourceAppService(client),
+                new AiplatformProjectAppService(client),
+                new AiplatformContractAppService(client),
+                new AiplatformOrderAppService(client));
     }
 
     private static ObjectMapper bootDefaultMapper() {

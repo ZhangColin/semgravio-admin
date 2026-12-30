@@ -11,10 +11,12 @@ package com.semgravio.admin.aiplatform.application.dto.wire;
  * @param projectId 来源项目 id 精确（宽松透传——畸形值 provider 归 null 不过滤）；null = 不限
  * @param kind      类别单选（CASE/MODULE/RULE）；null = 不限
  * @param status    状态单选 code（1=在途 2=已激活 3=已拒绝）；null = 不限（含终态行）
+ * @param keyword   标题关键字（包含匹配——#755 平台最终契约加，issue #165）；null = 不限
  */
 public record AiplatformSedimentDraftListWireRequest(
         String projectId,
         String kind,
-        Integer status
+        Integer status,
+        String keyword
 ) {
 }

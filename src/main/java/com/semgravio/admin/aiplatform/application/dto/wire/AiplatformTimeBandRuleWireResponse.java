@@ -13,7 +13,8 @@ import java.time.Instant;
  * （31→「周一至周五」——provider 直译，BFF 不复译）；{@code startMinute}/{@code endMinute}
  * 为 UTC 分钟（end 不含，须 start&lt;end——跨午夜窗口 v1 不支持、拆两行）；{@code effectiveTo}
  * 为 null 即当前行，历史行含区间两端。行操作者两列＝该行最近管理动作（开行/改窗落新行、
- * 停用落被关行）的留痕；存量行/无头请求（含种子脚本种入行）为 null。</p>
+ * 停用落被关行）的留痕；存量行/早期种子行可为 null（平台 #755 起写口两头必填缺任一 400
+ * METER_023，新落行两列恒有值）。</p>
  *
  * @param id            规则行标识（TSID 十进制字符串）
  * @param provider      模型提供方（匹配键）
@@ -25,8 +26,8 @@ import java.time.Instant;
  * @param endMinute     UTC 窗口终点（不含）
  * @param effectiveFrom 生效起点（含）
  * @param effectiveTo   生效终点（不含；null = 当前行）
- * @param operatorId    操作者标识（admin 侧管理员 id 字符串；存量行/无头为 null）
- * @param operatorName  操作者昵称（直读展示；同上落空口径）
+ * @param operatorId    操作者标识（admin 侧管理员 id 字符串；存量行/早期种子行为 null）
+ * @param operatorName  操作者昵称（直读展示；同上）
  */
 public record AiplatformTimeBandRuleWireResponse(
         String id,

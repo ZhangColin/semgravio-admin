@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
  * （#155 已冻结）字段同构，订单详情 {@link AiplatformOrderDetailWireResponse#priceEntries} 内嵌。
  *
  * <p>append-only 价目行的操作者两肢（{@code operatorId}/{@code operatorName}）为 admin 侧管理员
- * 标识（X-User-Id/X-User-Name 透传头落痕）；存量行/无头落 NULL，原值透传。</p>
+ * 标识（X-User-Id/X-User-Name 透传头落痕）；存量行/历史种子行 NULL，原值透传。</p>
  *
  * @since 0.1.0
  */
@@ -25,10 +25,10 @@ public record AiplatformPriceEntryWireResponse(
         /** 报价备注（后台文本；可空） */
         String note,
 
-        /** 操作者标识（admin 侧管理员 TSID 十进制串；存量行/无头 NULL） */
+        /** 操作者标识（admin 侧管理员 TSID 十进制串；存量行/历史种子行 NULL） */
         String operatorId,
 
-        /** 操作者昵称（直读展示；存量行/无头 NULL） */
+        /** 操作者昵称（直读展示；存量行/历史种子行 NULL） */
         String operatorName,
 
         /** 报价/改价时间 */

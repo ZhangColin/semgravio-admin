@@ -11,7 +11,7 @@ import java.util.List;
  * <p>报价依据全量事实：PRD 快照正文（下单冻结）、版本引用三肢（#335 双版本随单冻结＋#629
  * 收敛后的 confirmedVersionNo）、范围文本三段（scope 工作副本现值——scope 录入端点的读面）、
  * 价目历史（append-only 全量，新 → 旧，带操作者）、全部状态时点。取消/归档操作者两肢为
- * admin 侧管理员标识（透传头落痕），存量行/无头 NULL。</p>
+ * admin 侧管理员标识（透传头落痕），存量行/历史种子行 NULL。</p>
  *
  * @since 0.1.0
  */
@@ -26,10 +26,16 @@ public record AiplatformOrderDetailWireResponse(
         /** 项目名（软引用缺档为 null） */
         String projectName,
 
-        /** 下单账号对外正身（OIDC sub——账号档案读口的寻址键；下单账号可空/跨 BC 软引用缺档为 null） */
-        String ownerExternalId,
+        /** 归属账号 id（稳定账号标识，后台账号读口的寻址键；访客单为 null） */
+        String ownerAccountId,
 
-        /** 下单用户昵称（下单账号可空/缺档为 null） */
+        /** 归属类型码（1=账号 2=访客） */
+        Integer ownerKind,
+
+        /** 归属类型名（账号／访客） */
+        String ownerKindName,
+
+        /** 下单用户显示名（访客单或账号缺档为 null） */
         String ownerDisplayName,
 
         /** 订单状态（1=待报价 2=已报价 3=已支付 4=已归档 5=已取消） */
@@ -100,7 +106,7 @@ public record AiplatformOrderDetailWireResponse(
         /** 归档时点（未归档 NULL） */
         LocalDateTime archivedAt,
 
-        /** 重试归档操作者 id（#158；支付链自动归档/缺透传头为 null） */
+        /** 重试归档操作者 id（#158；支付链自动归档/早期存量行为 null；平台 #754 起后台写口两头必填） */
         String archiveOperatorId,
 
         /** 重试归档操作者名（直读；口径同取消留痕两列） */
@@ -112,7 +118,7 @@ public record AiplatformOrderDetailWireResponse(
         /** 取消原因（#157 运营取消必填留痕，运营内部口径；用户取消/未取消为 null） */
         String cancelReason,
 
-        /** 取消操作者 id（admin 侧管理员 TSID；用户取消/缺透传头为 null） */
+        /** 取消操作者 id（admin 侧管理员 TSID；用户取消/早期存量行为 null） */
         String cancelOperatorId,
 
         /** 取消操作者名（直读；口径同价目行 operator） */

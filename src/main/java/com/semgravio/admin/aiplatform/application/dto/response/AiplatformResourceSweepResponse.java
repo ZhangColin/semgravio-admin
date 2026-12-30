@@ -15,7 +15,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * <p>{@code registryReachable}=false＝库不可达一刀未动（准绳无从构成时绝不按「全部无主」
  * 动手，如实呈报不重试）；{@code graceLine}＝宽限线（早于本线创建的无主资源才收——新建
  * 「资源已建、记录未落」窗口保护 10 分钟）；删除未成（FAILED）下轮扫描自愈。操作者两列
- * ＝透传头落痕回显值（X-User-Id/X-User-Name，缺头落空 NULL）。手动清扫不受休眠总开关静默
+ * ＝透传头落痕回显值（X-User-Id/X-User-Name；平台 #755 起两头必填，缺任一 400 WSP_020 拒、
+ * 被拒不落行）。手动清扫不受休眠总开关静默
  * （管理员显式动作，ADR-0045 动刀类走 admin 手动＋留痕）。docker CLI 自身失败 500
  * WSP_002（未执行完的清扫不留痕不定格）原样透传。</p>
  *
@@ -27,8 +28,9 @@ public record AiplatformResourceSweepResponse(
         @Schema(description = "清扫时刻", example = "2026-11-13T09:05:00")
         LocalDateTime sweptAt,
 
-        /** 操作者标识（admin 侧；缺透传头落空 NULL——照沙箱动作面口径） */
-        @Schema(description = "操作者标识（admin 侧；缺 X-User-Id/X-User-Name 透传头落空 NULL）",
+        /** 操作者标识（admin 侧；X-User-Id/X-User-Name 透传头落痕回显，平台 #755 起两头必填） */
+        @Schema(description = "操作者标识（admin 侧；X-User-Id/X-User-Name 透传头落痕回显——"
+                + "平台 #755 起两头必填，缺任一 400 WSP_020）",
                 example = "700101")
         String operatorId,
 

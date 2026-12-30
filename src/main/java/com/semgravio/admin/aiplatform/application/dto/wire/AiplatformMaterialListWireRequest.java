@@ -14,11 +14,13 @@ import java.time.Instant;
  * @param sunkFrom  沉淀时间下界（含）；null = 不限
  * @param sunkTo    沉淀时间上界（含）；null = 不限
  * @param projectId 来源项目 id 精确；null = 不限
+ * @param keyword   标题包含匹配关键字（#755 平台最终契约加，issue #165）；null = 不限
  */
 public record AiplatformMaterialListWireRequest(
         Integer status,
         Instant sunkFrom,
         Instant sunkTo,
-        String projectId
+        String projectId,
+        String keyword
 ) {
 }

@@ -3,6 +3,7 @@ package com.semgravio.admin.aiplatform.infrastructure;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.Instant;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -45,7 +46,8 @@ import com.cartisan.web.response.PageResponse;
  *       METER_006→3006（404，含畸形 id——provider lenient 解析）、METER_007→3007（409）、
  *       METER_008→3008（409）、METER_009→3009（400）、METER_010→3010（400）、
  *       METER_019→3019（400，unitSize 非正整数）、METER_020→3020（400，参考数计费项不可配价）、
- *       METER_022→3022（400，按次/按张项带时段带）。</li>
+ *       METER_022→3022（400，按次/按张项带时段带）、
+ *       METER_023→3023（400，操作者必填——平台 #755 起两头必填缺任一即拒——改价/停用共用）。</li>
  *   <li>provider 的「开行」端点（POST /price-entries，#165 种子脚本通道）不建北向（spec #62）——
  *       {@code AiplatformClient} 无对应方法，wire 面无从误调。</li>
  * </ul>
@@ -602,5 +604,45 @@ class AiplatformPriceEntryClientContractTest {
                     assertThat(upstream.envelopeCode()).isEqualTo(3022);
                     assertThat(upstream.getMessage()).isEqualTo("按次/按张计费项不分时段，单价行时段带须为空");
                 });
+    }
+
+    @Test
+    void given_meter023ErrorEnvelope_when_repriceOrDeactivate_then_passThroughWithoutMapping() {
+        String[] wireUrl = new String[1];
+        var appService = AiplatformWireTestSupport.priceEntryAppServiceWithErrorTransport(
+                400, """
+                        {
+                          "code": 3023,
+                          "message": "操作者必填（单价表与时段规则写动作须携带操作者身份）",
+                          "data": null,
+                          "requestId": "req-met23",
+                          "errors": null
+                        }
+                        """, wireUrl);
+
+        // 平台 #755 统一操作者必填：改价/停用两写口缺任一透传头 400 METER_023→3023 原样透传
+        List<String> expectedUrls = List.of(
+                "http://stub-aiplatform/api/backoffice/price-entries/" + ENTRY_ID + "/reprice",
+                "http://stub-aiplatform/api/backoffice/price-entries/" + ENTRY_ID + "/deactivate");
+        List<Runnable> calls = List.of(
+                () -> appService.reprice(ENTRY_ID, new AiplatformPriceEntryRepriceCommand(
+                        new BigDecimal("0.0000018"), BigInteger.valueOf(1000), "USD",
+                        Instant.parse("2026-09-20T00:00:00Z"))),
+                () -> appService.deactivate(ENTRY_ID));
+        for (int i = 0; i < calls.size(); i++) {
+            Runnable call = calls.get(i);
+            int index = i;
+            assertThatThrownBy(call::run)
+                    .as("METER_023 应经第 %d 个单价表写口透传", index)
+                    .isInstanceOf(AiplatformUpstreamException.class)
+                    .satisfies(e -> {
+                        var upstream = (AiplatformUpstreamException) e;
+                        assertThat(upstream.httpStatus()).isEqualTo(400);
+                        assertThat(upstream.envelopeCode()).isEqualTo(3023);
+                        assertThat(upstream.getMessage())
+                                .isEqualTo("操作者必填（单价表与时段规则写动作须携带操作者身份）");
+                    });
+            assertThat(wireUrl[0]).isEqualTo(expectedUrls.get(index));
+        }
     }
 }

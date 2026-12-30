@@ -37,9 +37,8 @@ import org.springframework.web.bind.annotation.RestController;
  * 创建留痕行操作者＝system/开工判定）、无删除/重建面——admin 四端点只读面＋信息维护
  * ＋推进＋盖帽。</p>
  *
- * <p>权限码（spec #102 A 批，V22 已一次记账零迁移）：读 {@code production:read} 一码
- * ＋写 {@code production:update/advance/supplement} 三码——读写分权、每写操作一码惯例
- * （最小授权：角色可按动作粒度授受）。推进/更新操作者身份由框架 {@code OpenApiClient}
+ * <p>权限码：读 {@code production:read} 一码＋写 {@code production:write} 一码
+ * （信息更新/两态推进/需用户补充置位）——读写分权。推进/更新操作者身份由框架 {@code OpenApiClient}
  * 自动透传 {@code X-User-Id/X-User-Name} 出站头（provider 承接动作以操作者为审计正身、
  * 缺头 PRJ_059 拒——北向无操作者字段，前端无法伪造留痕）。</p>
  *
@@ -67,7 +66,8 @@ public class AiplatformProductionController {
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "生产承接详情（承接全量面：两态/留痕时间线）——透传 aiplatform",
-            description = "按项目寻址（承接<strong>挂项目唯一</strong>）：承接字段（交付联系人/"
+            description = "按项目寻址（承接<strong>挂项目唯一</strong>）：承接字段（项目名 projectName"
+                    + "（关联项目缺档为 null 不报错）／交付联系人/"
                     + "下一步说明/进展更新/预计开始时间——可空段如实 null，呈现层「仅真实值显示」）"
                     + "＋<strong>两态</strong>（1=待安排生产 2=生产中——单向推进无终态概念，"
                     + "承接是交付过程的状态承接页）＋动作留痕时间线（新 → 旧，append-only 全量"
@@ -85,8 +85,8 @@ public class AiplatformProductionController {
     @PostMapping("/projects/{projectId}/production-handoff/update")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:production:update",
-            name = "AI 平台 / 生产承接信息更新",
+            value = "admin:aiplatform:production:write",
+            name = "AI 平台 / 生产承接维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "信息整组更新（联系人次/下一步/进展/预计开始，null 即清空，依据必填留痕）——透传 aiplatform",
@@ -96,7 +96,8 @@ public class AiplatformProductionController {
                     + "传 <strong>null 即清空</strong>（预计开始时间清空＝回待安排呈现，「仅真实值"
                     + "显示」）。状态不动（留痕行 from=to 在场快照）。依据必填 400 <strong>PRJ_057"
                     + "</strong>（4057）；字段超长 400 <strong>PRJ_058</strong>（4058）；操作者"
-                    + "必携（X-User-Id/X-User-Name 透传头）400 <strong>PRJ_059</strong>（4059——"
+                    + "必携（X-User-Id/X-User-Name 透传头，平台 #754 起两头必填，缺任一 400 "
+                    + "<strong>PRJ_059</strong>＝4059——"
                     + "承接动作以操作者为审计正身，缺头拒不留无名痕）；无承接记录 404 "
                     + "<strong>PRJ_055</strong>（4055）；项目不存在 404 PRJ_001（4001）。"
                     + "命令体逐字镜像 {contact, nextStep, progressNote, estimatedStartAt, basis}。"
@@ -110,16 +111,16 @@ public class AiplatformProductionController {
     @PostMapping("/projects/{projectId}/production-handoff/advance")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:production:advance",
-            name = "AI 平台 / 生产承接推进",
+            value = "admin:aiplatform:production:write",
+            name = "AI 平台 / 生产承接维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "推进（待安排生产 → 生产中，两态唯一边，依据必填留痕）——透传 aiplatform",
             description = "<strong>两态唯一迁移边</strong>（1=待安排生产 → 2=生产中——生产中是"
                     + "稳态，<strong>再推进 409 PRJ_056</strong>〔4056〕）。依据必填 400 "
                     + "<strong>PRJ_057</strong>（4057——推进依据是审计正身，BFF 不前置拦截）；"
-                    + "操作者必携（X-User-Id/X-User-Name 透传头）400 <strong>PRJ_059</strong>"
-                    + "（4059）；无承接记录 404 <strong>PRJ_055</strong>（4055——开工判定未"
+                    + "操作者必携（X-User-Id/X-User-Name 透传头，平台 #754 起两头必填，缺任一 400 "
+                    + "<strong>PRJ_059</strong>＝4059）；无承接记录 404 <strong>PRJ_055</strong>（4055——开工判定未"
                     + "触发的项目无从推进）；项目不存在 404 PRJ_001（4001）。命令体逐字镜像 "
                     + "{basis}。回执＝承接现值（推进后全量面——两态第二实值 2=生产中）。")
     public ApiResponse<AiplatformProductionHandoffResponse> advance(@PathVariable String projectId,
@@ -131,8 +132,8 @@ public class AiplatformProductionController {
     @PostMapping("/projects/{projectId}/production-handoff/needs-user-supplement")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:production:supplement",
-            name = "AI 平台 / 需用户补充置位",
+            value = "admin:aiplatform:production:write",
+            name = "AI 平台 / 生产承接维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "「需用户补充」置位/清零（前台六态盖帽标志）——透传 aiplatform",
@@ -143,8 +144,9 @@ public class AiplatformProductionController {
                     + "呈现）。<strong>盖帽语义归后台人工判定</strong>（何时需要用户补充、补充"
                     + "什么——对话区沟通承载），平台只落项目级标志。命令体逐字镜像 "
                     + "{required}；回执 data＝null（ApiResponse&lt;Void&gt;——无回读面，回执即"
-                    + "信封）。项目不存在（含畸形 id）404 <strong>PRJ_001</strong>（数字业务码"
-                    + " 4001）。")
+                    + "信封）。操作者必携（X-User-Id/X-User-Name 透传头，平台 #754 起两头必填，"
+                    + "缺任一 400 <strong>PRJ_113</strong>＝数字业务码 4113——置位动作须带操作者身份）；"
+                    + "项目不存在（含畸形 id）404 <strong>PRJ_001</strong>（数字业务码 4001）。")
     public ApiResponse<Void> setNeedsUserSupplement(@PathVariable String projectId,
             @RequestBody AiplatformProductionSupplementCommand command) {
         productionAppService.setNeedsUserSupplement(projectId, command);

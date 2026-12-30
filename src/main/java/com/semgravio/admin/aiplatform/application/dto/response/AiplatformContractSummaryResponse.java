@@ -26,6 +26,14 @@ public record AiplatformContractSummaryResponse(
         /** 所属订单标识（TSID 十进制字符串） */
         String orderId,
 
+        /** 所属项目标识（经所属订单换算，TSID 十进制字符串） */
+        @Schema(description = "所属项目标识（经所属订单换算，TSID 十进制字符串）", example = "3829492007654321")
+        String projectId,
+
+        /** 项目名（软引用缺档为 null） */
+        @Schema(description = "项目名（软引用缺档为 null）", example = "英语学习助手")
+        String projectName,
+
         /**
          * 合同状态（六态，人工推进单向：1→2→3→4，5/6 旁落终态）：1=准备中
          * 2=待核对与签署 3=签署进行中 4=签署完成 5=签署失败或过期 6=已撤回或作废。

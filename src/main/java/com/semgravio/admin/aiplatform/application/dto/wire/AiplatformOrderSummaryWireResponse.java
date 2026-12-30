@@ -4,7 +4,7 @@ import java.time.LocalDateTime;
 
 /**
  * aiplatform 订单清单条目的 wire 镜像——与 aiplatform {@code BackofficeOrderSummaryResponse}
- * （#156 四维检索已冻结）字段同构。用于 Jackson 反序列化
+ * （#156 四维检索；#755 平台最终契约加归属人四字段、删 ownerExternalId，issue #165）字段同构。用于 Jackson 反序列化
  * {@link com.cartisan.openapi.client.OpenApiClient} 响应，不与 aiplatform 内部 DTO 耦合。
  *
  * <p>类型口径（spec #62）：{@code id}/{@code projectId} 为 <strong>String</strong>（TSID 十进制串）；
@@ -27,10 +27,16 @@ public record AiplatformOrderSummaryWireResponse(
         /** 项目名（软引用缺档为 null） */
         String projectName,
 
-        /** 下单账号对外正身（OIDC sub——账号档案读口的寻址键；下单账号可空/跨 BC 软引用缺档为 null） */
-        String ownerExternalId,
+        /** 归属账号 id（稳定账号标识，后台账号读口的寻址键；访客单为 null） */
+        String ownerAccountId,
 
-        /** 下单用户显示名（跨 BC 软引用取名；下单账号可空或缺档为 null） */
+        /** 归属类型码（1=账号 2=访客） */
+        Integer ownerKind,
+
+        /** 归属类型名（账号／访客） */
+        String ownerKindName,
+
+        /** 下单用户显示名（访客单或账号缺档为 null） */
         String ownerDisplayName,
 
         /** 订单状态（1=待报价 2=已报价 3=已支付 4=已归档 5=已取消） */

@@ -41,7 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
  * {@code skill-draft:read|promote|reject} 三码删除（V28 清存量绑定行）、菜单叶 250 DELETE；
  * 指派面保留但槽位取值集收为 {@code main}/{@code executor} 两把（#638 技能清场后 subagent
  * 槽已拆——其余槽位平台 404，admin 字符串透传不预校验、未知键由 provider 判 404 SKL_010），
- * {@code skill:assign} 码留指派 PUT 专用。</p>
+ * 指派 PUT 随技能写面挂 {@code skill:write}。</p>
  *
  * <p>北向 {@code /api/admin/aiplatform/skills/**} 逐字镜像 aiplatform
  * {@code /api/backoffice/skills/**}（机机签名出站）。技能寻址柄 {@code id} 为 opaque 串
@@ -50,10 +50,9 @@ import org.springframework.web.bind.annotation.RestController;
  * {@code AiplatformUpstreamErrorAdvice} 原样还原。清单不分页不过滤（provider 有界目录、
  * 排序服务端定死——同形不造分页，ADR-0012 分页决议不适用于无分页端点）。</p>
  *
- * <p>权限码（spec #79，技能线 per-verb 11 码）：读 {@code skill:read} 一码挂清单/详情/
- * 指派读面/更新留痕读面四端点；写码 {@code skill:install|disable|enable|uninstall|assign|update}
- * 各自独立成码逐端点挂载（最小授权——如只给内容审核员配启停而不给装/卸/更新、只给装配运营
- * 配指派）。{@code slot} 为职能槽位稳定键（main/executor 两把）字符串路径参数——透传不预校验，
+ * <p>权限码两枚：读 {@code skill:read} 一码挂清单/详情/指派读面/更新留痕读面四端点；写码
+ * {@code skill:write} 一码挂安装/停用/启用/卸载/指派/更新六写口——读写分权。
+ * {@code slot} 为职能槽位稳定键（main/executor 两把）字符串路径参数——透传不预校验，
  * 未知键由 provider 判 404 SKL_010（数字业务码 7010）。写口操作者经框架
  * {@code OpenApiClient} 自动透传 {@code X-User-Id/X-User-Name} 出站头（identity 同款），
  * provider 落痕（安装＝装者、启停＝最近动作者、指派整包替换留最近动作者）——技能库写
@@ -132,8 +131,8 @@ public class AiplatformSkillController {
     @PostMapping("/install")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:skill:install",
-            name = "AI 平台 / 技能包安装",
+            value = "admin:aiplatform:skill:write",
+            name = "AI 平台 / 技能管理维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "安装技能包（git 仓库快照固化）——透传 aiplatform",
@@ -155,8 +154,8 @@ public class AiplatformSkillController {
     @PostMapping("/{id}/disable")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:skill:disable",
-            name = "AI 平台 / 技能停用",
+            value = "admin:aiplatform:skill:write",
+            name = "AI 平台 / 技能管理维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "停用技能（可逆开关）——透传 aiplatform",
@@ -174,8 +173,8 @@ public class AiplatformSkillController {
     @PostMapping("/{id}/enable")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:skill:enable",
-            name = "AI 平台 / 技能启用",
+            value = "admin:aiplatform:skill:write",
+            name = "AI 平台 / 技能管理维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "启用技能（恢复装配候选）——透传 aiplatform",
@@ -190,8 +189,8 @@ public class AiplatformSkillController {
     @DeleteMapping("/{id}")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:skill:uninstall",
-            name = "AI 平台 / 技能卸载",
+            value = "admin:aiplatform:skill:write",
+            name = "AI 平台 / 技能管理维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "卸载技能（库行删除，不可逆）——透传 aiplatform",
@@ -228,8 +227,8 @@ public class AiplatformSkillController {
     @PutMapping("/assignments/{slot}")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:skill:assign",
-            name = "AI 平台 / 技能指派",
+            value = "admin:aiplatform:skill:write",
+            name = "AI 平台 / 技能管理维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "槽位指派整包替换（清单即终态）——透传 aiplatform",
@@ -252,8 +251,8 @@ public class AiplatformSkillController {
     @PostMapping("/update")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:skill:update",
-            name = "AI 平台 / 技能包更新",
+            value = "admin:aiplatform:skill:write",
+            name = "AI 平台 / 技能管理维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "显式更新技能包（重拉快照＋版本留痕）——透传 aiplatform",

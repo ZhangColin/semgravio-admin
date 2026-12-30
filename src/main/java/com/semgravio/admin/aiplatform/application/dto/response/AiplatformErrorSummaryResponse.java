@@ -40,7 +40,7 @@ public record AiplatformErrorSummaryResponse(
                     + "（durationMs÷modelCalls）」合计；高频但秒恢复的与低频但拖时间的可分优先级",
                     example = "4600000")
             long wastedMsApprox,
-            @Schema(description = "按项目分布（次数降序；projectId 归 admin 侧按 id 互查）")
+            @Schema(description = "按项目分布（次数降序；projectId 与项目名成对给出，项目档案缺档时 projectName 为 null 不报错）")
             List<ProjectCount> byProject) {
     }
 
@@ -48,6 +48,9 @@ public record AiplatformErrorSummaryResponse(
     public record ProjectCount(
             @Schema(description = "项目 id", example = "9677001")
             Long projectId,
+            @Schema(description = "项目名（按项目 id 回查项目档案；项目缺档为 null，不报错）",
+                    example = "智慧园区一期")
+            String projectName,
             @Schema(description = "该项目该类别次数", example = "30")
             long count) {
     }

@@ -9,7 +9,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  *
  * <p>项目寻址守卫（不存在/畸形 id 404 PRJ_001）由 provider 裁决，错误信封原样透传。
  * 本动作不落操作者留痕行（provider 命令面无操作者位——区别于承接推进/信息更新两
- * 写口），BFF 照原形零加戏。</p>
+ * 写口）；但平台 #754 起 X-User-Id/X-User-Name 透传头两头必填（缺任一 400 PRJ_113＝4113，
+ * 由 provider 裁决原样透传），BFF 照原形零加戏。</p>
  *
  * @since 0.1.0
  */

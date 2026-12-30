@@ -1,5 +1,7 @@
 package com.semgravio.admin.aiplatform.infrastructure;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,8 +43,9 @@ import com.semgravio.admin.aiplatform.application.dto.command.AiplatformProducti
  *       boolean，无 Long 金额特殊口径（boot 默认 mapper 即生产口径）。</li>
  *   <li>错误透传（数字业务码＝域码 4×1000＋序号）：无承接记录 PRJ_055→4055（404）、
  *       状态守卫 PRJ_056→4056（409）、依据必填 PRJ_057→4057（400）、字段超长
- *       PRJ_058→4058（400）、<strong>操作者必携 PRJ_059→4059（400——缺
- *       X-User-Id/X-User-Name 透传头即拒，承接动作以操作者为审计正身）</strong>、
+ *       PRJ_058→4058（400）、<strong>操作者必携 PRJ_059→4059（400——更新/推进缺
+ *       X-User-Id/X-User-Name 透传头任一即拒〔平台 #754 起两头必填〕，承接动作以操作者为审计正身）</strong>、
+ *       <strong>操作者必携 PRJ_113→4113（400——需用户补充置位缺任一透传头，平台 #754 起两头必填）</strong>、
  *       项目不存在 PRJ_001→4001（404）。</li>
  * </ul>
  *
@@ -73,6 +76,7 @@ class AiplatformProductionClientContractTest {
                 "id": "3829410000000001",
                 "projectId": "3829409001234567",
                 "orderId": "3829492001234567",
+                "projectName": "英语学习助手",
                 "status": 1,
                 "statusName": "待安排生产",
                 "contact": "李经理（微信 ligoods）",
@@ -122,6 +126,7 @@ class AiplatformProductionClientContractTest {
                 "id": "3829410000000001",
                 "projectId": "3829409001234567",
                 "orderId": "3829492001234567",
+                "projectName": null,
                 "status": 2,
                 "statusName": "生产中",
                 "contact": null,
@@ -155,7 +160,8 @@ class AiplatformProductionClientContractTest {
         assertThat(wireUrl[0]).isEqualTo(
                 "http://stub-aiplatform/api/backoffice/projects/" + PROJECT_ID + "/production-handoff");
 
-        // 承接字段逐位映射：两态第一实值 1=待安排生产＋可空段如实非 null 值
+        // 承接字段逐位映射：项目名（#755 平台最终契约补 projectName）、两态第一实值 1=待安排生产＋可空段如实非 null 值
+        assertThat(handoff.projectName()).isEqualTo("英语学习助手");
         assertThat(handoff.status()).isEqualTo(1);
         assertThat(handoff.statusName()).isEqualTo("待安排生产");
         assertThat(handoff.contact()).isEqualTo("李经理（微信 ligoods）");
@@ -200,7 +206,8 @@ class AiplatformProductionClientContractTest {
                 {"contact":"李经理（微信 ligoods）","nextStep":"准备服务器环境与域名备案",\
                 "progressNote":"已完成技术方案拆解","estimatedStartAt":"2026-10-20T09:00:00","basis":"首次排期录入"}""");
 
-        // 更新回执＝承接现值（整组替换后）
+        // 更新回执＝承接现值（整组替换后；projectName 照携）
+        assertThat(receipt.projectName()).isEqualTo("英语学习助手");
         assertThat(receipt.status()).isEqualTo(1);
         assertThat(receipt.contact()).isEqualTo("李经理（微信 ligoods）");
     }
@@ -219,7 +226,8 @@ class AiplatformProductionClientContractTest {
                 "http://stub-aiplatform/api/backoffice/projects/" + PROJECT_ID + "/production-handoff/advance");
         assertThat(wireBody[0]).isEqualTo("{\"basis\":\"排期落定，今日开工\"}");
 
-        // 两态第二实值：2=生产中（唯一边走完；可空段 null 如实透传）
+        // 两态第二实值：2=生产中（唯一边走完；可空段与缺档 projectName=null 如实透传）
+        assertThat(receipt.projectName()).isNull();
         assertThat(receipt.status()).isEqualTo(2);
         assertThat(receipt.statusName()).isEqualTo("生产中");
         assertThat(receipt.contact()).isNull();
@@ -318,23 +326,60 @@ class AiplatformProductionClientContractTest {
     }
 
     @Test
-    void given_prj059OperatorMissing_when_advance_then_errorEnvelopePassedThrough() {
+    void given_prj059OperatorMissing_when_updateOrAdvance_then_errorEnvelopePassedThrough() {
+        String[] wireUrl = new String[1];
         AiplatformProductionAppService appService =
                 AiplatformWireTestSupport.productionAppServiceWithErrorTransport(400,
                         "{\"code\":4059,\"message\":\"操作者必填（生产承接动作须携带操作者身份）\",\"data\":null}",
-                        new String[1]);
+                        wireUrl);
 
-        // 缺操作者透传头（X-User-Id/X-User-Name）400 PRJ_059→4059——承接动作以操作者为审计
-        // 正身，缺头拒不留无名痕（admin 侧登录运营恒带头，此负例钉透传契约的兜底面）
-        assertThatThrownBy(() -> appService.advance(PROJECT_ID,
-                new AiplatformProductionActionCommand("排期落定")))
+        // 缺操作者透传头（X-User-Id/X-User-Name）任一 400 PRJ_059→4059——承接动作以操作者为审计
+        // 正身，平台 #754 起两头必填（admin 侧登录运营恒带头，此负例钉透传契约的兜底面）
+        List<String> expectedUrls = List.of(
+                "http://stub-aiplatform/api/backoffice/projects/" + PROJECT_ID + "/production-handoff/update",
+                "http://stub-aiplatform/api/backoffice/projects/" + PROJECT_ID + "/production-handoff/advance");
+        List<Runnable> calls = List.of(
+                () -> appService.update(PROJECT_ID, new AiplatformProductionUpdateCommand(
+                        "联", "下", "进", null, "据")),
+                () -> appService.advance(PROJECT_ID, new AiplatformProductionActionCommand("排期落定")));
+        for (int i = 0; i < calls.size(); i++) {
+            Runnable call = calls.get(i);
+            int index = i;
+            assertThatThrownBy(call::run)
+                    .as("PRJ_059 应经第 %d 个承接写口透传", index)
+                    .isInstanceOf(AiplatformUpstreamException.class)
+                    .satisfies(e -> {
+                        var upstream = (AiplatformUpstreamException) e;
+                        assertThat(upstream.httpStatus()).isEqualTo(400);
+                        assertThat(upstream.envelopeCode()).isEqualTo(4059);
+                        assertThat(upstream.getMessage())
+                                .isEqualTo("操作者必填（生产承接动作须携带操作者身份）");
+                    });
+            assertThat(wireUrl[0]).isEqualTo(expectedUrls.get(index));
+        }
+    }
+
+    @Test
+    void given_prj113OperatorMissing_when_setNeedsUserSupplement_then_errorEnvelopePassedThrough() {
+        String[] wireUrl = new String[1];
+        AiplatformProductionAppService appService =
+                AiplatformWireTestSupport.productionAppServiceWithErrorTransport(400,
+                        "{\"code\":4113,\"message\":\"操作者必填（「需用户补充」置位须携带操作者身份）\",\"data\":null}",
+                        wireUrl);
+
+        // 需用户补充置位/清零：平台 #754 起操作者两头必填，缺任一 400 PRJ_113→4113 原样透传
+        assertThatThrownBy(() -> appService.setNeedsUserSupplement(PROJECT_ID,
+                new AiplatformProductionSupplementCommand(true)))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
                     var upstream = (AiplatformUpstreamException) e;
                     assertThat(upstream.httpStatus()).isEqualTo(400);
-                    assertThat(upstream.envelopeCode()).isEqualTo(4059);
-                    assertThat(upstream.getMessage()).isEqualTo("操作者必填（生产承接动作须携带操作者身份）");
+                    assertThat(upstream.envelopeCode()).isEqualTo(4113);
+                    assertThat(upstream.getMessage())
+                            .isEqualTo("操作者必填（「需用户补充」置位须携带操作者身份）");
                 });
+        assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/projects/" + PROJECT_ID
+                + "/production-handoff/needs-user-supplement");
     }
 
     @Test

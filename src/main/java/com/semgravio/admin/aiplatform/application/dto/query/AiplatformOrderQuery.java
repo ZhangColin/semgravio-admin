@@ -4,8 +4,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * AI 平台订单列表查询参数（BFF 透传 aiplatform）——北向四维过滤，字段名与 aiplatform
- * {@code GET /api/backoffice/orders} 查询参数逐字镜像（spec #62 定稿）。
+ * AI 平台订单列表查询参数（BFF 透传 aiplatform）——北向五维过滤，字段名与 aiplatform
+ * {@code GET /api/backoffice/orders} 查询参数逐字镜像（#755 平台最终契约，issue #165）。
  *
  * <p>与 payment 的差异：多选参数名就是 {@code status}（单数——provider 契约名），北向收
  * 逗号分隔单值（{@code status=1,5}），非 payment 式 {@code statuses}。</p>
@@ -29,10 +29,13 @@ public record AiplatformOrderQuery(
         /** 创建时间上界（含，ISO-8601） */
         LocalDateTime createdTo,
 
-        /** 下单账号 externalId（对外正身，provider 换算；换算不到＝空清单 200） */
-        String externalId,
+        /** 归属账号 id 精确（稳定账号标识；查无/非数值＝空清单 200） */
+        String ownerAccountId,
 
         /** 订单号精确（TSID 十进制；查无/非数值＝空清单 200） */
-        String orderId
+        String orderId,
+
+        /** 关键字（项目名或所属用户显示名包含匹配，不匹配登录标识）；null = 不限 */
+        String keyword
 ) {
 }

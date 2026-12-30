@@ -14,8 +14,8 @@ import java.time.LocalDateTime;
  * <p><strong>UNKNOWN 不算清</strong>：销毁未全成/探查未成时各面 UNKNOWN、residueFree＝false
  * ——回执如实红，不当成功静默；{@code RESIDUE} 如实红不报错重试（物理销毁尽力而为不阻断
  * 记录删除〔受理即删〕，残留归扫描轮/手动清扫收编）。{@code runsStopped}＝回收时有在飞
- * run 被级联停止（无在飞 false）。操作者两列＝透传头落痕回显值（缺头落空 NULL——照沙箱动作
- * 面口径，provider 不落强制守卫）；append-only 留痕行另落 {@code wsp_reclaim_actions}
+ * run 被级联停止（无在飞 false）。操作者两列＝透传头落痕回显值（平台 #755 起两头必填，缺任一
+ * 400 PRJ_114／WSP_020 拒、被拒不落行）；append-only 留痕行另落 {@code wsp_reclaim_actions}
  * （成功落痕、未成不留痕）。错误：项目不存在 404 PRJ_001；工作区不存在（含畸形 id）404
  * WSP_001；销毁自身失败 500（未成不留痕，可重试）——原样透传不做映射。</p>
  *
@@ -29,7 +29,7 @@ import java.time.LocalDateTime;
  * @param registryRow   注册表行面：同上
  * @param projectRow    项目行面：项目级 CLEAN / RESIDUE / UNKNOWN；工作区级 UNTOUCHED
  * @param residueFree   零残留判据（scope 内受检面全 CLEAN；任一面 RESIDUE/UNKNOWN 即 false）
- * @param operatorId    操作者标识（admin 侧；缺透传头为 null——落空口径）
+ * @param operatorId    操作者标识（admin 侧；透传头落痕回显——平台 #755 起两头必填）
  * @param operatorName  操作者昵称（同上）
  * @param reclaimedAt   回收时刻
  */

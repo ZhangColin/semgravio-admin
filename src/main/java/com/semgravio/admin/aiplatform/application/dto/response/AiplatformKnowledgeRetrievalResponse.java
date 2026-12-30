@@ -21,6 +21,11 @@ public record AiplatformKnowledgeRetrievalResponse(
         /** 检索所属项目（TSID 十进制串） */
         String projectId,
 
+        /** 项目名（按 projectId 回查项目档案现名；项目缺档或非数值 id 为 null，不报错） */
+        @Schema(description = "项目名（按 projectId 回查项目档案现名；项目缺档或非数值 id 为 null，不报错）",
+                example = "智慧园区一期")
+        String projectName,
+
         /** 检索时间 */
         Instant recordedAt,
 

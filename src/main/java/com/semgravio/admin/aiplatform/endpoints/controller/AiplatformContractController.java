@@ -40,9 +40,9 @@ import org.springframework.web.bind.annotation.RestController;
  * BFF 零推导零校验零状态机复算。错误经 {@code AiplatformUpstreamErrorAdvice} 原样透传
  * （如 404 ORD_020→5020、409 ORD_024→5024、400 ORD_022→5022）。</p>
  *
- * <p>权限码（spec #102 A 批）：读 {@code contract:read} 一码（清单/详情两端点）＋写
- * {@code contract:create/advance/fail/withdraw/void/sign/record} 七码——读写分权、每写
- * 操作一码惯例（最小授权：角色可按动作粒度授受）。操作者身份由框架 {@code OpenApiClient}
+ * <p>权限码：读 {@code contract:read} 一码（清单/详情两端点）＋写 {@code contract:write}
+ * （创建重建/推进/失败/签署/重录）＋敏感动作独立码 {@code contract:withdraw}／{@code contract:void}
+ * ——读写分权（最小授权：撤回/作废独立授受）。操作者身份由框架 {@code OpenApiClient}
  * 自动透传 {@code X-User-Id/X-User-Name} 出站头（provider 合同动作以操作者为审计正身、
  * 缺头 ORD_035 拒——北向无操作者字段，前端无法伪造留痕）。</p>
  *
@@ -69,14 +69,17 @@ public class AiplatformContractController {
             name = "AI 平台 / 合同查看",
             scope = AdminScopes.ADMIN
     )
-    @Operation(summary = "合同清单（四维检索，分页 1-based）——透传 aiplatform",
-            description = "运营工作清单：新合同在前（TSID 倒序，provider 定死）。四维可组合、均可缺省"
+    @Operation(summary = "合同清单（五维检索，分页 1-based）——透传 aiplatform",
+            description = "运营工作清单：新合同在前（TSID 倒序，provider 定死）。五维可组合、均可缺省"
                     + "（缺省＝全量）：① status 状态多选，Integer code 逗号分隔单值（如 status=2,4；"
                     + "<strong>六态</strong>：1=准备中 2=待核对与签署 3=签署进行中 4=签署完成 "
                     + "5=签署失败或过期 6=已撤回或作废——人工推进单向 1→2→3→4，末边须双方均签；"
                     + "5/6 旁落终态）；② createdFrom/createdTo 创建时间区间（ISO-8601，含两端，"
                     + "如 2026-10-01T00:00:00）；③ orderId 所属订单精确（TSID 十进制，非数值→"
-                    + "空清单 200）；④ contractNo 合同号精确（SG- 串）。行带编号/状态/版本/冻结金额"
+                    + "空清单 200；orderId 即订单号，不另设订单号字段）；④ contractNo 合同号精确（SG- 串）；"
+                    + "⑤ keyword 合同号、项目名或所属用户显示名包含匹配（不匹配登录标识，如 keyword=官网）。"
+                    + "行带所属项目两件（projectId/projectName，项目缺档 projectName 为 null）、"
+                    + "编号/状态/版本/冻结金额"
                     + "（version 草稿同号重录 +1、重建从 1 起）。page 1 基（缺省 1）、size 缺省 20"
                     + "（provider 上界 100），clamp 由 provider 执行、回显 provider 回报值；排序服务端"
                     + "定死不开放。绑定裁决两段：非整数 code/非法时间在本服务绑定层 400（框架信封）。")
@@ -88,10 +91,12 @@ public class AiplatformContractController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime createdTo,
             @RequestParam(required = false) String orderId,
             @RequestParam(required = false) String contractNo,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.ok(contractAppService.list(
-                new AiplatformContractQuery(status, createdFrom, createdTo, orderId, contractNo), page, size));
+                new AiplatformContractQuery(status, createdFrom, createdTo, orderId, contractNo, keyword),
+                page, size));
     }
 
     @GetMapping("/{id}")
@@ -102,7 +107,8 @@ public class AiplatformContractController {
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "合同详情（承接全量面：六态全字段＋PRD 全文冗余拷贝＋动作时间线）——透传 aiplatform",
-            description = "推进决定前的核对全量，三段：① contract 全字段——六态、<strong>「需更新」"
+            description = "推进决定前的核对全量：顶层所属项目两件（projectId/projectName——经所属订单"
+                    + "换算，项目缺档 projectName 为 null；orderId 即订单号，不另设订单号字段）＋三段：① contract 全字段——六态、<strong>「需更新」"
                     + "派生标志</strong>（草稿态且冻结集与订单现值不一致——改价/改范围后待后台重录"
                     + "重新冻结并清零；非草稿态恒 false）、双方主体/项目范围/付款计划四个后台录入"
                     + "预览字段（未录入 null）、<strong>范围快照冻结面</strong>三段（交付清单/验收"
@@ -123,8 +129,8 @@ public class AiplatformContractController {
     @PostMapping("/orders/{orderId}")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:contract:create",
-            name = "AI 平台 / 合同创建重建",
+            value = "admin:aiplatform:contract:write",
+            name = "AI 平台 / 合同维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "创建/重建合同（确认范围冻结集取现值）——透传 aiplatform",
@@ -139,7 +145,8 @@ public class AiplatformContractController {
                     + "未录入 409 <strong>ORD_026</strong>（5026——scope 录入端点归 A5）；已有活跃"
                     + "合同（预检或并发撞部分唯一索引同译）409 <strong>ORD_024</strong>（5024）；"
                     + "最近合同已签署完成/订单非已报价态 409 ORD_021（5021——已签走变更沟通不碰"
-                    + "原合同）。X-User-Id/X-User-Name 透传头自动落痕（provider 合同动作操作者必填）。")
+                    + "原合同）。X-User-Id/X-User-Name 透传头自动落痕（provider 合同创建/重建操作者"
+                    + "必填，平台 #754 起两头必填，缺任一 400 <strong>ORD_049</strong>＝数字业务码 5049）。")
     public ApiResponse<AiplatformContractResponse> createForOrder(@PathVariable String orderId) {
         return ApiResponse.ok(contractAppService.createForOrder(orderId));
     }
@@ -148,8 +155,8 @@ public class AiplatformContractController {
     @PostMapping("/{id}/advance")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:contract:advance",
-            name = "AI 平台 / 合同推进",
+            value = "admin:aiplatform:contract:write",
+            name = "AI 平台 / 合同维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "推进合同（线性单步，依据必填留痕）——透传 aiplatform",
@@ -163,7 +170,8 @@ public class AiplatformContractController {
                     + " 404 ORD_020（数字业务码 5020）；无推进边（终态）409 ORD_021（5021）；"
                     + "双方未均签 409 <strong>ORD_027</strong>（5027）；依据缺失 400 ORD_022"
                     + "（5022）；依据超长 400 ORD_023（5023）。X-User-Id/X-User-Name 透传头"
-                    + "自动落痕（provider 合同动作操作者必填、缺头 ORD_035 拒）。")
+                    + "自动落痕（provider 合同动作操作者必填，平台 #754 起两头必填，缺任一 400 "
+                    + "<strong>ORD_035</strong>＝数字业务码 5035）。")
     public ApiResponse<AiplatformContractResponse> advance(
             @PathVariable String id, @RequestBody AiplatformContractActionCommand command) {
         return ApiResponse.ok(contractAppService.advance(id, command));
@@ -172,8 +180,8 @@ public class AiplatformContractController {
     @PostMapping("/{id}/fail")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:contract:fail",
-            name = "AI 平台 / 合同失败或过期",
+            value = "admin:aiplatform:contract:write",
+            name = "AI 平台 / 合同维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "合同旁落「签署失败或过期」终态（依据必填留痕）——透传 aiplatform",
@@ -183,7 +191,7 @@ public class AiplatformContractController {
                     + "（终态现值——已落签署位如实定格保留；版本引用三肢 confirmedVersionNo／"
                     + "prdVersionNo／demoVersionNo 随单在场，与详情同形）。合同不存在 404 ORD_020（5020）；"
                     + "依据缺失/超长 400 ORD_022/023（5022/5023）。X-User-Id/X-User-Name 透传头"
-                    + "自动落痕。")
+                    + "自动落痕（缺任一 400 <strong>ORD_035</strong>＝5035）。")
     public ApiResponse<AiplatformContractResponse> fail(
             @PathVariable String id, @RequestBody AiplatformContractActionCommand command) {
         return ApiResponse.ok(contractAppService.fail(id, command));
@@ -203,7 +211,7 @@ public class AiplatformContractController {
                     + "回执＝ContractResponse（终态现值；含已确认用户面版本号 confirmedVersionNo——"
                     + "与详情 contract 段同形）。合同不存在 404 ORD_020（5020）；"
                     + "依据缺失/超长 400 ORD_022/023（5022/5023）。X-User-Id/X-User-Name 透传头"
-                    + "自动留痕。")
+                    + "自动留痕（缺任一 400 <strong>ORD_035</strong>＝5035）。")
     public ApiResponse<AiplatformContractResponse> withdraw(
             @PathVariable String id, @RequestBody AiplatformContractActionCommand command) {
         return ApiResponse.ok(contractAppService.withdraw(id, command));
@@ -223,7 +231,8 @@ public class AiplatformContractController {
                     + "ContractResponse（终态现值，与 withdraw 共形——含已确认用户面版本号"
                     + " confirmedVersionNo）。错误族同撤回：合同不存在"
                     + " 404 ORD_020（5020）；终态再动 409 ORD_021（5021）；依据缺失/超长 400 "
-                    + "ORD_022/023（5022/5023）。X-User-Id/X-User-Name 透传头自动留痕。")
+                    + "ORD_022/023（5022/5023）。X-User-Id/X-User-Name 透传头自动留痕"
+                    + "（缺任一 400 <strong>ORD_035</strong>＝5035）。")
     public ApiResponse<AiplatformContractResponse> voidContract(
             @PathVariable String id, @RequestBody AiplatformContractActionCommand command) {
         return ApiResponse.ok(contractAppService.voidContract(id, command));
@@ -232,8 +241,8 @@ public class AiplatformContractController {
     @PostMapping("/{id}/sign")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:contract:sign",
-            name = "AI 平台 / 合同签署标记",
+            value = "admin:aiplatform:contract:write",
+            name = "AI 平台 / 合同维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "合同签署标记（落一方签署位，依据必填留痕）——透传 aiplatform",
@@ -246,7 +255,7 @@ public class AiplatformContractController {
                     + "落定后的合同现值；含已确认用户面版本号 confirmedVersionNo——与详情 contract 段"
                     + "同形）。合同不存在 404 ORD_020（5020）；非签署进行中 409 "
                     + "ORD_021（5021）；依据缺失/超长 400 ORD_022/023（5022/5023）。"
-                    + "X-User-Id/X-User-Name 透传头自动留痕。")
+                    + "X-User-Id/X-User-Name 透传头自动留痕（缺任一 400 <strong>ORD_035</strong>＝5035）。")
     public ApiResponse<AiplatformContractResponse> sign(
             @PathVariable String id, @RequestBody AiplatformContractSignCommand command) {
         return ApiResponse.ok(contractAppService.sign(id, command));
@@ -255,8 +264,8 @@ public class AiplatformContractController {
     @PostMapping("/{id}/record")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:contract:record",
-            name = "AI 平台 / 合同草稿重录",
+            value = "admin:aiplatform:contract:write",
+            name = "AI 平台 / 合同维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "合同草稿重录（同号重新冻结＋版本递增，依据必填留痕）——透传 aiplatform",
@@ -271,7 +280,7 @@ public class AiplatformContractController {
                     + " confirmedVersionNo／prdVersionNo／demoVersionNo 随单在场，重录不动下单冻结的"
                     + "版本号）。合同"
                     + "不存在 404 ORD_020（5020）；依据缺失/超长 400 ORD_022/023（5022/5023）。"
-                    + "X-User-Id/X-User-Name 透传头自动留痕。")
+                    + "X-User-Id/X-User-Name 透传头自动留痕（缺任一 400 <strong>ORD_035</strong>＝5035）。")
     public ApiResponse<AiplatformContractResponse> record(
             @PathVariable String id, @RequestBody AiplatformContractRecordCommand command) {
         return ApiResponse.ok(contractAppService.record(id, command));

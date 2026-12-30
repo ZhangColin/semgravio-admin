@@ -14,7 +14,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * <p><strong>刻意不带 bean 校验注解</strong>（与 provider 命令同款形制）：字段合法性由
  * provider 聚合守卫裁决，错误信封原样透传。操作者身份不在命令体——经框架
  * {@code RequestContext}→{@code X-User-Id/X-User-Name} 自动透传落痕新行（被关行保留其原
- * 开行操作者，不被改写）。{@code effectiveFrom} 可空＝缺省即时，含未来时点＝预发布（对齐
+ * 开行操作者，不被改写）；平台 #755 起两头必填（缺任一 400 METER_023＝3023）。{@code effectiveFrom} 可空＝缺省即时，含未来时点＝预发布（对齐
  * 供应商调窗口公告期），须不早于被关版本起点（否则 provider METER_014）。</p>
  *
  * @param windows       新时段窗口清单（≥1 项；整版本替换语义——清单即终态）

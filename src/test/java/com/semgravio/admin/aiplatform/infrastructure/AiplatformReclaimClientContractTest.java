@@ -34,9 +34,11 @@ import com.semgravio.admin.aiplatform.application.dto.response.AiplatformReclaim
  *   <li>runsStopped＝回收时有在飞 run 被级联停止（无在飞 false）；工作区级无所属项目
  *       （在册失联裁决/fork）projectId null。</li>
  *   <li>操作者两列（operatorId/operatorName）＝provider 落痕回显（X-User-Id/X-User-Name
- *       透传头缺头落空 NULL——照沙箱动作面口径，provider 不落强制守卫）。</li>
+ *       透传头落痕；平台 #755 起两头必填，缺任一 400 PRJ_114〔项目级〕／WSP_020〔工作区级〕
+ *       拒、被拒不落行）。</li>
  *   <li>错误透传（数字业务码＝域码×1000＋序号）：项目不存在 404 PRJ_001→4001；工作区
- *       不存在（含畸形 id）404 WSP_001→1001；销毁自身失败 500（未成不留痕可重试）。</li>
+ *       不存在（含畸形 id）404 WSP_001→1001；操作者必填 400 PRJ_114→4114／WSP_020→1020；
+ *       销毁自身失败 500（未成不留痕可重试）。</li>
  * </ul>
  *
  * <p>本测试 <strong>不</strong> mock {@code AiplatformClient}（方法边界 mock 会绕过 wire
@@ -95,8 +97,8 @@ class AiplatformReclaimClientContractTest {
                 "registryRow": "CLEAN",
                 "projectRow": "UNTOUCHED",
                 "residueFree": true,
-                "operatorId": null,
-                "operatorName": null,
+                "operatorId": "700103",
+                "operatorName": "值班·小李",
                 "reclaimedAt": "2026-11-13T09:35:00"
               },
               "requestId": "req-rclmw",
@@ -189,9 +191,9 @@ class AiplatformReclaimClientContractTest {
         assertThat(reclaim.registryRow()).isEqualTo("CLEAN");
         assertThat(reclaim.projectRow()).isEqualTo("UNTOUCHED");
         assertThat(reclaim.residueFree()).isTrue();
-        // 缺透传头操作者落空 NULL（照沙箱动作面口径——provider 不落强制守卫）
-        assertThat(reclaim.operatorId()).isNull();
-        assertThat(reclaim.operatorName()).isNull();
+        // 操作者两列＝透传头落痕回显（平台 #755 起两头必填——新回收行两列恒有值）
+        assertThat(reclaim.operatorId()).isEqualTo("700103");
+        assertThat(reclaim.operatorName()).isEqualTo("值班·小李");
         assertThat(reclaim.reclaimedAt()).isEqualTo(LocalDateTime.of(2026, 11, 13, 9, 35, 0));
     }
 
@@ -260,5 +262,53 @@ class AiplatformReclaimClientContractTest {
                 });
         assertThat(urlSink[0]).isEqualTo(
                 "http://stub-aiplatform/api/backoffice/workspaces/not-a-tsid/reclaim");
+    }
+
+    @Test
+    void given_prj114FromDownstream_when_reclaimProject_then_operatorRequiredPassedThrough() {
+        String[] urlSink = new String[1];
+        AiplatformProjectAppService appService =
+                AiplatformWireTestSupport.reclaimProjectAppServiceWithErrorTransport(
+                        400,
+                        "{\"code\":4114,\"message\":\"操作者必填（项目级一键回收须携带操作者身份）\","
+                                + "\"data\":null}",
+                        urlSink);
+
+        // 平台 #755 起项目级回收操作者两头必填：缺任一 400 PRJ_114→4114 原样透传
+        assertThatThrownBy(() -> appService.reclaim("3829492007654001"))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(400);
+                    assertThat(upstream.envelopeCode()).isEqualTo(4114);
+                    assertThat(upstream.getMessage())
+                            .isEqualTo("操作者必填（项目级一键回收须携带操作者身份）");
+                });
+        assertThat(urlSink[0]).isEqualTo(
+                "http://stub-aiplatform/api/backoffice/projects/3829492007654001/reclaim");
+    }
+
+    @Test
+    void given_wsp020FromDownstream_when_reclaimWorkspace_then_operatorRequiredPassedThrough() {
+        String[] urlSink = new String[1];
+        AiplatformWorkspaceAppService appService =
+                AiplatformWireTestSupport.reclaimWorkspaceAppServiceWithErrorTransport(
+                        400,
+                        "{\"code\":1020,\"message\":\"操作者必填（工作区回收与资源清扫须携带操作者身份）\","
+                                + "\"data\":null}",
+                        urlSink);
+
+        // 平台 #755 起工作区级回收操作者两头必填：缺任一 400 WSP_020→1020 原样透传
+        assertThatThrownBy(() -> appService.reclaim("3829492007654999"))
+                .isInstanceOf(AiplatformUpstreamException.class)
+                .satisfies(e -> {
+                    var upstream = (AiplatformUpstreamException) e;
+                    assertThat(upstream.httpStatus()).isEqualTo(400);
+                    assertThat(upstream.envelopeCode()).isEqualTo(1020);
+                    assertThat(upstream.getMessage())
+                            .isEqualTo("操作者必填（工作区回收与资源清扫须携带操作者身份）");
+                });
+        assertThat(urlSink[0]).isEqualTo(
+                "http://stub-aiplatform/api/backoffice/workspaces/3829492007654999/reclaim");
     }
 }

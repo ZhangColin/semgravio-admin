@@ -15,7 +15,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * <p><strong>刻意不带 bean 校验注解</strong>（与 provider 命令同款形制）：字段合法性由
  * provider 聚合守卫裁决（METER_013/METER_008），错误信封原样透传。操作者身份不在命令体——
  * 经框架 {@code RequestContext}→{@code X-User-Id/X-User-Name} 自动透传落痕新行，前端无法
- * 伪造留痕。{@code effectiveFrom} 可回溯（种子敞口覆盖存量事件）、可指定未来时点（预发布），
+ * 伪造留痕；平台 #755 起两头必填（缺任一 400 METER_023＝3023，由 provider 裁决原样透传）。{@code effectiveFrom} 可回溯（种子敞口覆盖存量事件）、可指定未来时点（预发布），
  * 可空＝缺省即时（provider 裁决 now()，BFF 不代填时点）。</p>
  *
  * @param provider      模型提供方（与 UsageEvent.provider 同键＝匹配键全键）

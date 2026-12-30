@@ -7,10 +7,12 @@ import com.semgravio.admin.aiplatform.application.dto.command.AiplatformPaymentV
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformPaymentPlanDetailResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformPaymentPlanResponse;
 import com.semgravio.admin.aiplatform.application.dto.response.AiplatformPaymentVoucherContentResponse;
+import com.semgravio.admin.aiplatform.application.dto.response.AiplatformPendingPaymentNodeResponse;
 import com.semgravio.admin.constants.AdminScopes;
 import com.cartisan.security.annotation.RequireAuth;
 import com.cartisan.security.annotation.RequirePermission;
 import com.cartisan.web.response.ApiResponse;
+import com.cartisan.web.response.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpHeaders;
@@ -21,11 +23,13 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * AI 平台付款核验控制器——BFF 付款核验域五端点（issue #106 A3，spec #102 A 批，镜像
- * provider aiplatform #337 凭证核验承接的 {@code BackofficePaymentController}）。
+ * AI 平台付款核验控制器——BFF 付款核验域六端点（issue #106 A3，spec #102 A 批，镜像
+ * provider aiplatform #337 凭证核验承接的 {@code BackofficePaymentController}；#749 待核验
+ * 付款节点清单与付款计划详情顶层项目/归属人六字段，issue #168 对接）。
  *
  * <p><strong>命名注意</strong>：本控制器是 aiplatform 付款核验域（合同冻结后的付款计划
  * 人工承接——财务运营闭环），与既有支付服务 BFF 上下文（{@code com.semgravio.admin.payment}
@@ -35,16 +39,17 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>北向路径逐字镜像 aiplatform {@code /api/backoffice/**}（前缀换 {@code /api/admin/
  * aiplatform}）：计划详情/节点录入挂 {@code orders/{orderId}/payment-plan**}、核验/打回挂
  * {@code orders/{orderId}/payment-nodes/{nodeId}/*}、凭证内容挂 {@code payment-vouchers/
- * {voucherId}/content}——付款域无统一顶层路径（照 provider 路由原形），admin-web 从订单
- * 详情进入（无独立工作台页）。节点五态、全额判定、打回守卫、重录窗口全由 provider 裁决，
- * BFF 零推导零校验零状态机复算。错误经 {@code AiplatformUpstreamErrorAdvice} 原样透传
- * （如 404 ORD_036→5036、409 ORD_044→5044、400 ORD_042→5042）。</p>
+ * {voucherId}/content}、待核验节点清单挂 {@code payment-nodes/pending}——付款域无统一顶层
+ * 路径（照 provider 路由原形），admin-web 从订单详情进入（无独立工作台页）。节点五态、
+ * 全额判定、打回守卫、重录窗口、待核验排序与计数全由 provider 裁决，BFF 零推导零校验零
+ * 状态机复算。错误经 {@code AiplatformUpstreamErrorAdvice} 原样透传（如 404 ORD_036→5036、
+ * 409 ORD_044→5044、400 ORD_042→5042）。</p>
  *
- * <p>权限码（spec #102 A 批，V22 已一次记账零迁移）：读 {@code payment:read} 一码（计划
- * 详情＋凭证直出共用）＋写 {@code payment:update-plan/verify/reject} 三码——读写分权、
- * 每写操作一码惯例（最小授权：角色可按动作粒度授受）。核验/打回操作者身份由框架
- * {@code OpenApiClient} 自动透传 {@code X-User-Id/X-User-Name} 出站头（provider 核验
- * 留痕以操作者为审计正身、缺头 ORD_043 拒——北向无操作者字段，前端无法伪造留痕）。</p>
+ * <p>权限码：读 {@code payment:read} 一码（计划详情＋凭证直出＋待核验节点清单共用）＋写
+ * {@code payment:write}（节点录入/打回）＋敏感动作独立码 {@code payment:verify}（到账核验）
+ * ——读写分权。核验/打回操作者身份由框架 {@code OpenApiClient} 自动透传
+ * {@code X-User-Id/X-User-Name} 出站头（provider 核验留痕以操作者为审计正身、缺头 ORD_043
+ * 拒——北向无操作者字段，前端无法伪造留痕）。</p>
  *
  * @since 0.1.0
  */
@@ -69,8 +74,12 @@ public class AiplatformPaymentController {
             name = "AI 平台 / 付款核验查看",
             scope = AdminScopes.ADMIN
     )
-    @Operation(summary = "付款计划详情（核验承接全量面：节点五态/凭证/留痕时间线/历史行）——透传 aiplatform",
+    @Operation(summary = "付款计划详情（核验承接全量面：项目归属人/节点五态/凭证/留痕时间线/历史行）——透传 aiplatform",
             description = "订单名下<strong>活跃计划</strong>（最新行——撤回重建/范围重冻后即新行）全量："
+                    + "顶层带项目与归属人六字段：projectId／projectName／ownerAccountId／"
+                    + "ownerDisplayName／ownerKind（1=账号 2=访客）／ownerKindName（经所属订单换算；"
+                    + "项目名缺档 null，访客单归属账号与显示名为 null、ownerKind=2 访客——#749 平台"
+                    + "最终契约）；"
                     + "① plan 计划与节点清单——节点<strong>五态</strong>（1=待支付 2=支付处理中 "
                     + "3=支付失败或关闭 4=线下转账待核验 5=已到账；v1 只走凭证核验路径 1→4→5，"
                     + "2/3 渠道真接后启用）/金额（分，绝对额）＋占比（展示换算现算不落库）/"
@@ -90,12 +99,38 @@ public class AiplatformPaymentController {
         return ApiResponse.ok(paymentAppService.getPlanDetail(orderId));
     }
 
+    // 不挂 @ErrorCodes：框架 ErrorCodesValidator 要求码在应用自身 CodeMessageRegistry 注册，
+    // admin 不镜像 provider 错误码目录（忠实透传、零加戏——spec #102）
+    @GetMapping("/payment-nodes/pending")
+    @RequireAuth
+    @RequirePermission(
+            value = "admin:aiplatform:payment:read",
+            name = "AI 平台 / 付款核验查看",
+            scope = AdminScopes.ADMIN
+    )
+    @Operation(summary = "待核验付款节点清单（跨订单，分页，等待最久在前）——透传 aiplatform",
+            description = "跨订单汇总所有活跃付款计划中「线下转账待核验」（status=4）节点；旧计划"
+                    + "留痕行的节点不进入本清单。按最近一张凭证上传时间（submittedAt）升序＝等待"
+                    + "最久在前（同刻按节点 id 升序，排序服务端定死不开放）；total 即待核验节点"
+                    + "计数，无待核验节点＝空页 200。行字段：orderId／projectId／projectName（项目"
+                    + "缺档 null）／ownerAccountId／ownerDisplayName／ownerKind（1=账号 2=访客）／"
+                    + "ownerKindName／contractNo／nodeId／nodeName／amount／settledAmount／"
+                    + "remainingAmount／voucherCount／submittedAt（最近一张凭证上传时间；金额分）。"
+                    + "page 1 基（缺省 1）、size 缺省 20（上界 100，clamp 与回显归 provider）；"
+                    + "分页参数非法 400 原样透传。与计划详情、凭证内容共用 payment:read（本端点只读"
+                    + "不写表）。")
+    public ApiResponse<PageResponse<AiplatformPendingPaymentNodeResponse>> pendingNodes(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(paymentAppService.listPendingNodes(page, size));
+    }
+
     // 不挂 @ErrorCodes 同上：ORD_001/036/039/044 等码以 description 文档化（忠实透传、零加戏）
     @PostMapping("/orders/{orderId}/payment-plan/nodes")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:payment:update-plan",
-            name = "AI 平台 / 付款节点录入",
+            value = "admin:aiplatform:payment:write",
+            name = "AI 平台 / 付款核验维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "付款节点录入（整组替换，含开工门设定）——透传 aiplatform",
@@ -110,7 +145,8 @@ public class AiplatformPaymentController {
                     + "（录入后计划现值——占比现算随行）。订单不存在 404 ORD_001（5001）；无付款计划"
                     + " 404 ORD_036（5036）；录入无效（<strong>至少一条、名称必填、金额为正</strong>）"
                     + " 400 <strong>ORD_039</strong>（5039）；已开始支付 409 <strong>ORD_044</strong>"
-                    + "（5044——聚合腿与凭证腿两腿同译）。")
+                    + "（5044——聚合腿与凭证腿两腿同译）；X-User-Id/X-User-Name 透传头必携（平台 #754 "
+                    + "起两头必填，缺任一 400 <strong>ORD_050</strong>＝数字业务码 5050）。")
     public ApiResponse<AiplatformPaymentPlanResponse> enterNodes(
             @PathVariable String orderId, @RequestBody AiplatformPaymentNodesCommand command) {
         return ApiResponse.ok(paymentAppService.enterNodes(orderId, command));
@@ -134,7 +170,8 @@ public class AiplatformPaymentController {
                     + "——补传补核累计到全额即转。核验落库后即触发 provider 开工判定（付款腿触发点，"
                     + "BFF 不感知）。仅<strong>线下转账待核验</strong>态可达（409 <strong>ORD_038</strong>"
                     + "〔5038〕）；录入无效（实到金额须为正、实到时间必填）400 <strong>ORD_041</strong>"
-                    + "（5041）；操作者必携（X-User-Id/X-User-Name 透传头，400 <strong>ORD_043</strong>"
+                    + "（5041）；操作者必携（X-User-Id/X-User-Name 透传头，平台 #754 起两头必填，"
+                    + "缺任一 400 <strong>ORD_043</strong>"
                     + "〔5043〕——核验动作以"
                     + "操作者为审计正身，缺头拒不留无名痕）。命令体逐字镜像 {actualAmount, arrivedAt, "
                     + "voucherId, channelRefNo, basis}。回执＝PaymentPlanResponse（动作后计划现值）。"
@@ -150,8 +187,8 @@ public class AiplatformPaymentController {
     @PostMapping("/orders/{orderId}/payment-nodes/{nodeId}/reject")
     @RequireAuth
     @RequirePermission(
-            value = "admin:aiplatform:payment:reject",
-            name = "AI 平台 / 付款打回",
+            value = "admin:aiplatform:payment:write",
+            name = "AI 平台 / 付款核验维护",
             scope = AdminScopes.ADMIN
     )
     @Operation(summary = "打回（依据必填留痕，回待支付）——透传 aiplatform",
@@ -160,7 +197,8 @@ public class AiplatformPaymentController {
                     + "拦截）；关联凭证可空（同核验校验，404 <strong>ORD_045</strong>〔5045〕）。"
                     + "<strong>打回不动累计已核到账</strong>（核到账只经核验录入累积）；打回后用户可再传"
                     + "凭证（回待支付＝用户可再动作态）。仅「线下转账待核验」态可达（409 "
-                    + "<strong>ORD_038</strong>〔5038〕）；操作者必携（<strong>ORD_043</strong>〔5043〕）。"
+                    + "<strong>ORD_038</strong>〔5038〕）；操作者必携（X-User-Id/X-User-Name 透传头，"
+                    + "平台 #754 起两头必填，缺任一 400 <strong>ORD_043</strong>〔5043〕）。"
                     + "命令体逐字镜像 {voucherId, basis}。回执＝PaymentPlanResponse（回待支付后的计划"
                     + "现值）。订单/计划不存在 404 ORD_001/ORD_036；节点不存在 404 ORD_037（5037）。")
     public ApiResponse<AiplatformPaymentPlanResponse> reject(

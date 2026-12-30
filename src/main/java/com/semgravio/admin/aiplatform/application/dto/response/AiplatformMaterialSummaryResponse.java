@@ -9,7 +9,8 @@ import java.time.Instant;
  *
  * <p>{@code status} 为 Integer code + {@code statusName} 中文名随行（1=启用 2=停用）；
  * {@code sunkAt}＝首沉淀时间（重沉淀与治理动作不改此列）；操作者两肢为 admin 侧管理员标识
- * （X-User-Id/X-User-Name 透传落痕——知识治理动作必留痕，与单价表缺头落空有意不同），
+ * （X-User-Id/X-User-Name 透传落痕——知识治理动作必留痕，与单价表/时段规则 #755 起
+ * METER_023 必填同口径），
  * 未治理过的素材如实出 JSON null。删除回执＝删除前终态（provider 契约如此，逐字镜像）。</p>
  *
  * @since 0.1.0

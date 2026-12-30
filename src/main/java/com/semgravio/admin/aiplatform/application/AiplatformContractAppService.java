@@ -24,7 +24,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * aiplatform 合同域 BFF 应用服务（issue #104 A1 三端点＋issue #105 A2 六态推进写口，
- * spec #102 A 批——provider aiplatform #336 合同域六态承接）：清单四维检索 / 详情全量面 /
+ * spec #102 A 批——provider aiplatform #336 合同域六态承接；#755 平台最终契约加 keyword，issue #165）：清单五维检索 / 详情全量面 /
  * 创建重建＋advance/fail/withdraw/void/sign/record 六写口。
  *
  * <p>admin 作为 BFF：调接口 + DTO 转换，不持业务逻辑、不持合同数据、不记业务审计
@@ -32,7 +32,8 @@ import org.springframework.stereotype.Service;
  * {@link AiplatformUpstreamException}（provider 信封原样透传），本层不再 try/catch。六态
  * 人工推进状态机、「需更新」派生标志、冻结集取现值等语义全部由 provider 承担，本层不解释
  * 不预判。操作者身份经框架 {@code RequestContext}→{@code X-User-Id/X-User-Name} 自动透传
- * （AppService 不经手），provider 落痕动作时间线。</p>
+ * （AppService 不经手），provider 落痕动作时间线；平台 #754 起创建重建两头必填缺任一 400
+ * ORD_049＝5049、六态动作缺任一 400 ORD_035＝5035，均由 provider 裁决原样透传。</p>
  *
  * <p>分页（spec #62 平台分页统一决议）：北向 1-based 直传零换算；回显取 provider 回报的
  * page/size 原值（含 clamp 后值），BFF 不重复夹取。</p>
@@ -49,13 +50,13 @@ public class AiplatformContractAppService {
     }
 
     /**
-     * 合同清单（四维检索，透传 aiplatform）——状态多选/创建时间区间/订单号精确/合同号精确，
-     * 新合同在前（provider 定死 TSID 倒序）。
+     * 合同清单（五维检索，透传 aiplatform）——状态多选/创建时间区间/订单号精确/合同号精确/
+     * keyword（合同号、项目名或所属用户显示名包含匹配），新合同在前（provider 定死 TSID 倒序）。
      */
     public PageResponse<AiplatformContractSummaryResponse> list(AiplatformContractQuery query, int page, int size) {
         PageResponse<AiplatformContractSummaryWireResponse> wirePage = aiplatformClient.listContracts(
                 new AiplatformContractListWireRequest(query.status(), query.createdFrom(), query.createdTo(),
-                        query.orderId(), query.contractNo()),
+                        query.orderId(), query.contractNo(), query.keyword()),
                 page, size);
         List<AiplatformContractSummaryResponse> items = wirePage.items().stream()
                 .map(AiplatformContractAppService::toSummary)
@@ -138,7 +139,7 @@ public class AiplatformContractAppService {
 
     private static AiplatformContractSummaryResponse toSummary(AiplatformContractSummaryWireResponse wire) {
         return new AiplatformContractSummaryResponse(
-                wire.id(), wire.contractNo(), wire.orderId(),
+                wire.id(), wire.contractNo(), wire.orderId(), wire.projectId(), wire.projectName(),
                 wire.status(), wire.statusName(),
                 wire.version(), wire.amount(), wire.currency(), wire.createdAt());
     }
@@ -146,6 +147,7 @@ public class AiplatformContractAppService {
     /** wire 三段 → 北向三段：contract 全字段（含版本引用三肢）逐位直通＋PRD 全文＋留痕行逐位直通。 */
     private static AiplatformContractDetailResponse toDetail(AiplatformContractDetailWireResponse wire) {
         return new AiplatformContractDetailResponse(
+                wire.projectId(), wire.projectName(),
                 toContract(wire.contract()),
                 wire.prdSnapshot(),
                 wire.transitions() == null ? null : wire.transitions().stream()

@@ -24,8 +24,9 @@ import org.springframework.stereotype.Service;
  * <p>清扫（{@link #sweep()}）复用扫描轮自动收编同一实现同一准绳（保留集＝注册表全量
  * ＋10 分钟宽限双闸、点名删非 prune），逐项处置报告原样透传；{@code registryReachable}
  * =false＝库不可达一刀未动如实呈报。操作者经框架 {@code RequestContext}→
- * {@code X-User-Id/X-User-Name} 自动透传落痕（AppService 不经手，缺头落空 NULL——照
- * 沙箱动作面口径，provider 侧不落强制守卫）；错误经 {@link AiplatformClient} 统一翻译
+ * {@code X-User-Id/X-User-Name} 自动透传落痕（AppService 不经手；平台 #755 起两头必填，
+ * 缺任一 400 WSP_020＝数字业务码 1020 由 provider 裁决原样透传——被拒不落行）；
+ * 错误经 {@link AiplatformClient} 统一翻译
  * 为 {@link AiplatformUpstreamException} 原样透传（docker CLI 自身失败 500 WSP_002），
  * 本层不 try/catch。</p>
  *
@@ -54,7 +55,8 @@ public class AiplatformResourceAppService {
      * 手动清扫（透传 aiplatform）——按需触发一次无主收编（不等扫描轮），回执＝逐项处置
      * 报告（SWEPT/SKIPPED〔REGISTERED/GRACE_WINDOW/TIMESTAMP_UNREADABLE〕/FAILED）＋
      * 计数面。库不可达（registryReachable=false）一刀未动如实呈报。<strong>无请求体</strong>；
-     * 操作者透传头落痕（缺头落空 NULL）。docker CLI 自身失败 500 WSP_002 原样透传。
+     * 操作者透传头落痕（平台 #755 起两头必填，缺任一 400 WSP_020＝1020 由 provider 裁决原样
+     * 透传）。docker CLI 自身失败 500 WSP_002 原样透传。
      */
     public AiplatformResourceSweepResponse sweep() {
         return toSweep(aiplatformClient.sweepResources());

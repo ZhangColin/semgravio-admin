@@ -13,7 +13,8 @@ package com.semgravio.admin.aiplatform.application.dto.query;
  * 裁决、admin 不预校验）；③ {@code status} 状态单选 Integer code（1=在途 2=已激活
  * 3=已拒绝；非整数在 admin 绑定层即 404 框架类型不匹配口径，合法整数但未知 code
  * 由 provider 绑定层 400 带合法取值表——骑框架非 KNW 码）。排序服务端定死＝创建
- * 时间倒序（id 倒序稳定），无 sort 参数。</p>
+ * 时间倒序（id 倒序稳定），无 sort 参数。第四维 {@code keyword} 标题包含匹配
+ * （#755 平台最终契约加，issue #165）。</p>
  *
  * <p>分页参数 {@code page}/{@code size} 不在此（controller 独立绑定，缺省 1/20 镜像
  * provider {@code Pagination}——clamp 归 provider，BFF 不重复夹取）。</p>
@@ -29,6 +30,9 @@ public record AiplatformSedimentDraftQuery(
         String kind,
 
         /** 状态单选（1=在途 2=已激活 3=已拒绝）；null = 全部（含终态行——终态留档可查） */
-        Integer status
+        Integer status,
+
+        /** 标题关键字（包含匹配）；null = 不限（#755 平台最终契约加，issue #165） */
+        String keyword
 ) {
 }

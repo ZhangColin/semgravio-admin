@@ -13,6 +13,7 @@ import java.util.List;
  * @param id              承接标识（TSID 十进制字符串）
  * @param projectId       挂靠项目（承接挂项目唯一——全生命周期一行）
  * @param orderId         来源订单（TSID 十进制字符串）
+ * @param projectName     项目名（关联项目缺档为 null 不报错——#755 平台最终契约补，issue #165）
  * @param status          承接状态（code）：1=待安排生产 2=生产中（两态单向推进，无终态概念）
  * @param statusName      状态名
  * @param contact         交付联系人（可空，至多 200 字）
@@ -26,6 +27,7 @@ public record AiplatformProductionHandoffWireResponse(
         String id,
         String projectId,
         String orderId,
+        String projectName,
         Integer status,
         String statusName,
         String contact,

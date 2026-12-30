@@ -264,6 +264,7 @@ class AiplatformCostClientContractTest {
                 "items": [
                   {
                     "projectId": "3829492007654321",
+                    "projectName": "宠物诊所系统",
                     "total": { "input": 3000, "output": 1000, "cacheRead": 300, "cacheWrite": 0, "reasoning": 800 },
                     "cost": { "CNY": 12.3456, "USD": 1.7500 },
                     "allUnpriced": false,
@@ -275,6 +276,7 @@ class AiplatformCostClientContractTest {
                   },
                   {
                     "projectId": "3829492005555444",
+                    "projectName": null,
                     "total": { "input": 1000, "output": 200, "cacheRead": 0, "cacheWrite": 0, "reasoning": 0 },
                     "cost": {},
                     "allUnpriced": true,
@@ -366,7 +368,7 @@ class AiplatformCostClientContractTest {
         var appService = AiplatformWireTestSupport.costAppServiceWithStubTransport(
                 COST_OVERVIEW_ENVELOPE, wireUrl);
 
-        appService.overview(new AiplatformCostQuery(FROM, TO));
+        appService.overview(new AiplatformCostQuery(FROM, TO, null));
 
         // 出站 wire 形状逐字镜像 provider 契约：from/to 为 ISO-8601 Instant（UTC 带 Z），
         // ':' URL 编码为 %3A——与 provider 签名侧 raw query string 同形入签
@@ -381,7 +383,7 @@ class AiplatformCostClientContractTest {
         var appService = AiplatformWireTestSupport.costAppServiceWithStubTransport(
                 COST_OVERVIEW_ENVELOPE, wireUrl);
 
-        AiplatformCostOverviewResponse overview = appService.overview(new AiplatformCostQuery(FROM, TO));
+        AiplatformCostOverviewResponse overview = appService.overview(new AiplatformCostQuery(FROM, TO, null));
 
         // 信封正确拆开——证明 COST_OVERVIEW_TYPEREF 按 ApiResponse<…> 反序列化并取 .data()；
         // 窗口原样回显（北向必填 ⇒ 恒有值）
@@ -493,7 +495,7 @@ class AiplatformCostClientContractTest {
         var appService = AiplatformWireTestSupport.costAppServiceWithStubTransport(
                 ACQUISITION_ONLY_OVERVIEW_ENVELOPE, wireUrl);
 
-        AiplatformCostOverviewResponse overview = appService.overview(new AiplatformCostQuery(FROM, TO));
+        AiplatformCostOverviewResponse overview = appService.overview(new AiplatformCostQuery(FROM, TO, null));
 
         assertThat(overview.byBucket()).hasSize(1);
         var acquisition = overview.byBucket().get(0);
@@ -515,7 +517,7 @@ class AiplatformCostClientContractTest {
         var appService = AiplatformWireTestSupport.costAppServiceWithStubTransport(
                 UNPRICED_ENVELOPE, wireUrl);
 
-        appService.unpriced(new AiplatformCostQuery(FROM, TO));
+        appService.unpriced(new AiplatformCostQuery(FROM, TO, null));
 
         assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/costs/unpriced"
                 + "?from=2026-09-01T00%3A00%3A00Z"
@@ -528,7 +530,7 @@ class AiplatformCostClientContractTest {
         var appService = AiplatformWireTestSupport.costAppServiceWithStubTransport(
                 UNPRICED_ENVELOPE, wireUrl);
 
-        AiplatformUnpricedUsageResponse unpriced = appService.unpriced(new AiplatformCostQuery(FROM, TO));
+        AiplatformUnpricedUsageResponse unpriced = appService.unpriced(new AiplatformCostQuery(FROM, TO, null));
 
         assertThat(unpriced.from()).isEqualTo(FROM);
         assertThat(unpriced.to()).isEqualTo(TO);
@@ -578,14 +580,30 @@ class AiplatformCostClientContractTest {
     // ========== 项目成本清单（成本降序分页 + allUnpriced 标记 + 1-based 回显）==========
 
     @Test
-    void given_costWindowAndPage_when_listProjectCosts_then_wireUrlMirrorsProviderContract() {
+    void given_costWindowKeywordAndPage_when_listProjectCosts_then_wireUrlMirrorsProviderContract() {
         String[] wireUrl = new String[1];
         var appService = AiplatformWireTestSupport.costAppServiceWithStubTransport(
                 PROJECT_COST_PAGE_ENVELOPE, wireUrl);
 
-        appService.listProjectCosts(new AiplatformCostQuery(FROM, TO), 1, 20);
+        appService.listProjectCosts(new AiplatformCostQuery(FROM, TO, "pets"), 1, 20);
 
-        // page 1-based 直传零换算（同订单/项目/沙箱）；from/to 时间窗随行
+        // page 1-based 直传零换算（同订单/项目/沙箱）；from/to 时间窗随行；#755 keyword
+        // （项目名包含匹配）居末出站
+        assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/costs/projects"
+                + "?page=1&size=20"
+                + "&from=2026-09-01T00%3A00%3A00Z"
+                + "&to=2026-09-16T00%3A00%3A00Z"
+                + "&keyword=pets");
+    }
+
+    @Test
+    void given_costWindowWithoutKeyword_when_listProjectCosts_then_keywordAbsentFromWireUrl() {
+        String[] wireUrl = new String[1];
+        var appService = AiplatformWireTestSupport.costAppServiceWithStubTransport(
+                PROJECT_COST_PAGE_ENVELOPE, wireUrl);
+
+        appService.listProjectCosts(new AiplatformCostQuery(FROM, TO, null), 1, 20);
+
         assertThat(wireUrl[0]).isEqualTo("http://stub-aiplatform/api/backoffice/costs/projects"
                 + "?page=1&size=20"
                 + "&from=2026-09-01T00%3A00%3A00Z"
@@ -599,7 +617,7 @@ class AiplatformCostClientContractTest {
                 PROJECT_COST_PAGE_ENVELOPE, wireUrl);
 
         PageResponse<AiplatformProjectCostResponse> page =
-                appService.listProjectCosts(new AiplatformCostQuery(FROM, TO), 1, 20);
+                appService.listProjectCosts(new AiplatformCostQuery(FROM, TO, null), 1, 20);
 
         // 信封正确拆开——证明 PROJECT_COST_PAGE_TYPEREF 按 ApiResponse<PageResponse<…>> 反序列化；
         // 分页回显 provider 回报值（1-based，含 clamp 后值）——BFF 不夹取不换算
@@ -610,6 +628,8 @@ class AiplatformCostClientContractTest {
         // 首行：有价有量（成本降序在前）、双币种分桶 + allUnpriced=false
         var costly = page.items().get(0);
         assertThat(costly.projectId()).isEqualTo("3829492007654321");
+        // #755 平台最终契约：行补 projectName（按 subject 回查项目档案；项目缺档为 null）
+        assertThat(costly.projectName()).isEqualTo("宠物诊所系统");
         assertThat(costly.total().input()).isEqualTo(3000L);
         assertThat(costly.cost()).containsEntry("CNY", new BigDecimal("12.3456"));
         assertThat(costly.allUnpriced()).isFalse();
@@ -629,6 +649,7 @@ class AiplatformCostClientContractTest {
         // 行内获客成本桶有用量无价分量：桶 cost 同为空对象
         var allUnpriced = page.items().get(1);
         assertThat(allUnpriced.projectId()).isEqualTo("3829492005555444");
+        assertThat(allUnpriced.projectName()).isNull();
         assertThat(allUnpriced.cost()).isEmpty();
         assertThat(allUnpriced.allUnpriced()).isTrue();
         assertThat(allUnpriced.byBucket()).hasSize(1);
@@ -647,7 +668,7 @@ class AiplatformCostClientContractTest {
         var appService = AiplatformWireTestSupport.costAppServiceWithStubTransport(
                 PROJECT_COST_DETAIL_ENVELOPE, wireUrl);
 
-        appService.getProjectCostDetail("3829492007654321", new AiplatformCostQuery(FROM, TO));
+        appService.getProjectCostDetail("3829492007654321", new AiplatformCostQuery(FROM, TO, null));
 
         // projectId = 计量 subject 原值（写侧口径 projectId 十进制串，provider 不解释存在性）
         assertThat(wireUrl[0]).isEqualTo(
@@ -663,7 +684,7 @@ class AiplatformCostClientContractTest {
                 PROJECT_COST_DETAIL_ENVELOPE, wireUrl);
 
         AiplatformProjectCostDetailResponse detail =
-                appService.getProjectCostDetail("3829492007654321", new AiplatformCostQuery(FROM, TO));
+                appService.getProjectCostDetail("3829492007654321", new AiplatformCostQuery(FROM, TO, null));
 
         assertThat(detail.projectId()).isEqualTo("3829492007654321");
         assertThat(detail.from()).isEqualTo(FROM);
@@ -720,7 +741,7 @@ class AiplatformCostClientContractTest {
                 400, METER_011_ERROR_ENVELOPE, wireUrl);
 
         // 忠实透传（spec #62）：HTTP 400 + 数字业务码 3011（METER_011＝域码 3×1000＋11）+ provider message 原样
-        assertThatThrownBy(() -> appService.overview(new AiplatformCostQuery(FROM, TO)))
+        assertThatThrownBy(() -> appService.overview(new AiplatformCostQuery(FROM, TO, null)))
                 .isInstanceOf(AiplatformUpstreamException.class)
                 .satisfies(e -> {
                     var upstream = (AiplatformUpstreamException) e;

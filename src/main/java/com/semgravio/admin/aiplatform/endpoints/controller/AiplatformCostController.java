@@ -89,7 +89,7 @@ public class AiplatformCostController {
     public ApiResponse<AiplatformCostOverviewResponse> overview(
             @RequestParam Instant from,
             @RequestParam Instant to) {
-        return ApiResponse.ok(costAppService.overview(new AiplatformCostQuery(from, to)));
+        return ApiResponse.ok(costAppService.overview(new AiplatformCostQuery(from, to, null)));
     }
 
     @GetMapping("/unpriced")
@@ -116,7 +116,7 @@ public class AiplatformCostController {
     public ApiResponse<AiplatformUnpricedUsageResponse> unpriced(
             @RequestParam Instant from,
             @RequestParam Instant to) {
-        return ApiResponse.ok(costAppService.unpriced(new AiplatformCostQuery(from, to)));
+        return ApiResponse.ok(costAppService.unpriced(new AiplatformCostQuery(from, to, null)));
     }
 
     @GetMapping("/projects")
@@ -141,6 +141,8 @@ public class AiplatformCostController {
                     + "<strong>token 对账口径</strong>（#108）：失败/重试/并行切片的用量全量计入项目账"
                     + "（采集层无丢弃——失败调用、重试、并行切片各 fork 的 token 消耗照计入所属项目），"
                     + "项目成本即全口径账、对账有据。"
+                    + "行带 projectName（按 subject 回查项目档案；项目缺档或非数值 subject 为 null，不报错）；"
+                    + "keyword 项目名包含匹配筛选（可缺省，缺省＝不限；#755 平台最终契约）。"
                     + "page 1 基（缺省 1）、size 缺省 20（provider 上界 100），clamp 由 provider 执行、"
                     + "回显 provider 回报值。from/to 时间窗半开 [from, to)、ISO-8601 Instant（UTC 带 Z），"
                     + "<strong>北向必填</strong>（不设默认窗口）。查询参数（含分页）绑定失败"
@@ -148,10 +150,11 @@ public class AiplatformCostController {
     public ApiResponse<PageResponse<AiplatformProjectCostResponse>> projectCosts(
             @RequestParam Instant from,
             @RequestParam Instant to,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.ok(costAppService.listProjectCosts(
-                new AiplatformCostQuery(from, to), page, size));
+                new AiplatformCostQuery(from, to, keyword), page, size));
     }
 
     @GetMapping("/projects/{projectId}")
@@ -183,6 +186,6 @@ public class AiplatformCostController {
             @RequestParam Instant from,
             @RequestParam Instant to) {
         return ApiResponse.ok(costAppService.getProjectCostDetail(
-                projectId, new AiplatformCostQuery(from, to)));
+                projectId, new AiplatformCostQuery(from, to, null)));
     }
 }

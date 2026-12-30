@@ -23,6 +23,9 @@ public record AiplatformProjectCostWireResponse(
         /** 项目标识（计量 subject 原值回显，TSID 十进制串） */
         String projectId,
 
+        /** 项目名（按 subject 回查项目档案；项目缺档或非数值 subject 为 null，不报错——#755 加，issue #165） */
+        String projectName,
+
         /** 总量（五档分列） */
         AiplatformTokenUsageWireResponse total,
 
